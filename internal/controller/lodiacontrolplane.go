@@ -474,13 +474,21 @@ func report(lcp *v1alpha1.LodiaControlPlane, u *unstructured.Unstructured, secre
 		conditions.TargetConditionType(clusterv1.AvailableCondition)); err != nil {
 		return err
 	}
-	if ready := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReady); ready != nil && ready.ObservedGeneration != cp.Generation {
-		conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionUnknown,
-			Reason:  lodiav1alpha1.ReasonLatestGenerationNotObserved,
-			Message: fmt.Sprintf("ControlPlane %s reports Ready for generation %d of %d", cp.Name, ready.ObservedGeneration, cp.Generation)})
+	ready := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReady)
+	if ready == nil || ready.ObservedGeneration == cp.Generation {
+		return conditions.SetMirrorConditionFromUnstructured(u, lcp, lodiav1alpha1.ConditionReady)
+	}
+	// Lodia keeps Ready at the older generation for as long as a refusal or a
+	// failure stops the change, which its Progressing names.
+	if p := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionProgressing); p != nil && p.ObservedGeneration == cp.Generation &&
+		p.Status == metav1.ConditionFalse && (p.Reason == lodiav1alpha1.ReasonFailed || p.Reason == lodiav1alpha1.ReasonMaintenanceFailed) {
+		conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionFalse, Reason: p.Reason, Message: p.Message})
 		return nil
 	}
-	return conditions.SetMirrorConditionFromUnstructured(u, lcp, lodiav1alpha1.ConditionReady)
+	conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionUnknown,
+		Reason:  lodiav1alpha1.ReasonLatestGenerationNotObserved,
+		Message: fmt.Sprintf("ControlPlane %s reports Ready for generation %d of %d", cp.Name, ready.ObservedGeneration, cp.Generation)})
+	return nil
 }
 
 func (r *Reconciler) refuseCopy(ctx context.Context, lcp *v1alpha1.LodiaControlPlane, uid string) error {

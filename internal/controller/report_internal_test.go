@@ -61,7 +61,16 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 	reachable := func(generation int64) metav1.Condition {
 		return condition(lodiav1alpha1.ConditionReachable, metav1.ConditionTrue, lodiav1alpha1.ReasonReachable, "the public endpoint answers /readyz", generation)
 	}
+	const refusal = "the API server refuses Deployment cp-apiserver: spec.template.spec.containers[0].args: Invalid value"
+	refusedReady := func(generation int64) metav1.Condition {
+		return condition(lodiav1alpha1.ConditionReady, metav1.ConditionTrue, lodiav1alpha1.ReasonRefused, "APIServerReady: "+refusal, generation)
+	}
+	progressing := func(status metav1.ConditionStatus, reason string, generation int64) metav1.Condition {
+		return condition(lodiav1alpha1.ConditionProgressing, status, reason, "APIServerReady: Refused: "+refusal, generation)
+	}
 	trueVerdict := func(reason, message string) verdict { return verdict{metav1.ConditionTrue, reason, message} }
+	notObserved := verdict{metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "ControlPlane cp reports Ready for generation 1 of 2"}
+	reached := trueVerdict(lodiav1alpha1.ReasonReachable, "the public endpoint answers /readyz")
 	notYetReported := verdict{metav1.ConditionUnknown, conditions.NotYetReportedReason, ""}
 	initialized := new(true)
 	previous := &v1alpha1.LodiaControlPlane{
@@ -119,6 +128,52 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 				Ready:       verdict{metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "ControlPlane cp reports Ready for generation 1 of 2"},
 				Available:   trueVerdict(lodiav1alpha1.ReasonReachable, "the public endpoint answers /readyz"),
 			},
+		},
+		{
+			name:   "a refused edit over a tenant that serves is Progressing's verdict",
+			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{refusedReady(1), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, 2), reachable(1)}},
+			want: reported{
+				Ready:     verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, "APIServerReady: Refused: " + refusal},
+				Available: reached,
+			},
+		},
+		{
+			name:   "a failed maintenance is Progressing's verdict",
+			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{ready(1), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonMaintenanceFailed, 2), reachable(1)}},
+			want: reported{
+				Ready:     verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonMaintenanceFailed, "APIServerReady: Refused: " + refusal},
+				Available: reached,
+			},
+		},
+		{
+			name:   "the refusal ended is mirrored",
+			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{ready(2), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonIdle, 2), reachable(2)}},
+			want:   reported{Ready: trueVerdict(lodiav1alpha1.ReasonReady, "every readiness condition is True"), Available: reached},
+		},
+		{
+			name:   "a refusal at rest at the current generation is mirrored",
+			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{refusedReady(2), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, 2), reachable(2)}},
+			want:   reported{Ready: trueVerdict(lodiav1alpha1.ReasonRefused, "APIServerReady: "+refusal), Available: reached},
+		},
+		{
+			name:   "a failure Progressing reports for an older generation is not taken",
+			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{refusedReady(1), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, 1), reachable(1)}},
+			want:   reported{Ready: notObserved, Available: reached},
+		},
+		{
+			name:   "Failed under another status than False is not taken",
+			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{refusedReady(1), progressing(metav1.ConditionUnknown, lodiav1alpha1.ReasonFailed, 2), reachable(1)}},
+			want:   reported{Ready: notObserved, Available: reached},
+		},
+		{
+			name:   "an unsupported version is not taken",
+			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{ready(1), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonUnsupported, 2), reachable(1)}},
+			want:   reported{Ready: notObserved, Available: reached},
+		},
+		{
+			name:   "an idle Progressing is not taken",
+			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{ready(1), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonIdle, 2), reachable(1)}},
+			want:   reported{Ready: notObserved, Available: reached},
 		},
 		{
 			name: "not ready does not initialize",

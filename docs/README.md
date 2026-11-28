@@ -88,7 +88,7 @@ Validation is CEL in the CRD ([no-admission-webhooks](decisions/no-admission-web
 | condition | written as |
 |---|---|
 | `Available` | a mirror of Lodia's `Reachable` at any generation: status, reason, message; `Unknown`, `NotYetReported` while the `ControlPlane` has none; `False`, `ControlPlaneNotFound` when an initialized `ControlPlane` is gone, `False`, `Deleting` while the provider waits for the `ControlPlane` to go, or while Lodia refuses its delete since the `Cluster` is not being deleted, unless paused, and `False`, `CopyOfAnotherObject` for a copy of another object ([decision](decisions/hosted-control-planes-do-not-move.md)) |
-| `Ready` | a mirror of Lodia's `Ready` at the `ControlPlane`'s current generation, otherwise `Unknown`, `LatestGenerationNotObserved`, unless the provider cannot write: `Refused` (the API server refuses the `ControlPlane` or a Secret; the message is the server's), `ObjectsControlledElsewhere` (the `ControlPlane`, `<cluster>-kubeconfig` or `<cluster>-ca` exists with another controller, or none, which the message names), `ControlPlaneNotFound` (an initialized `ControlPlane` is gone), `Deleting` (waiting for the `ControlPlane` to go, unless paused, or, while the `Cluster` is not being deleted, the delete refused: the message names the remedy and holds the server's answer), `CopyOfAnotherObject` (the object carries the UID of another in `controlplane.lodia.io/uid`) |
+| `Ready` | a mirror of Lodia's `Ready` at the `ControlPlane`'s current generation, a `True` under a refusal at rest included; while Lodia's `Ready` describes an older generation, `False` with the reason and message of Lodia's `Progressing` when that is `False`, `Failed` or `MaintenanceFailed`, at the current generation, naming the refusal or failure that stops the change, and otherwise `Unknown`, `LatestGenerationNotObserved`; unless the provider cannot write: `Refused` (the API server refuses the `ControlPlane` or a Secret; the message is the server's), `ObjectsControlledElsewhere` (the `ControlPlane`, `<cluster>-kubeconfig` or `<cluster>-ca` exists with another controller, or none, which the message names), `ControlPlaneNotFound` (an initialized `ControlPlane` is gone), `Deleting` (waiting for the `ControlPlane` to go, unless paused, or, while the `Cluster` is not being deleted, the delete refused: the message names the remedy and holds the server's answer), `CopyOfAnotherObject` (the object carries the UID of another in `controlplane.lodia.io/uid`) |
 | `Paused` | CAPI's pause |
 
 The mirroring is [status-mirrors-lodia](decisions/status-mirrors-lodia.md); the other objects' reasons are [objects-of-another-controller-are-left-alone](decisions/objects-of-another-controller-are-left-alone.md) and [hosted-control-planes-do-not-move](decisions/hosted-control-planes-do-not-move.md).
@@ -276,7 +276,7 @@ A Cluster without a topology takes the `spec.version` a person writes, several m
 Lodia's `status.kubernetes.version` is the oldest version that its API server, controller manager, scheduler and addons run, and becomes a step's version once every part runs it ([target][lo-upgrade-target], [the steps][lo-upgrade-steps]), so `status.version` stays behind `spec.version` until the last step is done, and CAPI holds new workers as "upgrading" until then ([contract state][ct-state]).
 The [minor step e2e](../test/e2e/README.md#the-minor-step-test) holds that against a real Lodia: a MachineDeployment at the new minor gets no Machine until `status.versions` says the new version and Lodia reports every part at it, and the worker of the old minor stays.
 The MachineDeployments follow under a ClusterClass, where the topology controller moves them once the control plane is stable ([MachineDeployment version][topo-md-version]); without one a person moves them, and until then the kubeadm skew preflight holds the new Machines of a MachineDeployment that is not on the control plane's minor ([kubeadm skew][ms-kubeadm]).
-Why a step waits is in the `Progressing` of Lodia's `ControlPlane`, which the provider does not mirror ([Progressing][lo-upgrade-progressing]).
+Why a step waits is in the `Progressing` of Lodia's `ControlPlane` ([Progressing][lo-ref-progressing]), which the provider takes into `Ready` only when it stops a change that Lodia's `Ready` has not taken up ([conditions](#lodiacontrolplane)).
 
 ## What Cluster API needs from Lodia
 
@@ -548,7 +548,7 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
 
 - [project-home](decisions/project-home.md) — Apache-2.0, the modules `go.lodia.io/cluster-api-provider-lodia` and `go.lodia.io/cluster-api-provider-lodia/api`, API group `controlplane.lodia.io`, clusterctl name `lodia`.
 - [one-lodia-controlplane-per-cluster](decisions/one-lodia-controlplane-per-cluster.md) — a `LodiaControlPlane` owns one `ControlPlane` named after the `Cluster`, no Machines, Lodia's pause never written.
-- [status-mirrors-lodia](decisions/status-mirrors-lodia.md) — `Available` follows `Reachable`, `Ready` follows `Ready` at the current generation, initialization once, the version from Lodia, no replica counts.
+- [status-mirrors-lodia](decisions/status-mirrors-lodia.md) — `Available` follows `Reachable`, `Ready` follows `Ready` at the current generation or the `Progressing` that stops a change, initialization once, the version from Lodia, no replica counts.
 - [the-ca-secret-holds-no-key](decisions/the-ca-secret-holds-no-key.md) — `<cluster>-ca` has `tls.crt` and never the key, so a release needs Cluster API v1.15.0-beta.0.
 - [objects-of-another-controller-are-left-alone](decisions/objects-of-another-controller-are-left-alone.md) — reads past the cache, `ObjectsControlledElsewhere`, no new `ControlPlane` once initialized.
 - [hosted-control-planes-do-not-move](decisions/hosted-control-planes-do-not-move.md) — `block-move` for good, and a copy refused by the UID annotation.
@@ -680,7 +680,6 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
 [lo-names-ca]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/v1alpha1/names.go#L23-L31
 [lo-names-kubeconfig]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/v1alpha1/names.go#L59-L71
 [lo-upgrade-target]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L10-L17
-[lo-upgrade-progressing]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L117
 [lo-upgrade-patch]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L37-L41
 [lo-upgrade-when]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L87-L96
 [lo-upgrade-fleet]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L106
@@ -708,6 +707,9 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
 [lo-upgrade-steps]: https://github.com/lodia-io/lodia/blob/4bb6047b2c8222d7566f8fd64e96214a4ce2c838/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L18-L36
 [lo-rehearsal]: https://github.com/lodia-io/lodia/blob/4bb6047b2c8222d7566f8fd64e96214a4ce2c838/docs/decisions/rehearse-a-minor-step.md?plain=1#L8-L12
 [lo-ops-sources]: https://github.com/lodia-io/lodia/blob/4bb6047b2c8222d7566f8fd64e96214a4ce2c838/docs/operations.md?plain=1#L257-L263
+
+<!-- Lodia at fc8af0c -->
+[lo-ref-progressing]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/api/controlplane.md?plain=1#L138
 
 <!-- Lodia at 2ab640f -->
 [lo-confirmed]: https://github.com/lodia-io/lodia/blob/2ab640f60e9148515823748adf5fdb28690fe286/api/v1alpha1/labels.go#L83-L88
