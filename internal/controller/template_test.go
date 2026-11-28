@@ -44,8 +44,8 @@ func TestATemplateWithHighAvailabilityAndOneAPIServerIsRefused(t *testing.T) {
 			Spec: spec().LodiaControlPlaneTemplateResourceSpec,
 		}},
 	}
-	template.Spec.Template.Spec.HighAvailability = &lodiav1alpha1.HighAvailability{FailureTolerance: "Node"}
-	template.Spec.Template.Spec.APIServer = &lodiav1alpha1.APIServer{Replicas: new(int32(1))}
+	template.Spec.Template.Spec.HighAvailability = lodiav1alpha1.HighAvailability{FailureTolerance: "Node"}
+	template.Spec.Template.Spec.APIServer = &lodiav1alpha1.APIServer{Replicas: 1}
 
 	err := k8s.Create(t.Context(), template)
 	if !apierrors.IsInvalid(err) || !strings.Contains(err.Error(), "highAvailability runs at least two API servers") {

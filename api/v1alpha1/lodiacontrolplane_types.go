@@ -83,10 +83,11 @@ type LodiaControlPlaneSpec struct {
 	// Version is the Kubernetes version, vMAJOR.MINOR.PATCH. The minor never
 	// decreases.
 	// +required
+	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=16
 	// +kubebuilder:validation:Pattern=`^v1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`
 	// +kubebuilder:validation:XValidation:rule="int(self.split('.')[1]) >= int(oldSelf.split('.')[1])",message="the Kubernetes minor version cannot decrease"
-	Version string `json:"version"`
+	Version string `json:"version,omitempty"`
 
 	// ControlPlaneEndpoint is the API server's public endpoint, which the
 	// provider copies from the ControlPlane's status.
@@ -97,7 +98,7 @@ type LodiaControlPlaneSpec struct {
 
 	// RestoreFrom starts the datastore from a Backup; set only at creation.
 	// +optional
-	RestoreFrom *lodiav1alpha1.RestoreFrom `json:"restoreFrom,omitempty"`
+	RestoreFrom lodiav1alpha1.RestoreFrom `json:"restoreFrom,omitzero"`
 }
 
 // LodiaControlPlaneStatus is what the provider reports to Cluster API.

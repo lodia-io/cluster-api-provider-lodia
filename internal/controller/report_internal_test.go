@@ -51,7 +51,7 @@ func reportedBy(lcp *v1alpha1.LodiaControlPlane) reported {
 }
 
 func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
-	apiServer := &lodiav1alpha1.EndpointStatus{APIServer: lodiav1alpha1.HostPort{Host: "203.0.113.10", Port: 31443}}
+	apiServer := lodiav1alpha1.EndpointStatus{APIServer: lodiav1alpha1.HostPort{Host: "203.0.113.10", Port: 31443}}
 	condition := func(conditionType string, status metav1.ConditionStatus, reason, message string, generation int64) metav1.Condition {
 		return metav1.Condition{Type: conditionType, Status: status, Reason: reason, Message: message, ObservedGeneration: generation}
 	}

@@ -133,7 +133,7 @@ func TestEveryOptionalFieldReachesTheControlPlane(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cluster, lcp := create(t, namespace(t), "full", func(_ *clusterv1.Cluster, l *v1alpha1.LodiaControlPlane) {
 				mutate(&l.Spec.LodiaControlPlaneTemplateResourceSpec)
-				l.Spec.RestoreFrom = &lodiav1alpha1.RestoreFrom{BackupRef: lodiav1alpha1.LocalReference{Name: "backup"}, Release: lodiav1alpha1.RestoreReleased}
+				l.Spec.RestoreFrom = lodiav1alpha1.RestoreFrom{BackupRef: lodiav1alpha1.LocalReference{Name: "backup"}, Release: lodiav1alpha1.RestoreReleased}
 			})
 			r := direct(t, interceptor.Funcs{})
 			untilBlockMove(t, r, lcp)
@@ -210,14 +210,14 @@ func TestALoadBalancersAnnotationsAndSourceRangesChangeOnALivingControlPlane(t *
 func TestTheProviderLeavesLodiasBreakGlassPauseAlone(t *testing.T) {
 	_, lcp, cp, r, _ := readyControlPlane(t, "break-glass")
 	before := cp.DeepCopy()
-	cp.Spec.Paused = true
+	cp.Spec.Paused = new(true)
 	if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before), client.FieldOwner("operator")); err != nil {
 		t.Fatal(err)
 	}
 
 	passes(t, r, lcp)
 	get(t, cp)
-	if !cp.Spec.Paused {
+	if cp.Spec.Paused == nil || !*cp.Spec.Paused {
 		t.Error("the provider reverted spec.paused, which only an operator sets")
 	}
 }
