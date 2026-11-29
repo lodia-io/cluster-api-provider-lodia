@@ -19,6 +19,7 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	clusterctlv1 "sigs.k8s.io/cluster-api/cmd/clusterctl/api/v1alpha3"
@@ -178,8 +179,29 @@ func TestEveryOptionalFieldReachesTheControlPlane(t *testing.T) {
 	}
 }
 
-func TestNeitherAZeroHighAvailabilityNorAZeroRestoreFromReachesTheControlPlane(t *testing.T) {
-	_, lcp := create(t, namespace(t), "zero")
+func TestAnUnsetHighAvailabilityDatastoreOrRestoreFromStaysOutOfTheControlPlane(t *testing.T) {
+	ns := namespace(t)
+	cluster := &clusterv1.Cluster{
+		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "unset"},
+		Spec: clusterv1.ClusterSpec{ClusterNetwork: clusterv1.ClusterNetwork{
+			Services: clusterv1.NetworkRanges{CIDRBlocks: []string{"10.128.0.0/12"}},
+			Pods:     clusterv1.NetworkRanges{CIDRBlocks: []string{"192.168.0.0/16"}},
+		}},
+	}
+	if err := k8s.Create(t.Context(), cluster); err != nil {
+		t.Fatal(err)
+	}
+	manifest := &unstructured.Unstructured{Object: map[string]any{
+		"spec": map[string]any{"version": "v1.35.8", "endpoint": map[string]any{"nodePort": map[string]any{}}},
+	}}
+	manifest.SetGroupVersionKind(v1alpha1.GroupVersion.WithKind("LodiaControlPlane"))
+	manifest.SetNamespace(ns)
+	manifest.SetName("unset-cp")
+	manifest.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: clusterv1.GroupVersion.String(), Kind: "Cluster", Name: cluster.Name, UID: cluster.UID}})
+	if err := k8s.Create(t.Context(), manifest); err != nil {
+		t.Fatal(err)
+	}
+	lcp := &v1alpha1.LodiaControlPlane{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "unset-cp"}}
 	var applied map[string]any
 	r := direct(t, interceptor.Funcs{
 		Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
@@ -201,7 +223,7 @@ func TestNeitherAZeroHighAvailabilityNorAZeroRestoreFromReachesTheControlPlane(t
 	if !ok {
 		t.Fatalf("no ControlPlane was applied: %v", err)
 	}
-	for _, name := range []string{"highAvailability", "restoreFrom"} {
+	for _, name := range []string{"highAvailability", "datastore", "restoreFrom"} {
 		if value, ok := spec[name]; ok {
 			t.Errorf("the ControlPlane's spec.%s is %v, which Lodia's has() reads as set", name, value)
 		}
