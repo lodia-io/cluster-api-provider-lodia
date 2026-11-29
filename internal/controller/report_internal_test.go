@@ -198,6 +198,16 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 			},
 		},
 		{
+			name:   "a part that does not serve is Lodia's Ready on a pass that copies the endpoint and the version",
+			status: lodiav1alpha1.ControlPlaneStatus{Endpoint: apiServer, Kubernetes: &lodiav1alpha1.KubernetesStatus{Version: "v1.35.8"}, Conditions: []metav1.Condition{schedulerDown(2), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, 2), reachable(2)}},
+			copied: true,
+			want: reported{
+				Endpoint: clusterv1.APIEndpoint{Host: "203.0.113.10", Port: 31443}, Version: "v1.35.8", Versions: []string{"v1.35.8"},
+				Ready:     verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonSchedulerNotLeading, notLeading},
+				Available: reached,
+			},
+		},
+		{
 			name:       "an unsupported minor at creation is Progressing's verdict over Ready waiting for the target",
 			generation: 1,
 			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{
