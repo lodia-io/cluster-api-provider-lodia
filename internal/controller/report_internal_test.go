@@ -221,18 +221,6 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 			},
 		},
 		{
-			name: "Failed over Ready False waiting for an input at the current generation is Progressing's verdict",
-			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{
-				condition(lodiav1alpha1.ConditionReady, metav1.ConditionFalse, lodiav1alpha1.ReasonWaitingForCertificates, "APIServerReady: CertificatesReady is not True for generation 2", 2),
-				progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, 2),
-				reachable(2),
-			}},
-			want: reported{
-				Ready:     verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, "APIServerReady: Refused: " + refusal},
-				Available: reached,
-			},
-		},
-		{
 			name: "Ready False waiting for an input at the current generation is mirrored while Progressing rolls",
 			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{
 				condition(lodiav1alpha1.ConditionReady, metav1.ConditionFalse, lodiav1alpha1.ReasonWaitingForLoadBalancer, "LoadBalancerReady: the load balancer of Service cp-apiserver reports no address yet; also Reachable (WaitingForEndpoint)", 2),
@@ -316,6 +304,20 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 				status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{schedulerDown(2), progressing(metav1.ConditionFalse, reason, 2), reachable(2)}},
 				want:   reported{Ready: verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonSchedulerNotLeading, notLeading}, Available: reached},
 			})
+		for _, waiting := range []string{
+			lodiav1alpha1.ReasonWaitingForTarget, lodiav1alpha1.ReasonWaitingForCertificates, lodiav1alpha1.ReasonWaitingForDatastore, lodiav1alpha1.ReasonWaitingForAPIServer,
+			lodiav1alpha1.ReasonWaitingForAccess, lodiav1alpha1.ReasonWaitingForEndpoint, lodiav1alpha1.ReasonWaitingForBackup, lodiav1alpha1.ReasonWaitingForLoadBalancer,
+		} {
+			cases = append(cases, reportCase{
+				name: reason + " over Ready False " + waiting + " at the current generation with a target version is Progressing's verdict",
+				status: lodiav1alpha1.ControlPlaneStatus{Target: &lodiav1alpha1.Target{Version: "v1.35.8"}, Conditions: []metav1.Condition{
+					condition(lodiav1alpha1.ConditionReady, metav1.ConditionFalse, waiting, "an input is awaited", 2),
+					progressing(metav1.ConditionFalse, reason, 2),
+					reachable(2),
+				}},
+				want: reported{Ready: named, Available: reached},
+			})
+		}
 	}
 	for _, reason := range []string{
 		lodiav1alpha1.ReasonPaused,
