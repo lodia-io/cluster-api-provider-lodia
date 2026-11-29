@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"time"
 
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
@@ -455,6 +456,10 @@ func (r *Reconciler) applySecret(ctx context.Context, cluster *clusterv1.Cluster
 		client.FieldOwner(FieldManager), client.ForceOwnership)
 }
 
+// ownerFixes are the reasons of Lodia's Progressing for what the owner has to
+// fix, as Lodia's docs/api/controlplane.md lists them.
+var ownerFixes = []string{lodiav1alpha1.ReasonUnsupported, lodiav1alpha1.ReasonFailed, lodiav1alpha1.ReasonMaintenanceFailed, lodiav1alpha1.ReasonTimeZoneUnsupported}
+
 func report(lcp *v1alpha1.LodiaControlPlane, u *unstructured.Unstructured, secretsCopied bool) error {
 	cp := &lodiav1alpha1.ControlPlane{}
 	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.Object, cp); err != nil {
@@ -474,16 +479,14 @@ func report(lcp *v1alpha1.LodiaControlPlane, u *unstructured.Unstructured, secre
 		conditions.TargetConditionType(clusterv1.AvailableCondition)); err != nil {
 		return err
 	}
+	if p := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionProgressing); p != nil && p.ObservedGeneration == cp.Generation &&
+		p.Status == metav1.ConditionFalse && slices.Contains(ownerFixes, p.Reason) {
+		conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionFalse, Reason: p.Reason, Message: p.Message})
+		return nil
+	}
 	ready := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReady)
 	if ready == nil || ready.ObservedGeneration == cp.Generation {
 		return conditions.SetMirrorConditionFromUnstructured(u, lcp, lodiav1alpha1.ConditionReady)
-	}
-	// Lodia keeps Ready at the older generation for as long as a refusal or a
-	// failure stops the change, which its Progressing names.
-	if p := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionProgressing); p != nil && p.ObservedGeneration == cp.Generation &&
-		p.Status == metav1.ConditionFalse && (p.Reason == lodiav1alpha1.ReasonFailed || p.Reason == lodiav1alpha1.ReasonMaintenanceFailed) {
-		conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionFalse, Reason: p.Reason, Message: p.Message})
-		return nil
 	}
 	conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionUnknown,
 		Reason:  lodiav1alpha1.ReasonLatestGenerationNotObserved,

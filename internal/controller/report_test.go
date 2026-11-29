@@ -216,6 +216,41 @@ func TestARefusedEditOverATenantThatServesIsNamedInReadyUntilItEnds(t *testing.T
 	mirrored(t, condition(lcp, clusterv1.ReadyCondition), meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReady))
 }
 
+func TestADeletingControlPlanesDeletingIsMirroredOverTheFailureBeforeTheDelete(t *testing.T) {
+	_, lcp, cp, r, _ := readyControlPlane(t, "deleting-failed")
+	before := cp.DeepCopy()
+	cp.Finalizers = append(cp.Finalizers, lodiav1alpha1.DatastoreFinalizer)
+	if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before)); err != nil {
+		t.Fatal(err)
+	}
+	const failure = "APIServerReady: Refused: the API server refuses Deployment deleting-failed-apiserver: spec.template.spec.containers[0].args: Invalid value"
+	meta.SetStatusCondition(&cp.Status.Conditions, metav1.Condition{Type: lodiav1alpha1.ConditionProgressing, Status: metav1.ConditionFalse, Reason: lodiav1alpha1.ReasonFailed, Message: failure, ObservedGeneration: cp.Generation})
+	if err := k8s.Status().Update(t.Context(), cp); err != nil {
+		t.Fatal(err)
+	}
+	passes(t, r, lcp)
+	get(t, lcp)
+	if err := ready(lcp, metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, failure); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := confirmedDelete(t.Context(), cp); err != nil {
+		t.Fatal(err)
+	}
+	get(t, cp)
+	if cp.DeletionTimestamp.IsZero() || cp.Generation != 2 {
+		t.Fatalf("deletion %v at generation %d", cp.DeletionTimestamp, cp.Generation)
+	}
+	meta.SetStatusCondition(&cp.Status.Conditions, metav1.Condition{Type: lodiav1alpha1.ConditionReady, Status: metav1.ConditionFalse, Reason: lodiav1alpha1.ReasonDeleting, Message: "the ControlPlane is being deleted", ObservedGeneration: cp.Generation})
+	if err := k8s.Status().Update(t.Context(), cp); err != nil {
+		t.Fatal(err)
+	}
+	passes(t, r, lcp)
+	get(t, lcp)
+	mirrored(t, condition(lcp, clusterv1.ReadyCondition), meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReady))
+	mirrored(t, condition(lcp, clusterv1.AvailableCondition), meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReachable))
+}
+
 func TestTheVersionIsLodiasAndFollowsItPastTheFirstCopy(t *testing.T) {
 	_, lcp, cp, r, _ := readyControlPlane(t, "lambda-version")
 	reported := func(version string) {

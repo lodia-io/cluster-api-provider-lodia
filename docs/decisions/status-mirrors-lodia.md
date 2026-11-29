@@ -1,13 +1,12 @@
-# The status mirrors Lodia's: Available follows Reachable, Ready follows Ready at the current generation or the Progressing that stops a change, and there are no replica counts
+# The status mirrors Lodia's: Available follows Reachable, Ready names what Lodia's Progressing gives the owner to fix or follows Ready at the current generation, and there are no replica counts
 
-Decided 2026-10-26; `Ready` at an older generation takes the verdict of Lodia's `Progressing` that stops a change since 2026-11-29.
+Decided 2026-10-26; `Ready` names what Lodia's `Progressing` gives the owner to fix since 2026-11-29.
 
 ## Decision
 
 - `Available` mirrors Lodia's `Reachable` at any generation: its status, reason and message.
-- `Ready` mirrors Lodia's `Ready` at the `ControlPlane`'s current generation: its status, reason and message, a `True` under a refusal at rest included.
-- While Lodia's `Ready` describes an older generation and Lodia's `Progressing` at the current generation is `False` with the reason `Failed` or `MaintenanceFailed`, `Ready` is `False` with `Progressing`'s reason and message.
-  Otherwise, while Lodia's `Ready` describes an older generation, `Ready` is `Unknown` with the reason `LatestGenerationNotObserved`.
+- `Ready` is `False` with the reason and message of Lodia's `Progressing` while that is `False` at the `ControlPlane`'s current generation with a reason Lodia gives as what the owner has to fix, `Unsupported`, `Failed`, `MaintenanceFailed` or `TimeZoneUnsupported` ([the order][lo-ref-progressing-order]), whatever Lodia's `Ready` says and whichever generation it describes.
+- Otherwise `Ready` mirrors Lodia's `Ready` at the current generation, its status, reason and message, and is `Unknown` with the reason `NotYetReported` while Lodia has none and `LatestGenerationNotObserved` while Lodia's `Ready` describes an older generation.
 - `status.initialization.controlPlaneInitialized` is set the first time Lodia's `Ready` is `True`, at any generation, on a pass that has copied both Secrets, and is never cleared.
 - `status.versions` and `status.version` come from Lodia's `status.kubernetes.version`, once Lodia reports one; `versions` holds that one entry.
 - There is no `spec.replicas`, no scale subresource, no `status.selector` and none of the counters.
@@ -15,13 +14,15 @@ Decided 2026-10-26; `Ready` at an older generation takes the verdict of Lodia's 
 
 ## Why
 
-- Cluster API's contract reads only a control plane's `Available`, mirrored into the `Cluster`'s `ControlPlaneAvailable`, and asks that it hold through disruption and lifecycle operations ([conditions][cp-conditions], [mirror][cs-available]).
-  Its status proposal leaves `Ready` on higher-level objects to where it has a well-defined meaning ([proposal][capi-ready]).
-  So `Available` says that the tenant serves, and `Ready` `True` says that the current spec is served with every change taken up.
-- Lodia's `Ready` describes the oldest generation its inputs describe, so `True` at the object's generation means available with every change taken up ([Lodia's rule][lo-ref-ready-generation]).
-- Under a refusal while the tenant serves, Lodia keeps `Ready` `True` with the refusal's reason at the generation it describes, and `Progressing` `False`, `Failed`, at the object's generation, names the refusal: its message is the type, reason and message of the condition that stops the change ([refusals][lo-ref-refusals], [Progressing][lo-ref-progressing], [Ready][lo-ref-ready], [independent-controllers][lo-independent]).
-  An owner's refused edit therefore keeps Lodia's `Ready` at the older generation for as long as the refusal stands, and `LatestGenerationNotObserved` would never end and never name it.
-  `MaintenanceFailed` is the same verdict for a change Lodia started ([Progressing][lo-ref-progressing]).
+- Of the conditions the provider writes, Cluster API acts on `Available` alone: it mirrors it into the `Cluster`'s `ControlPlaneAvailable`, and the contract asks that it hold through disruption and lifecycle operations ([conditions][cp-conditions], [mirror][cs-available]).
+  It mirrors `Ready` into the `Cluster`'s deprecated v1beta1 `ControlPlaneReady`, which nothing acts on ([mirror][cl-cp-ready], [getter][v1beta1-getter]), and `clusterctl describe` lists it among the shown conditions, with `Available` on the control plane's row ([row][tree-row], [conditions][tree-conditions]).
+- Cluster API's status proposal drops `Ready` from higher-level objects, a control plane among them, for `Available` ([proposal][capi-ready]); the provider keeps `Ready` as a condition of its own.
+- `Available` says that the tenant serves, and a version step's progress is `status.version` ([a version in status](../README.md#a-version-in-status)).
+  `Ready` `True` is Lodia's `Ready` `True` at the current generation, "available with every change taken up" in Lodia's words ([Lodia's rule][lo-ref-ready-generation]), with nothing the owner has to fix.
+- Lodia's `Ready` does not name what the owner has to fix: under a refusal while the tenant serves it stays `True` with the refusal's reason at the generation it describes, the older one for as long as an owner's refused edit stands ([refusals][lo-ref-refusals], [Ready][lo-ref-ready], [independent-controllers][lo-independent]), and a version step that stops leaves it as it is ([readiness][lo-independent-availability], [a step that fails][lo-upgrade-fails]).
+  Lodia's `Progressing` names it at the object's generation ([newCondition][lo-new-condition], [Progressing][lo-ref-progressing]); under `Failed` its message is the type, reason and message of the condition that stops the change ([quoted][lo-quoted]).
+  So one rule names every state that Lodia's `Progressing` gives the owner to fix, whichever generation Lodia's `Ready` describes.
+- A deleting `ControlPlane` shows Lodia's `Ready`, `Deleting`: Lodia does not rewrite `Progressing` on a deleting pass ([decide][lo-decide-deleting]), and the delete moves the `ControlPlane`'s generation past it ([markAsDeleting][k8s-mark-deleting]).
 - The initialization latch is kept as Cluster API keeps the `Cluster`'s ([Cluster controller][cl-cp]), and the contract reads it ([initialization][cp-init]).
 - Without a version no worker is ever created, since the MachineSet's preflight holds every new Machine while the control plane reports none ([what Cluster API needs](../README.md#a-version-in-status)).
   Lodia's `status.kubernetes.version` is the oldest version any part of the control plane runs ([field reference][lo-ref-kubernetes]).
@@ -33,7 +34,8 @@ Decided 2026-10-26; `Ready` at an older generation takes the verdict of Lodia's 
 - Gating `Available` on the generation, as `Ready` is — `Reachable` probes the live endpoint, which a change to the spec does not take down, and the contract asks that `Available` hold through disruption.
 - Mirroring Lodia's `Ready` of an older generation — it describes a spec that is no longer the owner's.
 - Taking the refusal's own reason out of `Progressing`'s message — a message is no contract; `Progressing`'s reason and message are.
-- `False` for a refusal at rest at the current generation — Lodia serves the current spec, and says so.
+- Lodia's `True` for a refusal at rest or a stopped version step — it names nothing the owner must do, and that the tenant serves `Available` already says.
+- A subset of Lodia's reasons for what the owner has to fix — each one left out leaves a state that `LatestGenerationNotObserved` or a `True` hides for as long as it stands, `Unsupported` over a refused edit or under a running operator that does not run the tenant's minor among them.
 - The MachineSet preflight's skip annotation, to start workers before Lodia reports a version — it also turns off the gating of upgrades.
 
 ## Consequences
@@ -45,15 +47,19 @@ Decided 2026-10-26; `Ready` at an older generation takes the verdict of Lodia's 
 
 - `internal/controller/lodiacontrolplane.go` — `report` writes the conditions, the initialization and the versions.
 - `internal/controller/report_internal_test.go` — `TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane`.
-- `internal/controller/report_test.go` — `TestReadyIsMirroredOnlyAtTheCurrentGeneration`, `TestARefusedEditOverATenantThatServesIsNamedInReadyUntilItEnds`, `TestReadyAtAnOlderGenerationInitializes`, `TestInitializationWaitsForBothSecrets`, `TestAControlPlaneWithNoStatusIsNotYetReported` and `TestTheVersionIsLodiasAndFollowsItPastTheFirstCopy`.
+- `internal/controller/report_test.go` — `TestReadyIsMirroredOnlyAtTheCurrentGeneration`, `TestARefusedEditOverATenantThatServesIsNamedInReadyUntilItEnds`, `TestADeletingControlPlanesDeletingIsMirroredOverTheFailureBeforeTheDelete`, `TestReadyAtAnOlderGenerationInitializes`, `TestInitializationWaitsForBothSecrets`, `TestAControlPlaneWithNoStatusIsNotYetReported` and `TestTheVersionIsLodiasAndFollowsItPastTheFirstCopy`.
 
 <!-- Cluster API v1.15.0-beta.0 -->
 [cp-replicas]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L298-L373
 [cp-version]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L375-L443
 [cp-init]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L641-L691
 [cp-conditions]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L715-L759
-[capi-ready]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/proposals/20240916-improve-status-in-CAPI-resources.md?plain=1#L195-L215
+[capi-ready]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/proposals/20240916-improve-status-in-CAPI-resources.md?plain=1#L191-L217
 [cl-cp]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_phases.go#L251-L350
+[cl-cp-ready]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_phases.go#L300-L308
+[v1beta1-getter]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/deprecated/v1beta1/conditions/unstructured.go#L53-L59
+[tree-row]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/internal/util/tree/tree.go#L750-L758
+[tree-conditions]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/internal/util/tree/tree.go#L359-L377
 [cs-replicas]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_status.go#L121-L175
 [cs-available]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_status.go#L450-L494
 
@@ -65,4 +71,13 @@ Decided 2026-10-26; `Ready` at an older generation takes the verdict of Lodia's 
 [lo-ref-progressing]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/api/controlplane.md?plain=1#L138
 [lo-ref-ready]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/api/controlplane.md?plain=1#L142
 [lo-ref-ready-generation]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/api/controlplane.md?plain=1#L144
+[lo-ref-progressing-order]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/api/controlplane.md?plain=1#L146
 [lo-independent]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/decisions/independent-controllers.md?plain=1#L62-L69
+[lo-independent-availability]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/decisions/independent-controllers.md?plain=1#L55-L57
+[lo-upgrade-fails]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L38
+[lo-quoted]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/lifecycle/decide.go#L652-L657
+[lo-decide-deleting]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/lifecycle/decide.go#L99-L128
+[lo-new-condition]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/lifecycle/lifecycle.go#L380-L382
+
+<!-- Kubernetes v0.37.2 -->
+[k8s-mark-deleting]: https://github.com/kubernetes/apiserver/blob/v0.37.2/pkg/registry/generic/registry/store.go#L1088-L1093

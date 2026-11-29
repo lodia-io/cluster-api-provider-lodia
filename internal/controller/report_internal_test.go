@@ -71,6 +71,7 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 	trueVerdict := func(reason, message string) verdict { return verdict{metav1.ConditionTrue, reason, message} }
 	notObserved := verdict{metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "ControlPlane cp reports Ready for generation 1 of 2"}
 	reached := trueVerdict(lodiav1alpha1.ReasonReachable, "the public endpoint answers /readyz")
+	mirroredReady := trueVerdict(lodiav1alpha1.ReasonReady, "every readiness condition is True")
 	notYetReported := verdict{metav1.ConditionUnknown, conditions.NotYetReportedReason, ""}
 	initialized := new(true)
 	previous := &v1alpha1.LodiaControlPlane{
@@ -82,13 +83,15 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 		},
 	}
 
-	for _, c := range []struct {
-		name   string
-		before *v1alpha1.LodiaControlPlane
-		status lodiav1alpha1.ControlPlaneStatus
-		copied bool
-		want   reported
-	}{
+	type reportCase struct {
+		name       string
+		before     *v1alpha1.LodiaControlPlane
+		generation int64
+		status     lodiav1alpha1.ControlPlaneStatus
+		copied     bool
+		want       reported
+	}
+	cases := []reportCase{
 		{
 			name: "nothing reported yet",
 			want: reported{Ready: notYetReported, Available: notYetReported},
@@ -138,22 +141,25 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 			},
 		},
 		{
-			name:   "a failed maintenance is Progressing's verdict",
-			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{ready(1), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonMaintenanceFailed, 2), reachable(1)}},
+			name:   "a refusal at rest is Progressing's verdict",
+			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{refusedReady(2), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, 2), reachable(2)}},
 			want: reported{
-				Ready:     verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonMaintenanceFailed, "APIServerReady: Refused: " + refusal},
+				Ready:     verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, "APIServerReady: Refused: " + refusal},
+				Available: reached,
+			},
+		},
+		{
+			name:   "a failure before any Ready is Progressing's verdict",
+			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, 2), reachable(2)}},
+			want: reported{
+				Ready:     verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, "APIServerReady: Refused: " + refusal},
 				Available: reached,
 			},
 		},
 		{
 			name:   "the refusal ended is mirrored",
 			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{ready(2), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonIdle, 2), reachable(2)}},
-			want:   reported{Ready: trueVerdict(lodiav1alpha1.ReasonReady, "every readiness condition is True"), Available: reached},
-		},
-		{
-			name:   "a refusal at rest at the current generation is mirrored",
-			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{refusedReady(2), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, 2), reachable(2)}},
-			want:   reported{Ready: trueVerdict(lodiav1alpha1.ReasonRefused, "APIServerReady: "+refusal), Available: reached},
+			want:   reported{Ready: mirroredReady, Available: reached},
 		},
 		{
 			name:   "a failure Progressing reports for an older generation is not taken",
@@ -161,18 +167,17 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 			want:   reported{Ready: notObserved, Available: reached},
 		},
 		{
+			name:       "a failure Progressing reports for an earlier edit is not taken",
+			generation: 3,
+			status:     lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{refusedReady(1), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, 2), reachable(1)}},
+			want: reported{
+				Ready:     verdict{metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "ControlPlane cp reports Ready for generation 1 of 3"},
+				Available: reached,
+			},
+		},
+		{
 			name:   "Failed under another status than False is not taken",
 			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{refusedReady(1), progressing(metav1.ConditionUnknown, lodiav1alpha1.ReasonFailed, 2), reachable(1)}},
-			want:   reported{Ready: notObserved, Available: reached},
-		},
-		{
-			name:   "an unsupported version is not taken",
-			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{ready(1), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonUnsupported, 2), reachable(1)}},
-			want:   reported{Ready: notObserved, Available: reached},
-		},
-		{
-			name:   "an idle Progressing is not taken",
-			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{ready(1), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonIdle, 2), reachable(1)}},
 			want:   reported{Ready: notObserved, Available: reached},
 		},
 		{
@@ -223,14 +228,46 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 				Available: trueVerdict(lodiav1alpha1.ReasonReachable, "the public endpoint answers /readyz"),
 			},
 		},
-	} {
+	}
+	for _, reason := range []string{lodiav1alpha1.ReasonUnsupported, lodiav1alpha1.ReasonFailed, lodiav1alpha1.ReasonMaintenanceFailed, lodiav1alpha1.ReasonTimeZoneUnsupported} {
+		named := verdict{metav1.ConditionFalse, reason, "APIServerReady: Refused: " + refusal}
+		cases = append(cases,
+			reportCase{
+				name:   reason + " over Ready at the current generation is Progressing's verdict",
+				status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{ready(2), progressing(metav1.ConditionFalse, reason, 2), reachable(2)}},
+				want:   reported{Ready: named, Available: reached},
+			},
+			reportCase{
+				name:   reason + " over Ready at an older generation is Progressing's verdict",
+				status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{ready(1), progressing(metav1.ConditionFalse, reason, 2), reachable(1)}},
+				want:   reported{Ready: named, Available: reached},
+			})
+	}
+	for _, reason := range []string{lodiav1alpha1.ReasonPaused, lodiav1alpha1.ReasonIdle, lodiav1alpha1.ReasonWaitingForWindow} {
+		cases = append(cases,
+			reportCase{
+				name:   reason + " over Ready at the current generation is not taken",
+				status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{ready(2), progressing(metav1.ConditionFalse, reason, 2), reachable(2)}},
+				want:   reported{Ready: mirroredReady, Available: reached},
+			},
+			reportCase{
+				name:   reason + " over Ready at an older generation is not taken",
+				status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{ready(1), progressing(metav1.ConditionFalse, reason, 2), reachable(1)}},
+				want:   reported{Ready: notObserved, Available: reached},
+			})
+	}
+	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
 			lcp := &v1alpha1.LodiaControlPlane{}
 			if c.before != nil {
 				lcp = c.before.DeepCopy()
 			}
+			object := metav1.ObjectMeta{Name: "cp", Generation: 2}
+			if c.generation != 0 {
+				object.Generation = c.generation
+			}
 			content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&lodiav1alpha1.ControlPlane{
-				ObjectMeta: metav1.ObjectMeta{Name: "cp", Generation: 2},
+				ObjectMeta: object,
 				Status:     c.status,
 			})
 			if err != nil {
