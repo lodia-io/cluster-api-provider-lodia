@@ -145,9 +145,11 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 			},
 		},
 		{
-			name:   "a refusal at rest is Progressing's verdict",
-			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{refusedReady(2), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, 2), reachable(2)}},
+			name:   "a refusal at rest is Progressing's verdict on a pass that initializes and copies the endpoint and the version",
+			status: lodiav1alpha1.ControlPlaneStatus{Endpoint: apiServer, Kubernetes: &lodiav1alpha1.KubernetesStatus{Version: "v1.35.8"}, Conditions: []metav1.Condition{refusedReady(2), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, 2), reachable(2)}},
+			copied: true,
 			want: reported{
+				Endpoint: clusterv1.APIEndpoint{Host: "203.0.113.10", Port: 31443}, Initialized: initialized, Version: "v1.35.8", Versions: []string{"v1.35.8"},
 				Ready:     verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, "APIServerReady: Refused: " + refusal},
 				Available: reached,
 			},
@@ -268,7 +270,12 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 				want:   reported{Ready: verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonSchedulerNotLeading, notLeading}, Available: reached},
 			})
 	}
-	for _, reason := range []string{lodiav1alpha1.ReasonPaused, lodiav1alpha1.ReasonIdle, lodiav1alpha1.ReasonWaitingForWindow} {
+	for _, reason := range []string{
+		lodiav1alpha1.ReasonPaused,
+		lodiav1alpha1.ReasonWaitingForDatastore, lodiav1alpha1.ReasonWaitingForNodes, lodiav1alpha1.ReasonControllerManagerHeld,
+		lodiav1alpha1.ReasonWaitingForWindow, lodiav1alpha1.ReasonSchedulerNotLeading, lodiav1alpha1.ReasonWaitingForReady, lodiav1alpha1.ReasonProgressDeadlineExceeded, lodiav1alpha1.ReasonFleetLimit,
+		lodiav1alpha1.ReasonIdle,
+	} {
 		cases = append(cases,
 			reportCase{
 				name:   reason + " over Ready at the current generation is not taken",
