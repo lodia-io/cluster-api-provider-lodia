@@ -20,7 +20,7 @@ Decided 2026-10-26.
 
 - A network or a name that Lodia refuses, an IP `endpoint.loadBalancer.host` or an advertise address that does not fit the network, an IPv6 first service range without an advertise address where `apiserver-proxy` runs, or a node mask size that does not fit the pod ranges, is accepted by the `LodiaControlPlane` and refused when the provider applies the `ControlPlane`; the condition `Refused` carries the server's message.
   Every other rule of Lodia's spec refuses the `LodiaControlPlane`'s own apply, with Lodia's message.
-  The provider's CRD repeats Lodia's rules that keep `endpoint.loadBalancer.host` and `apiServer.advertiseAddress` once set, so such a value cannot be corrected in place: the `LodiaControlPlane`, or its `Cluster`, is deleted and created again with the corrected value.
+  The provider's CRD repeats Lodia's rules that keep `endpoint.loadBalancer.host` and `apiServer.advertiseAddress` as they were created, set or not ([`host`][lo-host-immutable], [`advertiseAddress`][lo-advertise-immutable]), so neither can be corrected in place: the `LodiaControlPlane`, or its `Cluster`, is deleted and created again with the corrected value.
 - A move of the pin of `go.lodia.io/lodia/api` that changes Lodia's spec changes the provider's CRDs: `make generate` writes them, and `make verify` fails until the result is committed.
 
 ## Code
@@ -34,6 +34,8 @@ Decided 2026-10-26.
 [lo-ref-masks]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/api/controlplane.md?plain=1#L43
 [lo-network-addresses]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/api/v1alpha1/controlplane_types.go#L51-L56
 [lo-network-immutable]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/api/v1alpha1/controlplane_types.go#L96
+[lo-host-immutable]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/api/v1alpha1/controlplane_types.go#L173
+[lo-advertise-immutable]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/api/v1alpha1/controlplane_types.go#L54
 
 <!-- Lodia at f91168b -->
 [lo-claude]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/CLAUDE.md?plain=1#L61-L63
