@@ -68,6 +68,10 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 	progressing := func(status metav1.ConditionStatus, reason string, generation int64) metav1.Condition {
 		return condition(lodiav1alpha1.ConditionProgressing, status, reason, "APIServerReady: Refused: "+refusal, generation)
 	}
+	const notLeading = "ControllersLeading: Lease kube-system/kube-scheduler was last renewed 10m ago; also AddonsApplied (Refused)"
+	schedulerDown := func(generation int64) metav1.Condition {
+		return condition(lodiav1alpha1.ConditionReady, metav1.ConditionFalse, lodiav1alpha1.ReasonSchedulerNotLeading, notLeading, generation)
+	}
 	trueVerdict := func(reason, message string) verdict { return verdict{metav1.ConditionTrue, reason, message} }
 	notObserved := verdict{metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "ControlPlane cp reports Ready for generation 1 of 2"}
 	reached := trueVerdict(lodiav1alpha1.ReasonReachable, "the public endpoint answers /readyz")
@@ -176,6 +180,22 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 			},
 		},
 		{
+			name: "Unsupported over Ready Unknown at the current generation is Progressing's verdict",
+			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{
+				condition(lodiav1alpha1.ConditionReady, metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "APIServerReady is not reported for generation 2", 2),
+				progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonUnsupported, 2),
+			}},
+			want: reported{Ready: verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonUnsupported, "APIServerReady: Refused: " + refusal}, Available: notYetReported},
+		},
+		{
+			name:   "Failed over Ready False at an older generation is Progressing's verdict",
+			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{schedulerDown(1), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, 2), reachable(1)}},
+			want: reported{
+				Ready:     verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, "APIServerReady: Refused: " + refusal},
+				Available: reached,
+			},
+		},
+		{
 			name:   "Failed under another status than False is not taken",
 			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{refusedReady(1), progressing(metav1.ConditionUnknown, lodiav1alpha1.ReasonFailed, 2), reachable(1)}},
 			want:   reported{Ready: notObserved, Available: reached},
@@ -241,6 +261,11 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 				name:   reason + " over Ready at an older generation is Progressing's verdict",
 				status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{ready(1), progressing(metav1.ConditionFalse, reason, 2), reachable(1)}},
 				want:   reported{Ready: named, Available: reached},
+			},
+			reportCase{
+				name:   reason + " under Ready False at the current generation is Lodia's Ready",
+				status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{schedulerDown(2), progressing(metav1.ConditionFalse, reason, 2), reachable(2)}},
+				want:   reported{Ready: verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonSchedulerNotLeading, notLeading}, Available: reached},
 			})
 	}
 	for _, reason := range []string{lodiav1alpha1.ReasonPaused, lodiav1alpha1.ReasonIdle, lodiav1alpha1.ReasonWaitingForWindow} {

@@ -479,12 +479,15 @@ func report(lcp *v1alpha1.LodiaControlPlane, u *unstructured.Unstructured, secre
 		conditions.TargetConditionType(clusterv1.AvailableCondition)); err != nil {
 		return err
 	}
+	ready := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReady)
+	if ready != nil && ready.ObservedGeneration == cp.Generation && ready.Status == metav1.ConditionFalse {
+		return conditions.SetMirrorConditionFromUnstructured(u, lcp, lodiav1alpha1.ConditionReady)
+	}
 	if p := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionProgressing); p != nil && p.ObservedGeneration == cp.Generation &&
 		p.Status == metav1.ConditionFalse && slices.Contains(ownerFixes, p.Reason) {
 		conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionFalse, Reason: p.Reason, Message: p.Message})
 		return nil
 	}
-	ready := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReady)
 	if ready == nil || ready.ObservedGeneration == cp.Generation {
 		return conditions.SetMirrorConditionFromUnstructured(u, lcp, lodiav1alpha1.ConditionReady)
 	}

@@ -241,6 +241,12 @@ func TestADeletingControlPlanesDeletingIsMirroredOverTheFailureBeforeTheDelete(t
 	if cp.DeletionTimestamp.IsZero() || cp.Generation != 2 {
 		t.Fatalf("deletion %v at generation %d", cp.DeletionTimestamp, cp.Generation)
 	}
+	passes(t, r, lcp)
+	get(t, lcp)
+	if err := ready(lcp, metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "generation 1 of 2"); err != nil {
+		t.Error(err)
+	}
+	get(t, cp)
 	meta.SetStatusCondition(&cp.Status.Conditions, metav1.Condition{Type: lodiav1alpha1.ConditionReady, Status: metav1.ConditionFalse, Reason: lodiav1alpha1.ReasonDeleting, Message: "the ControlPlane is being deleted", ObservedGeneration: cp.Generation})
 	if err := k8s.Status().Update(t.Context(), cp); err != nil {
 		t.Fatal(err)
