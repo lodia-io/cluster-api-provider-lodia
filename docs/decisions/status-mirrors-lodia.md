@@ -23,10 +23,11 @@ Decided 2026-10-26; `Ready` names what Lodia's `Progressing` gives the owner to 
 - Lodia's `Ready` does not name what the owner has to fix: under a refusal while the tenant serves it stays `True` with the refusal's reason at the generation it describes, the older one for as long as an owner's refused edit stands ([refusals][lo-ref-refusals], [Ready][lo-ref-ready], [independent-controllers][lo-independent]), and a version step that stops leaves it as it is ([readiness][lo-independent-availability], [a step that fails][lo-upgrade-fails]).
   Lodia's `Progressing` names it at the object's generation ([newCondition][lo-new-condition], [Progressing][lo-ref-progressing]); under `Failed` its message is the type, reason and message of the condition that stops the change ([quoted][lo-quoted]).
   So one rule names every state that Lodia's `Progressing` gives the owner to fix, whatever Lodia's `Ready` is but a part that does not serve at the current generation.
-- A part that does not serve at the current generation outranks what the owner has to fix: Lodia's `Ready` `False` at the object's generation names the first input that is not `True` and pages ([Ready][lo-ref-ready], [independent-controllers][lo-independent]), and its message names every other input in trouble after `; also`, a refusal among them ([readyOf][lo-ready-also]).
+- A part that does not serve at the current generation outranks what the owner has to fix, a load balancer that reports no address aside: Lodia's `Ready` `False` at the object's generation names the first input that is not `True` and pages ([Ready][lo-ref-ready], [independent-controllers][lo-independent]), and its message names every other input in trouble after `; also`, a refusal among them ([readyOf][lo-ready-also]).
   What `Progressing` names is lost only while that `False` stands.
   A `False` at an older generation does not outrank it: it describes a spec that is no longer the owner's, and the edit `Progressing` names may be what fixes it, or what holds it.
-- An input that is awaited, `False` with a reason `WaitingFor<X>` in Lodia's convention ([reasons][lo-awaited]), may wait on what the owner has to fix, so it does not hide it: while `spec.version` is of a minor Lodia does not run, Lifecycle sets no target version, and Workloads waits for one with `WaitingForTarget` for as long as the version stands ([decide][lo-unsupported-target], [Workloads][lo-waiting-target]).
+  Lodia counts such a load balancer as awaited, whether it never had an address or lost it ([reasons][lo-awaited], [Workloads][lo-no-address]), and `Available` names a failed probe of the endpoint.
+- An input that is awaited, `False` with a reason `WaitingFor<X>` in Lodia's convention ([reasons][lo-awaited]), may wait on what the owner has to fix, so it does not hide it: a `ControlPlane` created with a `spec.version` of a minor Lodia does not run gets no target version, and Workloads waits for one with `WaitingForTarget` for as long as the version stands ([decide][lo-unsupported-target], [Workloads][lo-waiting-target], [imagesOf][lo-target-unset]).
 - The initialization latch is kept as Cluster API keeps the `Cluster`'s ([Cluster controller][cl-cp]), and the contract reads it ([initialization][cp-init]).
 - Without a version no worker is ever created, since the MachineSet's preflight holds every new Machine while the control plane reports none ([what Cluster API needs](../README.md#a-version-in-status)).
   Lodia's `status.kubernetes.version` is the oldest version any part of the control plane runs ([field reference][lo-ref-kubernetes]).
@@ -40,7 +41,7 @@ Decided 2026-10-26; `Ready` names what Lodia's `Progressing` gives the owner to 
 - Taking the refusal's own reason out of `Progressing`'s message — a message is no contract; `Progressing`'s reason and message are.
 - Lodia's `True` for a refusal at rest or a stopped version step — it names nothing the owner must do, and that the tenant serves `Available` already says.
 - `Progressing`'s verdict over Lodia's `Ready` `False` at the current generation with a reason that does not start with `WaitingFor` — it would hide a part that does not serve.
-- Every `False` of Lodia's `Ready` at the current generation before `Progressing`'s verdict — it names a wait instead of its cause, `WaitingForTarget` instead of `Unsupported` for as long as a `spec.version` of a minor Lodia does not run stands.
+- Every `False` of Lodia's `Ready` at the current generation before `Progressing`'s verdict — it names a wait instead of its cause, `WaitingForTarget` instead of `Unsupported` for as long as a `ControlPlane` created with a `spec.version` of a minor Lodia does not run keeps it.
 - A subset of Lodia's reasons for what the owner has to fix — each one left out leaves a state that `LatestGenerationNotObserved` or a `True` hides for as long as it stands, `Unsupported` over a refused edit or under a running operator that does not run the tenant's minor among them.
 - The MachineSet preflight's skip annotation, to start workers before Lodia reports a version — it also turns off the gating of upgrades.
 
@@ -86,5 +87,7 @@ Decided 2026-10-26; `Ready` names what Lodia's `Progressing` gives the owner to 
 [lo-new-condition]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/lifecycle/lifecycle.go#L380-L382
 [lo-ready-also]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/lifecycle/lifecycle.go#L332-L340
 [lo-awaited]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/api/v1alpha1/conditions.go#L27-L30
-[lo-unsupported-target]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/lifecycle/decide.go#L252-L256
-[lo-waiting-target]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/workloads/workloads.go#L614-L616
+[lo-unsupported-target]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/lifecycle/decide.go#L251-L259
+[lo-waiting-target]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/workloads/workloads.go#L432-L438
+[lo-target-unset]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/workloads/workloads.go#L614-L616
+[lo-no-address]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/workloads/workloads.go#L1248-L1249
