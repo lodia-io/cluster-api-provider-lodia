@@ -1,0 +1,3 @@
+zz_generated.*.go linguist-generated=true
+api/crds/*.yaml linguist-generated=true
+config/rbac/role.yaml linguist-generated=true

@@ -5,9 +5,9 @@ Decided 2026-10-26.
 ## Decision
 
 - The contract asks for no webhook, and every rule of the provider's CRDs is CEL in the schema, as in Lodia ([CLAUDE.md][lo-claude], [Lodia's decision](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/no-admission-webhooks.md)).
-- The pass-through fields reuse the nested types of `go.lodia.io/lodia/api`, so their CEL comes along.
-  The rules that Lodia puts on `ControlPlaneSpec` and its fields (required, immutable, set at creation only, set only where `apiserver-proxy` runs, the replicas of `highAvailability`, a JWT issuer that kube-apiserver refuses) are repeated in the provider's CRD, and `api/v1alpha1/crd_test.go` fails when the two schemas drift, as Lodia's own [`etcddruid_test.go`][lo-etcddruid-test] does for etcd-druid's.
-- Rules that name `spec.network` stay Lodia's, since the network comes from the `Cluster`: Lodia's API server refuses the `ControlPlane`, and the provider reports `Refused`.
+- The pass-through fields reuse the nested types of `go.lodia.io/lodia/api`, so their CEL comes along, and with it the flags `extraArgs` refuses by kind, the names `featureGates` takes and pod validation's rules on `placement` and `resources` ([field reference][lo-ref-fields]).
+  The rules that Lodia puts on `ControlPlaneSpec` and its fields (required, immutable, set at creation only, set only where `apiserver-proxy` runs, the replicas of `highAvailability`, a JWT issuer that kube-apiserver refuses, an encryption provider that cannot change, a controller manager gate that kube-apiserver does not set to the same value, and `CoordinatedLeaderElection` on the scheduler without it on kube-apiserver, or on kube-apiserver without `coordination.k8s.io/v1beta1` in `runtime-config`) are repeated in the provider's CRD, and `api/v1alpha1/crd_test.go` fails when the two schemas drift, as Lodia's own [`etcddruid_test.go`][lo-etcddruid-test] does for etcd-druid's.
+- Rules that name `spec.network` stay Lodia's, since the network comes from the `Cluster`: `network` itself, which never changes ([rule][lo-network-immutable]), the family and ranges of an IP host or advertise address, the advertise address that an IPv6 first service range needs where `apiserver-proxy` runs, and the node mask sizes beside the pod ranges ([addresses][lo-network-addresses], [node masks][lo-ref-masks]); Lodia's API server refuses the `ControlPlane`, and the provider reports `Refused`.
 
 ## Why
 
@@ -18,8 +18,9 @@ Decided 2026-10-26.
 
 ## Consequences
 
-- A network or a name that Lodia refuses, or an IP `endpoint.loadBalancer.host` or an advertise address that does not fit the network, is accepted by the `LodiaControlPlane` and refused when the provider applies the `ControlPlane`; the condition `Refused` carries the server's message.
-  The provider's CRD repeats Lodia's rules that keep `endpoint.loadBalancer.host` and `apiServer.advertiseAddress` once set, so such a value cannot be corrected in place: the `LodiaControlPlane`, or its `Cluster`, is deleted and created again with the corrected value.
+- A network or a name that Lodia refuses, an IP `endpoint.loadBalancer.host` or an advertise address that does not fit the network, an IPv6 first service range without an advertise address where `apiserver-proxy` runs, or a node mask size that does not fit the pod ranges, is accepted by the `LodiaControlPlane` and refused when the provider applies the `ControlPlane`; the condition `Refused` carries the server's message.
+  Every other rule of Lodia's spec refuses the `LodiaControlPlane`'s own apply, with Lodia's message.
+  The provider's CRD repeats Lodia's rules that keep `endpoint.loadBalancer.host` and `apiServer.advertiseAddress` as they were created, set or not ([`host`][lo-host-immutable], [`advertiseAddress`][lo-advertise-immutable]), so neither can be corrected in place: the `LodiaControlPlane`, or its `Cluster`, is deleted and created again with the corrected value.
 - A move of the pin of `go.lodia.io/lodia/api` that changes Lodia's spec changes the provider's CRDs: `make generate` writes them, and `make verify` fails until the result is committed.
 
 ## Code
@@ -27,6 +28,14 @@ Decided 2026-10-26.
 - `api/v1alpha1/lodiacontrolplane_types.go` and `lodiacontrolplanetemplate_types.go` — the markers that make the CRDs; `api/crds` is generated from them ([where the CRDs come from](../README.md#the-api-module)).
 - `api/v1alpha1/crd_test.go` — `TestTheSpecPassesLodiasSchemaThrough` compares the two schemas but for `network`, `paused` and the rules that name `self.network`; `TestTheTemplateIsTheSpecWithoutWhatTheClusterSets`.
 - `internal/controller/report_test.go` — `TestANameLodiaRefusesIsReportedAndNothingIsCreated`; `internal/controller/template_test.go` — `TestATemplateWithHighAvailabilityAndOneAPIServerIsRefused`.
+
+<!-- Lodia at fc8af0c -->
+[lo-ref-fields]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/api/controlplane.md?plain=1#L36-L51
+[lo-ref-masks]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/api/controlplane.md?plain=1#L43
+[lo-network-addresses]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/api/v1alpha1/controlplane_types.go#L51-L56
+[lo-network-immutable]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/api/v1alpha1/controlplane_types.go#L96
+[lo-host-immutable]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/api/v1alpha1/controlplane_types.go#L173
+[lo-advertise-immutable]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/api/v1alpha1/controlplane_types.go#L54
 
 <!-- Lodia at f91168b -->
 [lo-claude]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/CLAUDE.md?plain=1#L61-L63

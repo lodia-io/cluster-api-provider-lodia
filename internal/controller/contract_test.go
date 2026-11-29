@@ -5,6 +5,8 @@ package controller_test
 
 import (
 	"bytes"
+	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
@@ -17,6 +19,8 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	clusterctlv1 "sigs.k8s.io/cluster-api/cmd/clusterctl/api/v1alpha3"
 	"sigs.k8s.io/cluster-api/util/secret"
@@ -133,7 +137,7 @@ func TestEveryOptionalFieldReachesTheControlPlane(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cluster, lcp := create(t, namespace(t), "full", func(_ *clusterv1.Cluster, l *v1alpha1.LodiaControlPlane) {
 				mutate(&l.Spec.LodiaControlPlaneTemplateResourceSpec)
-				l.Spec.RestoreFrom = &lodiav1alpha1.RestoreFrom{BackupRef: lodiav1alpha1.LocalReference{Name: "backup"}, Release: lodiav1alpha1.RestoreReleased}
+				l.Spec.RestoreFrom = lodiav1alpha1.RestoreFrom{BackupRef: lodiav1alpha1.LocalReference{Name: "backup"}, Release: lodiav1alpha1.RestoreReleased}
 			})
 			r := direct(t, interceptor.Funcs{})
 			untilBlockMove(t, r, lcp)
@@ -175,6 +179,60 @@ func TestEveryOptionalFieldReachesTheControlPlane(t *testing.T) {
 	}
 }
 
+func TestAnUnsetHighAvailabilityDatastoreOrRestoreFromStaysOutOfTheControlPlane(t *testing.T) {
+	ns := namespace(t)
+	cluster := &clusterv1.Cluster{
+		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "unset"},
+		Spec: clusterv1.ClusterSpec{ClusterNetwork: clusterv1.ClusterNetwork{
+			Services: clusterv1.NetworkRanges{CIDRBlocks: []string{"10.128.0.0/12"}},
+			Pods:     clusterv1.NetworkRanges{CIDRBlocks: []string{"192.168.0.0/16"}},
+		}},
+	}
+	if err := k8s.Create(t.Context(), cluster); err != nil {
+		t.Fatal(err)
+	}
+	manifest := &unstructured.Unstructured{Object: map[string]any{
+		"spec": map[string]any{"version": "v1.35.8", "endpoint": map[string]any{"nodePort": map[string]any{}}},
+	}}
+	manifest.SetGroupVersionKind(v1alpha1.GroupVersion.WithKind("LodiaControlPlane"))
+	manifest.SetNamespace(ns)
+	manifest.SetName("unset-cp")
+	manifest.SetOwnerReferences([]metav1.OwnerReference{{APIVersion: clusterv1.GroupVersion.String(), Kind: "Cluster", Name: cluster.Name, UID: cluster.UID}})
+	if err := k8s.Create(t.Context(), manifest); err != nil {
+		t.Fatal(err)
+	}
+	lcp := &v1alpha1.LodiaControlPlane{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "unset-cp"}}
+	var applied map[string]any
+	r := direct(t, interceptor.Funcs{
+		Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+			if isControlPlaneApply(obj) {
+				raw, err := json.Marshal(obj)
+				if err != nil {
+					return err
+				}
+				if err := json.Unmarshal(raw, &applied); err != nil {
+					return err
+				}
+			}
+			return c.Apply(ctx, obj, opts...)
+		},
+	})
+	untilBlockMove(t, r, lcp)
+	err := pass(t.Context(), r, lcp)
+	spec, ok := applied["spec"].(map[string]any)
+	if !ok {
+		t.Fatalf("no ControlPlane was applied: %v", err)
+	}
+	for _, name := range []string{"highAvailability", "datastore", "restoreFrom"} {
+		if value, ok := spec[name]; ok {
+			t.Errorf("the ControlPlane's spec.%s is %v, which Lodia's has() reads as set", name, value)
+		}
+	}
+	if err != nil {
+		t.Fatal(err)
+	}
+}
+
 func TestALoadBalancersAnnotationsAndSourceRangesChangeOnALivingControlPlane(t *testing.T) {
 	cluster, lcp := create(t, namespace(t), "balanced", func(_ *clusterv1.Cluster, l *v1alpha1.LodiaControlPlane) {
 		l.Spec.Endpoint = lodiav1alpha1.Endpoint{LoadBalancer: &lodiav1alpha1.LoadBalancerEndpoint{
@@ -210,14 +268,14 @@ func TestALoadBalancersAnnotationsAndSourceRangesChangeOnALivingControlPlane(t *
 func TestTheProviderLeavesLodiasBreakGlassPauseAlone(t *testing.T) {
 	_, lcp, cp, r, _ := readyControlPlane(t, "break-glass")
 	before := cp.DeepCopy()
-	cp.Spec.Paused = true
+	cp.Spec.Paused = new(true)
 	if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before), client.FieldOwner("operator")); err != nil {
 		t.Fatal(err)
 	}
 
 	passes(t, r, lcp)
 	get(t, cp)
-	if !cp.Spec.Paused {
+	if cp.Spec.Paused == nil || !*cp.Spec.Paused {
 		t.Error("the provider reverted spec.paused, which only an operator sets")
 	}
 }

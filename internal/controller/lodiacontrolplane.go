@@ -10,6 +10,8 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
+	"strings"
 	"time"
 
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
@@ -455,12 +457,20 @@ func (r *Reconciler) applySecret(ctx context.Context, cluster *clusterv1.Cluster
 		client.FieldOwner(FieldManager), client.ForceOwnership)
 }
 
+// ownerFixes are the reasons of Lodia's Progressing for what the owner has to
+// fix, as Lodia's docs/api/controlplane.md lists them.
+var ownerFixes = []string{lodiav1alpha1.ReasonUnsupported, lodiav1alpha1.ReasonFailed, lodiav1alpha1.ReasonMaintenanceFailed, lodiav1alpha1.ReasonTimeZoneUnsupported}
+
+// awaited starts the reason of an input Lodia awaits, False, as Lodia's
+// api/v1alpha1/conditions.go names it: WaitingFor<X>.
+const awaited = "WaitingFor"
+
 func report(lcp *v1alpha1.LodiaControlPlane, u *unstructured.Unstructured, secretsCopied bool) error {
 	cp := &lodiav1alpha1.ControlPlane{}
 	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.Object, cp); err != nil {
 		return err
 	}
-	if e := cp.Status.Endpoint; e != nil {
+	if e := cp.Status.Endpoint; e != (lodiav1alpha1.EndpointStatus{}) {
 		lcp.Spec.ControlPlaneEndpoint = clusterv1.APIEndpoint{Host: e.APIServer.Host, Port: e.APIServer.Port}
 	}
 	if secretsCopied && meta.IsStatusConditionTrue(cp.Status.Conditions, lodiav1alpha1.ConditionReady) {
@@ -474,13 +484,22 @@ func report(lcp *v1alpha1.LodiaControlPlane, u *unstructured.Unstructured, secre
 		conditions.TargetConditionType(clusterv1.AvailableCondition)); err != nil {
 		return err
 	}
-	if ready := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReady); ready != nil && ready.ObservedGeneration != cp.Generation {
-		conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionUnknown,
-			Reason:  lodiav1alpha1.ReasonLatestGenerationNotObserved,
-			Message: fmt.Sprintf("ControlPlane %s reports Ready for generation %d of %d", cp.Name, ready.ObservedGeneration, cp.Generation)})
+	ready := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReady)
+	if ready != nil && ready.ObservedGeneration == cp.Generation && ready.Status == metav1.ConditionFalse && !strings.HasPrefix(ready.Reason, awaited) {
+		return conditions.SetMirrorConditionFromUnstructured(u, lcp, lodiav1alpha1.ConditionReady)
+	}
+	if p := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionProgressing); p != nil && p.ObservedGeneration == cp.Generation &&
+		p.Status == metav1.ConditionFalse && slices.Contains(ownerFixes, p.Reason) {
+		conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionFalse, Reason: p.Reason, Message: p.Message})
 		return nil
 	}
-	return conditions.SetMirrorConditionFromUnstructured(u, lcp, lodiav1alpha1.ConditionReady)
+	if ready == nil || ready.ObservedGeneration == cp.Generation {
+		return conditions.SetMirrorConditionFromUnstructured(u, lcp, lodiav1alpha1.ConditionReady)
+	}
+	conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionUnknown,
+		Reason:  lodiav1alpha1.ReasonLatestGenerationNotObserved,
+		Message: fmt.Sprintf("ControlPlane %s reports Ready for generation %d of %d", cp.Name, ready.ObservedGeneration, cp.Generation)})
+	return nil
 }
 
 func (r *Reconciler) refuseCopy(ctx context.Context, lcp *v1alpha1.LodiaControlPlane, uid string) error {

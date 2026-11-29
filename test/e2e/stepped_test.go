@@ -114,27 +114,21 @@ func heldByTheUpgrade(sets []clusterv1.MachineSet, controlPlane string) string {
 
 func behindTheCopy(cp *lodiav1alpha1.ControlPlane, version string) []string {
 	var behind []string
-	if k := cp.Status.Kubernetes; k != nil && k.Upgrade != nil {
+	if k := cp.Status.Kubernetes; k != nil && k.Upgrade != (lodiav1alpha1.UpgradeStatus{}) {
 		behind = append(behind, fmt.Sprintf("status.kubernetes.upgrade at the step %s", k.Upgrade.Step))
 	}
-	var apiServer, controllerManager, scheduler *lodiav1alpha1.ComponentStatus
+	var apiServer, controllerManager, scheduler string
 	if c := cp.Status.Components; c != nil {
-		apiServer, controllerManager, scheduler = c.APIServer, c.ControllerManager, c.Scheduler
+		apiServer, controllerManager, scheduler = c.APIServer.Version, c.ControllerManager.Version, c.Scheduler.Version
 	}
 	var addons string
 	if a := cp.Status.Addons; a != nil {
 		addons = a.Version
 	}
-	versionOf := func(c *lodiav1alpha1.ComponentStatus) string {
-		if c == nil {
-			return ""
-		}
-		return c.Version
-	}
 	for _, part := range []struct{ name, version string }{
-		{"status.components.apiServer", versionOf(apiServer)},
-		{"status.components.controllerManager", versionOf(controllerManager)},
-		{"status.components.scheduler", versionOf(scheduler)},
+		{"status.components.apiServer", apiServer},
+		{"status.components.controllerManager", controllerManager},
+		{"status.components.scheduler", scheduler},
 		{"status.addons", addons},
 	} {
 		if part.version != version {
@@ -501,8 +495,8 @@ func TestTheHoldIsTheMessageOfAMachineSetThatIsScalingUpWhileTheControlPlaneIsUp
 }
 
 func lodiaAt(version string, change ...func(*lodiav1alpha1.ControlPlaneStatus)) *lodiav1alpha1.ControlPlane {
-	part := func() *lodiav1alpha1.ComponentStatus {
-		return &lodiav1alpha1.ComponentStatus{Rendered: lodiav1alpha1.Rendered{Version: version}}
+	part := func() lodiav1alpha1.ComponentStatus {
+		return lodiav1alpha1.ComponentStatus{Rendered: lodiav1alpha1.Rendered{Version: version}}
 	}
 	cp := &lodiav1alpha1.ControlPlane{Status: lodiav1alpha1.ControlPlaneStatus{
 		Kubernetes: &lodiav1alpha1.KubernetesStatus{Version: version},
@@ -523,7 +517,7 @@ func TestAControlPlaneIsBehindTheCopyWhileAnUpgradeIsReportedOrAPartRunsAnotherV
 	}{
 		{"every part at the version, and no upgrade", lodiaAt("v1.37.0"), nil},
 		{"an upgrade at its last step", lodiaAt("v1.37.0", func(s *lodiav1alpha1.ControlPlaneStatus) {
-			s.Kubernetes.Upgrade = &lodiav1alpha1.UpgradeStatus{Step: lodiav1alpha1.UpgradeStepAddons}
+			s.Kubernetes.Upgrade = lodiav1alpha1.UpgradeStatus{Step: lodiav1alpha1.UpgradeStepAddons}
 		}), []string{"status.kubernetes.upgrade at the step Addons"}},
 		{"the API server at the version before the rest", lodiaAt("v1.36.4", func(s *lodiav1alpha1.ControlPlaneStatus) {
 			s.Components.APIServer.Version = "v1.37.0"
@@ -619,7 +613,7 @@ func (s *scriptedMinor) Get(_ context.Context, _ client.ObjectKey, obj client.Ob
 		if !w.finished {
 			cp = lodiaAt(s.from, func(status *lodiav1alpha1.ControlPlaneStatus) {
 				status.Components.APIServer.Version = s.to
-				status.Kubernetes.Upgrade = &lodiav1alpha1.UpgradeStatus{Step: lodiav1alpha1.UpgradeStepControllerManager}
+				status.Kubernetes.Upgrade = lodiav1alpha1.UpgradeStatus{Step: lodiav1alpha1.UpgradeStepControllerManager}
 			})
 			cp.Status.Conditions = []metav1.Condition{{Type: lodiav1alpha1.ConditionProgressing, Status: metav1.ConditionTrue, Reason: "Upgrading", Message: "upgrading to " + s.to + ", step ControllerManager"}}
 		}

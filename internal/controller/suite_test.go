@@ -311,7 +311,7 @@ func spec() v1alpha1.LodiaControlPlaneSpec {
 				CertSANs: []lodiav1alpha1.Hostname{"api.alpha.example.com"},
 			},
 			Placement:   &lodiav1alpha1.Placement{PriorityClassName: "tenant-control-planes"},
-			Maintenance: &lodiav1alpha1.Maintenance{Window: &lodiav1alpha1.MaintenanceWindow{Begin: "01:00", End: "03:00"}},
+			Maintenance: &lodiav1alpha1.Maintenance{Window: lodiav1alpha1.MaintenanceWindow{Begin: "01:00", End: "03:00"}},
 			Health:      &lodiav1alpha1.Health{HoldControllerManager: new(false)},
 		},
 	}
@@ -320,16 +320,16 @@ func spec() v1alpha1.LodiaControlPlaneSpec {
 var everyOptionalField = map[string]func(*v1alpha1.LodiaControlPlaneTemplateResourceSpec){
 	"with high availability": func(s *v1alpha1.LodiaControlPlaneTemplateResourceSpec) {
 		optionalFields(s)
-		s.HighAvailability = &lodiav1alpha1.HighAvailability{FailureTolerance: "Node"}
-		s.APIServer = &lodiav1alpha1.APIServer{Replicas: new(int32(2))}
+		s.HighAvailability = lodiav1alpha1.HighAvailability{FailureTolerance: "Node"}
+		s.APIServer = &lodiav1alpha1.APIServer{Replicas: 2}
 	},
 	"without high availability": optionalFields,
 }
 
 func optionalFields(s *v1alpha1.LodiaControlPlaneTemplateResourceSpec) {
-	s.ControllerManager = &lodiav1alpha1.Component{ExtraArgs: map[string]string{"concurrent-deployment-syncs": "3"}}
-	s.Scheduler = &lodiav1alpha1.Scheduler{ExtraArgs: map[string]string{"kube-api-qps": "100"}}
-	s.Addons = &lodiav1alpha1.Addons{CoreDNS: &lodiav1alpha1.CoreDNS{Enabled: new(false), Replicas: new(int32(3))}}
+	s.ControllerManager = &lodiav1alpha1.Component{ExtraArgs: map[string]lodiav1alpha1.FlagValue{"concurrent-deployment-syncs": "3"}}
+	s.Scheduler = &lodiav1alpha1.Scheduler{ExtraArgs: map[string]lodiav1alpha1.FlagValue{"kube-api-qps": "100"}}
+	s.Addons = &lodiav1alpha1.Addons{CoreDNS: &lodiav1alpha1.CoreDNS{Enabled: new(false), Replicas: 3}}
 	s.ServiceAccount = &lodiav1alpha1.ServiceAccount{Issuer: "https://issuer.example.com"}
 }
 
@@ -417,8 +417,8 @@ func setReady(t *testing.T, cp *lodiav1alpha1.ControlPlane) {
 	t.Helper()
 	now := metav1.Now()
 	cp.Status = lodiav1alpha1.ControlPlaneStatus{
-		ObservedGeneration: cp.Generation,
-		Endpoint: &lodiav1alpha1.EndpointStatus{
+		ObservedGeneration: new(cp.Generation),
+		Endpoint: lodiav1alpha1.EndpointStatus{
 			APIServer:    lodiav1alpha1.HostPort{Host: "203.0.113.10", Port: 31443},
 			Konnectivity: lodiav1alpha1.HostPort{Host: "203.0.113.10", Port: 31132},
 			InCluster:    lodiav1alpha1.HostPort{Host: "203.0.113.10", Port: 31443},

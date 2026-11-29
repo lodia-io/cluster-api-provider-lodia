@@ -16,6 +16,7 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/util/conditions"
 	"sigs.k8s.io/cluster-api/util/secret"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -175,6 +176,85 @@ func TestReadyIsMirroredOnlyAtTheCurrentGeneration(t *testing.T) {
 	if err := ready(lcp, metav1.ConditionTrue, lodiav1alpha1.ReasonReady, ""); err != nil {
 		t.Error(err)
 	}
+}
+
+func TestARefusedEditOverATenantThatServesIsNamedInReadyUntilItEnds(t *testing.T) {
+	_, lcp, cp, r, _ := readyControlPlane(t, "refused-edit")
+	updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.Spec.Version = "v1.35.9" })
+	passes(t, r, lcp)
+	get(t, cp)
+	if cp.Generation != 2 {
+		t.Fatalf("generation %d", cp.Generation)
+	}
+	const refusal = "the API server refuses Deployment refused-edit-apiserver: spec.template.spec.containers[0].args: Invalid value"
+	now := metav1.Now()
+	for _, c := range []metav1.Condition{
+		{Type: lodiav1alpha1.ConditionReady, Status: metav1.ConditionTrue, Reason: lodiav1alpha1.ReasonRefused, Message: "APIServerReady: " + refusal, ObservedGeneration: 1, LastTransitionTime: now},
+		{Type: lodiav1alpha1.ConditionProgressing, Status: metav1.ConditionFalse, Reason: lodiav1alpha1.ReasonFailed, Message: "APIServerReady: Refused: " + refusal, ObservedGeneration: 2, LastTransitionTime: now},
+	} {
+		meta.SetStatusCondition(&cp.Status.Conditions, c)
+	}
+	if err := k8s.Status().Update(t.Context(), cp); err != nil {
+		t.Fatal(err)
+	}
+	passes(t, r, lcp)
+	get(t, lcp)
+	if err := ready(lcp, metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, "APIServerReady: Refused: "+refusal); err != nil {
+		t.Error(err)
+	}
+	mirrored(t, condition(lcp, clusterv1.AvailableCondition), meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReachable))
+	initialized(t, lcp)
+
+	get(t, cp)
+	meta.SetStatusCondition(&cp.Status.Conditions, metav1.Condition{Type: lodiav1alpha1.ConditionReady, Status: metav1.ConditionTrue, Reason: lodiav1alpha1.ReasonReady, Message: "every readiness condition is True", ObservedGeneration: 2})
+	meta.SetStatusCondition(&cp.Status.Conditions, metav1.Condition{Type: lodiav1alpha1.ConditionProgressing, Status: metav1.ConditionFalse, Reason: lodiav1alpha1.ReasonIdle, Message: "no upgrade, rotation or hibernation is running", ObservedGeneration: 2})
+	if err := k8s.Status().Update(t.Context(), cp); err != nil {
+		t.Fatal(err)
+	}
+	passes(t, r, lcp)
+	get(t, lcp)
+	mirrored(t, condition(lcp, clusterv1.ReadyCondition), meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReady))
+}
+
+func TestADeletingControlPlanesDeletingIsMirroredOverTheFailureBeforeTheDelete(t *testing.T) {
+	_, lcp, cp, r, _ := readyControlPlane(t, "deleting-failed")
+	before := cp.DeepCopy()
+	cp.Finalizers = append(cp.Finalizers, lodiav1alpha1.DatastoreFinalizer)
+	if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before)); err != nil {
+		t.Fatal(err)
+	}
+	const failure = "APIServerReady: Refused: the API server refuses Deployment deleting-failed-apiserver: spec.template.spec.containers[0].args: Invalid value"
+	meta.SetStatusCondition(&cp.Status.Conditions, metav1.Condition{Type: lodiav1alpha1.ConditionProgressing, Status: metav1.ConditionFalse, Reason: lodiav1alpha1.ReasonFailed, Message: failure, ObservedGeneration: cp.Generation})
+	if err := k8s.Status().Update(t.Context(), cp); err != nil {
+		t.Fatal(err)
+	}
+	passes(t, r, lcp)
+	get(t, lcp)
+	if err := ready(lcp, metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, failure); err != nil {
+		t.Fatal(err)
+	}
+
+	if err := confirmedDelete(t.Context(), cp); err != nil {
+		t.Fatal(err)
+	}
+	get(t, cp)
+	if cp.DeletionTimestamp.IsZero() || cp.Generation != 2 {
+		t.Fatalf("deletion %v at generation %d", cp.DeletionTimestamp, cp.Generation)
+	}
+	passes(t, r, lcp)
+	get(t, lcp)
+	if err := ready(lcp, metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "generation 1 of 2"); err != nil {
+		t.Error(err)
+	}
+	get(t, cp)
+	meta.SetStatusCondition(&cp.Status.Conditions, metav1.Condition{Type: lodiav1alpha1.ConditionReady, Status: metav1.ConditionFalse, Reason: lodiav1alpha1.ReasonDeleting, Message: "the ControlPlane is being deleted", ObservedGeneration: cp.Generation})
+	if err := k8s.Status().Update(t.Context(), cp); err != nil {
+		t.Fatal(err)
+	}
+	passes(t, r, lcp)
+	get(t, lcp)
+	mirrored(t, condition(lcp, clusterv1.ReadyCondition), meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReady))
+	mirrored(t, condition(lcp, clusterv1.AvailableCondition), meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReachable))
 }
 
 func TestTheVersionIsLodiasAndFollowsItPastTheFirstCopy(t *testing.T) {

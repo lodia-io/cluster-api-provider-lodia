@@ -77,7 +77,7 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 				if err := k8s.Get(ctx, key, cp); err != nil {
 					return err
 				}
-				if cp.Status.Endpoint == nil {
+				if cp.Status.Endpoint == (lodiav1alpha1.EndpointStatus{}) {
 					return fmt.Errorf("the ControlPlane has no status.endpoint")
 				}
 				want := clusterv1.APIEndpoint{Host: cp.Status.Endpoint.APIServer.Host, Port: cp.Status.Endpoint.APIServer.Port}
