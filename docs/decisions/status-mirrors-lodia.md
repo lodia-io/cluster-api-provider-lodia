@@ -5,8 +5,8 @@ Decided 2026-10-26; `Ready` names what Lodia's `Progressing` gives the owner to 
 ## Decision
 
 - `Available` mirrors Lodia's `Reachable` at any generation: its status, reason and message.
-- `Ready` mirrors Lodia's `Ready` while that is `False` at the `ControlPlane`'s current generation, its status, reason and message, a deleting `ControlPlane`'s `Deleting` among them ([Lodia's rule][lo-ref-ready-generation], [decide][lo-decide-deleting]).
-- Otherwise `Ready` is `False` with the reason and message of Lodia's `Progressing` while that is `False` at the current generation with a reason Lodia gives as what the owner has to fix, `Unsupported`, `Failed`, `MaintenanceFailed` or `TimeZoneUnsupported` ([the order][lo-ref-progressing-order]), whatever else Lodia's `Ready` is: `True` or `Unknown` at any generation, absent, or `False` at an older one.
+- `Ready` mirrors Lodia's `Ready` while that is `False` at the `ControlPlane`'s current generation with a reason that does not start with `WaitingFor`, its status, reason and message, a deleting `ControlPlane`'s `Deleting` among them ([Lodia's rule][lo-ref-ready-generation], [decide][lo-decide-deleting]).
+- Otherwise `Ready` is `False` with the reason and message of Lodia's `Progressing` while that is `False` at the current generation with a reason Lodia gives as what the owner has to fix, `Unsupported`, `Failed`, `MaintenanceFailed` or `TimeZoneUnsupported` ([the order][lo-ref-progressing-order]), whatever else Lodia's `Ready` is: `True` or `Unknown` at any generation, absent, `False` at an older one, or `False` at the current one with a reason that starts with `WaitingFor`.
 - Otherwise `Ready` mirrors Lodia's `Ready` at the current generation, its status, reason and message, and is `Unknown` with the reason `NotYetReported` while Lodia has none and `LatestGenerationNotObserved` while Lodia's `Ready` describes an older generation.
 - `status.initialization.controlPlaneInitialized` is set the first time Lodia's `Ready` is `True`, at any generation, on a pass that has copied both Secrets, and is never cleared.
 - `status.versions` and `status.version` come from Lodia's `status.kubernetes.version`, once Lodia reports one; `versions` holds that one entry.
@@ -22,9 +22,11 @@ Decided 2026-10-26; `Ready` names what Lodia's `Progressing` gives the owner to 
   `Ready` `True` is Lodia's `Ready` `True` at the current generation, "available with every change taken up" in Lodia's words ([Lodia's rule][lo-ref-ready-generation]), with nothing the owner has to fix.
 - Lodia's `Ready` does not name what the owner has to fix: under a refusal while the tenant serves it stays `True` with the refusal's reason at the generation it describes, the older one for as long as an owner's refused edit stands ([refusals][lo-ref-refusals], [Ready][lo-ref-ready], [independent-controllers][lo-independent]), and a version step that stops leaves it as it is ([readiness][lo-independent-availability], [a step that fails][lo-upgrade-fails]).
   Lodia's `Progressing` names it at the object's generation ([newCondition][lo-new-condition], [Progressing][lo-ref-progressing]); under `Failed` its message is the type, reason and message of the condition that stops the change ([quoted][lo-quoted]).
-  So one rule names every state that Lodia's `Progressing` gives the owner to fix, whatever Lodia's `Ready` is but a `False` at the current generation.
-- A part that does not serve outranks what the owner has to fix: Lodia's `Ready` `False` at the current generation names the first input that is not `True` and pages ([Ready][lo-ref-ready], [independent-controllers][lo-independent]), and its message names every other input in trouble after `; also`, a refusal among them ([readyOf][lo-ready-also]).
+  So one rule names every state that Lodia's `Progressing` gives the owner to fix, whatever Lodia's `Ready` is but a part that does not serve at the current generation.
+- A part that does not serve at the current generation outranks what the owner has to fix: Lodia's `Ready` `False` at the object's generation names the first input that is not `True` and pages ([Ready][lo-ref-ready], [independent-controllers][lo-independent]), and its message names every other input in trouble after `; also`, a refusal among them ([readyOf][lo-ready-also]).
   What `Progressing` names is lost only while that `False` stands.
+  A `False` at an older generation does not outrank it: it describes a spec that is no longer the owner's, and the edit `Progressing` names may be what fixes it, or what holds it.
+- An input that is awaited, `False` with a reason `WaitingFor<X>` in Lodia's convention ([reasons][lo-awaited]), may wait on what the owner has to fix, so it does not hide it: while `spec.version` is of a minor Lodia does not run, Lifecycle sets no target version, and Workloads waits for one with `WaitingForTarget` for as long as the version stands ([decide][lo-unsupported-target], [Workloads][lo-waiting-target]).
 - The initialization latch is kept as Cluster API keeps the `Cluster`'s ([Cluster controller][cl-cp]), and the contract reads it ([initialization][cp-init]).
 - Without a version no worker is ever created, since the MachineSet's preflight holds every new Machine while the control plane reports none ([what Cluster API needs](../README.md#a-version-in-status)).
   Lodia's `status.kubernetes.version` is the oldest version any part of the control plane runs ([field reference][lo-ref-kubernetes]).
@@ -37,7 +39,8 @@ Decided 2026-10-26; `Ready` names what Lodia's `Progressing` gives the owner to 
 - Mirroring Lodia's `Ready` of an older generation — it describes a spec that is no longer the owner's.
 - Taking the refusal's own reason out of `Progressing`'s message — a message is no contract; `Progressing`'s reason and message are.
 - Lodia's `True` for a refusal at rest or a stopped version step — it names nothing the owner must do, and that the tenant serves `Available` already says.
-- `Progressing`'s verdict over Lodia's `Ready` `False` at the current generation — it would hide a part that does not serve.
+- `Progressing`'s verdict over Lodia's `Ready` `False` at the current generation with a reason that does not start with `WaitingFor` — it would hide a part that does not serve.
+- Every `False` of Lodia's `Ready` at the current generation before `Progressing`'s verdict — it names a wait instead of its cause, `WaitingForTarget` instead of `Unsupported` for as long as a `spec.version` of a minor Lodia does not run stands.
 - A subset of Lodia's reasons for what the owner has to fix — each one left out leaves a state that `LatestGenerationNotObserved` or a `True` hides for as long as it stands, `Unsupported` over a refused edit or under a running operator that does not run the tenant's minor among them.
 - The MachineSet preflight's skip annotation, to start workers before Lodia reports a version — it also turns off the gating of upgrades.
 
@@ -82,3 +85,6 @@ Decided 2026-10-26; `Ready` names what Lodia's `Progressing` gives the owner to 
 [lo-decide-deleting]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/lifecycle/decide.go#L111-L112
 [lo-new-condition]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/lifecycle/lifecycle.go#L380-L382
 [lo-ready-also]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/lifecycle/lifecycle.go#L332-L340
+[lo-awaited]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/api/v1alpha1/conditions.go#L27-L30
+[lo-unsupported-target]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/lifecycle/decide.go#L252-L256
+[lo-waiting-target]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/workloads/workloads.go#L614-L616

@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
@@ -460,6 +461,10 @@ func (r *Reconciler) applySecret(ctx context.Context, cluster *clusterv1.Cluster
 // fix, as Lodia's docs/api/controlplane.md lists them.
 var ownerFixes = []string{lodiav1alpha1.ReasonUnsupported, lodiav1alpha1.ReasonFailed, lodiav1alpha1.ReasonMaintenanceFailed, lodiav1alpha1.ReasonTimeZoneUnsupported}
 
+// awaited starts the reason of an input Lodia awaits, False, as Lodia's
+// api/v1alpha1/conditions.go names it: WaitingFor<X>.
+const awaited = "WaitingFor"
+
 func report(lcp *v1alpha1.LodiaControlPlane, u *unstructured.Unstructured, secretsCopied bool) error {
 	cp := &lodiav1alpha1.ControlPlane{}
 	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.Object, cp); err != nil {
@@ -480,7 +485,7 @@ func report(lcp *v1alpha1.LodiaControlPlane, u *unstructured.Unstructured, secre
 		return err
 	}
 	ready := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReady)
-	if ready != nil && ready.ObservedGeneration == cp.Generation && ready.Status == metav1.ConditionFalse {
+	if ready != nil && ready.ObservedGeneration == cp.Generation && ready.Status == metav1.ConditionFalse && !strings.HasPrefix(ready.Reason, awaited) {
 		return conditions.SetMirrorConditionFromUnstructured(u, lcp, lodiav1alpha1.ConditionReady)
 	}
 	if p := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionProgressing); p != nil && p.ObservedGeneration == cp.Generation &&

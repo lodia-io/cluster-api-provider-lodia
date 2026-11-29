@@ -198,6 +198,43 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 			},
 		},
 		{
+			name:       "an unsupported minor at creation is Progressing's verdict over Ready waiting for the target",
+			generation: 1,
+			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{
+				condition(lodiav1alpha1.ConditionProgressing, metav1.ConditionFalse, lodiav1alpha1.ReasonUnsupported, "spec.version v1.38.0 is not of a minor Lodia runs: 1.35, 1.36, 1.37", 1),
+				condition(lodiav1alpha1.ConditionReady, metav1.ConditionFalse, lodiav1alpha1.ReasonWaitingForTarget, "APIServerReady: waiting for Lifecycle to set status.target.version; also AccessReady (WaitingForAPIServer), AddonsApplied (WaitingForTarget), Reachable (InternalProbeFailed), ControllersLeading (WaitingForAccess)", 1),
+				condition(lodiav1alpha1.ConditionReachable, metav1.ConditionFalse, lodiav1alpha1.ReasonInternalProbeFailed, "", 1),
+			}},
+			want: reported{
+				Ready:     verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonUnsupported, "spec.version v1.38.0 is not of a minor Lodia runs: 1.35, 1.36, 1.37"},
+				Available: verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonInternalProbeFailed, ""},
+			},
+		},
+		{
+			name: "Failed over Ready False waiting for an input at the current generation is Progressing's verdict",
+			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{
+				condition(lodiav1alpha1.ConditionReady, metav1.ConditionFalse, lodiav1alpha1.ReasonWaitingForCertificates, "APIServerReady: CertificatesReady is not True for generation 2", 2),
+				progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, 2),
+				reachable(2),
+			}},
+			want: reported{
+				Ready:     verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, "APIServerReady: Refused: " + refusal},
+				Available: reached,
+			},
+		},
+		{
+			name: "Ready False waiting for an input at the current generation is mirrored while Progressing rolls",
+			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{
+				condition(lodiav1alpha1.ConditionReady, metav1.ConditionFalse, lodiav1alpha1.ReasonWaitingForLoadBalancer, "LoadBalancerReady: the load balancer of Service cp-apiserver reports no address yet; also Reachable (WaitingForEndpoint)", 2),
+				condition(lodiav1alpha1.ConditionProgressing, metav1.ConditionTrue, lodiav1alpha1.ReasonRollingOut, "APIServer: 0 of 1 replicas updated", 2),
+				condition(lodiav1alpha1.ConditionReachable, metav1.ConditionFalse, lodiav1alpha1.ReasonWaitingForEndpoint, "waiting for Workloads to publish status.endpoint", 2),
+			}},
+			want: reported{
+				Ready:     verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonWaitingForLoadBalancer, "LoadBalancerReady: the load balancer of Service cp-apiserver reports no address yet; also Reachable (WaitingForEndpoint)"},
+				Available: verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonWaitingForEndpoint, "waiting for Workloads to publish status.endpoint"},
+			},
+		},
+		{
 			name:   "Failed under another status than False is not taken",
 			status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{refusedReady(1), progressing(metav1.ConditionUnknown, lodiav1alpha1.ReasonFailed, 2), reachable(1)}},
 			want:   reported{Ready: notObserved, Available: reached},
