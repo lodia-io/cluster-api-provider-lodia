@@ -500,8 +500,8 @@ func lodiaAt(version string, change ...func(*lodiav1alpha1.ControlPlaneStatus)) 
 	}
 	cp := &lodiav1alpha1.ControlPlane{Status: lodiav1alpha1.ControlPlaneStatus{
 		Kubernetes: &lodiav1alpha1.KubernetesStatus{Version: version},
-		Components: &lodiav1alpha1.ComponentsStatus{APIServer: part(), ControllerManager: part(), Scheduler: part()},
-		Addons:     &lodiav1alpha1.Rendered{Version: version},
+		Components: &lodiav1alpha1.ComponentsStatus{APIServer: lodiav1alpha1.APIServerStatus{ComponentStatus: part()}, ControllerManager: part(), Scheduler: part()},
+		Addons:     &lodiav1alpha1.AddonsStatus{Rendered: lodiav1alpha1.Rendered{Version: version}},
 	}}
 	for _, c := range change {
 		c(&cp.Status)

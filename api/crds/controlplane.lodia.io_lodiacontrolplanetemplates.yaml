@@ -149,6 +149,13 @@ spec:
                                 minLength: 1
                                 pattern: ^v0\.[0-9]+\.[0-9]+$
                                 type: string
+                                x-kubernetes-validations:
+                                - message: 'konnectivity is at least v0.34.0: an earlier
+                                    release either exits on --lease-namespace or serves
+                                    no ready backends for the API server''s gate to
+                                    count'
+                                  rule: '!self.matches(''^v0[.][0-9]+[.][0-9]+$'')
+                                    || int(self.split(''.'')[1]) >= 34'
                             type: object
                           kubeProxy:
                             description: kubeProxy configures kube-proxy.
@@ -445,11 +452,13 @@ spec:
                                         egressSelectorType:
                                           default: cluster
                                           description: |-
-                                            egressSelectorType is cluster: the API server reaches the issuer
-                                            through konnectivity, from the tenant's nodes.
+                                            egressSelectorType is cluster, where the API server reaches the issuer
+                                            through konnectivity, from the tenant's nodes, or controlplane, where it
+                                            dials the issuer from its own pod, on the management cluster's network.
                                           enum:
                                           - ""
                                           - cluster
+                                          - controlplane
                                           type: string
                                         url:
                                           description: url is the issuer, the iss
@@ -541,7 +550,8 @@ spec:
                               kube-apiserver spells it. The schema refuses the flags Lodia sets; those
                               whose defaults it relies on; the flags that conflict with one Lodia
                               sets; those that name a file, which no tenant can put in the pod, or act
-                              only with one; the mixed-version proxy's, which would reach every
+                              only with one; debug-socket-path, which writes to the pod's filesystem,
+                              whose root is read-only; the mixed-version proxy's, which would reach every
                               replica at the one address Lodia advertises for all of them; help, which
                               ends the process; and version, which ends it or, given as vX.Y.Z, sets
                               the version it reports while it runs on. It checks the values of
@@ -588,6 +598,10 @@ spec:
                                 ''authorization-webhook-config-file'', ''authorization-webhook-version'',
                                 ''cert-dir'', ''service-account-key-file'', ''service-account-signing-key-file'']
                                 || k.startsWith(''oidc-''))'
+                            - message: this flag has the component write to its filesystem,
+                                whose root is read-only, and the pod holds no volume
+                                for it
+                              rule: '!(''debug-socket-path'' in self)'
                             - message: this flag names a file, or acts only with one,
                                 and the pod holds no file a tenant chooses
                               rule: '!self.exists(k, k in [''admission-control-config-file'',
@@ -667,7 +681,7 @@ spec:
                               rule: '!(''ExternalServiceAccountTokenSigner'' in self)
                                 || self[''ExternalServiceAccountTokenSigner'']'
                             - message: kube-apiserver refuses the egressSelectorType
-                                Lodia renders for every JWT authenticator without
+                                Lodia renders for an authenticator on cluster without
                                 StructuredAuthenticationConfigurationEgressSelector
                               rule: '!(''StructuredAuthenticationConfigurationEgressSelector''
                                 in self) || self[''StructuredAuthenticationConfigurationEgressSelector'']'
@@ -692,7 +706,9 @@ spec:
                             minimum: 1
                             type: integer
                           resources:
-                            description: resources override the operator's defaults.
+                            description: |-
+                              resources merge by name over the operator's defaults.resources for
+                              the component's container.
                             properties:
                               limits:
                                 additionalProperties:
@@ -734,6 +750,16 @@ spec:
                               rule: '!has(self.requests) || !has(self.limits) || self.requests.all(k,
                                 !(k in self.limits) || quantity(string(self.requests[k])).compareTo(quantity(string(self.limits[k])))
                                 <= 0)'
+                            - message: 'a memory or ephemeral-storage request needs
+                                a limit of the same name: it replaces the default''s
+                                request and limit together, and without a limit the
+                                container would have none'
+                              rule: '!has(self.requests) || self.requests.all(k, k
+                                == ''cpu'' || (has(self.limits) && k in self.limits))'
+                            - message: 'an ephemeral-storage limit must be above zero:
+                                the kubelet evicts a pod whose use passes it'
+                              rule: '!has(self.limits) || !(''ephemeral-storage''
+                                in self.limits) || quantity(string(self.limits[''ephemeral-storage''])).isGreaterThan(quantity(''0''))'
                         type: object
                       controllerManager:
                         description: ControllerManager configures kube-controller-manager.
@@ -748,10 +774,12 @@ spec:
                               extraArgs are flags passed to the component, each under its name as the
                               component spells it. The schema refuses the flags Lodia sets; those
                               whose defaults it relies on; the flags that conflict with one Lodia
-                              sets; those that name a file, which no tenant can put in the pod; help,
-                              which ends the process; and version, which ends it or, given as vX.Y.Z,
-                              sets the version it reports while it runs on. It checks the values of
-                              the node mask sizes and of controllers. Every other flag and value is
+                              sets; those that name a file, which no tenant can put in the pod;
+                              cert-dir and enable-hostpath-provisioner, which write to the pod's
+                              filesystem, whose root is read-only; help, which ends the process; and
+                              version, which ends it or, given as vX.Y.Z, sets the version it reports
+                              while it runs on. It checks the values of the node mask sizes and of
+                              controllers. Every other flag and value is
                               passed as written, and a flag or a value the component refuses makes it
                               exit, which APIServerReady names. controllers merges: its entries follow Lodia's. featureGates sets
                               feature-gates.
@@ -791,6 +819,10 @@ spec:
                                 ''leader-migration-config'', ''pv-recycler-pod-template-filepath-hostpath'',
                                 ''pv-recycler-pod-template-filepath-nfs'', ''tls-cert-file'',
                                 ''tls-private-key-file'', ''tls-sni-cert-key''])'
+                            - message: this flag has the component write to its filesystem,
+                                whose root is read-only, and the pod holds no volume
+                                for it
+                              rule: '!self.exists(k, k in [''cert-dir'', ''enable-hostpath-provisioner''])'
                             - message: a node mask size is a positive decimal number
                                 without a sign or a leading zero, since kube-controller-manager
                                 reads 024 as octal and 0 as unset
@@ -842,7 +874,9 @@ spec:
                                 off those on by default; name each gate instead'
                               rule: '!(''AllAlpha'' in self) && !(''AllBeta'' in self)'
                           resources:
-                            description: resources override the operator's defaults.
+                            description: |-
+                              resources merge by name over the operator's defaults.resources for
+                              the component's container.
                             properties:
                               limits:
                                 additionalProperties:
@@ -884,6 +918,16 @@ spec:
                               rule: '!has(self.requests) || !has(self.limits) || self.requests.all(k,
                                 !(k in self.limits) || quantity(string(self.requests[k])).compareTo(quantity(string(self.limits[k])))
                                 <= 0)'
+                            - message: 'a memory or ephemeral-storage request needs
+                                a limit of the same name: it replaces the default''s
+                                request and limit together, and without a limit the
+                                container would have none'
+                              rule: '!has(self.requests) || self.requests.all(k, k
+                                == ''cpu'' || (has(self.limits) && k in self.limits))'
+                            - message: 'an ephemeral-storage limit must be above zero:
+                                the kubelet evicts a pod whose use passes it'
+                              rule: '!has(self.limits) || !(''ephemeral-storage''
+                                in self.limits) || quantity(string(self.limits[''ephemeral-storage''])).isGreaterThan(quantity(''0''))'
                         type: object
                       datastore:
                         description: |-
@@ -1007,7 +1051,8 @@ spec:
                               annotations:
                                 additionalProperties:
                                   type: string
-                                description: annotations are added to the Service.
+                                description: annotations are added to the Service,
+                                  and not to konnectivity's.
                                 maxProperties: 32
                                 type: object
                               class:
@@ -1031,16 +1076,48 @@ spec:
                                   rule: isIP(self) && ip.isCanonical(self) && ip(self).isGlobalUnicast()
                                     || self.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?([.][a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$')
                                     && !self.matches('^[0-9.]+$')
+                              konnectivity:
+                                description: |-
+                                  konnectivity configures the load balancer of konnectivity's own
+                                  Service, <ControlPlane>-konnectivity, which the agents dial; its class
+                                  and sourceRanges are the ones above.
+                                properties:
+                                  annotations:
+                                    additionalProperties:
+                                      type: string
+                                    description: annotations are added to konnectivity's
+                                      Service.
+                                    maxProperties: 32
+                                    type: object
+                                  host:
+                                    description: |-
+                                      host is the address the agents dial, which the platform owns and
+                                      points at konnectivity's load balancer, host above where both share
+                                      an address; absent, the load balancer's own, and the endpoint waits
+                                      for it.
+                                    maxLength: 253
+                                    minLength: 1
+                                    type: string
+                                    x-kubernetes-validations:
+                                    - message: must be a unicast IP address in canonical
+                                        form, neither loopback nor link-local, or
+                                        a lowercase DNS name
+                                      rule: isIP(self) && ip.isCanonical(self) &&
+                                        ip(self).isGlobalUnicast() || self.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?([.][a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$')
+                                        && !self.matches('^[0-9.]+$')
+                                type: object
                               sourceRanges:
                                 description: sourceRanges limit who may connect.
                                 items:
-                                  description: CIDR is an IPv4 or IPv6 network in
-                                    CIDR notation.
+                                  description: |-
+                                    CIDR is an IPv4 or IPv6 network in CIDR notation, with no bits set beyond
+                                    its prefix length.
                                   maxLength: 43
                                   type: string
                                   x-kubernetes-validations:
-                                  - message: must be a network in CIDR notation
-                                    rule: isCIDR(self)
+                                  - message: must be a network in CIDR notation with
+                                      no bits set beyond its prefix length
+                                    rule: isCIDR(self) && cidr(self) == cidr(self).masked()
                                 maxItems: 32
                                 type: array
                                 x-kubernetes-list-type: set
@@ -1054,17 +1131,21 @@ spec:
                         - message: set exactly one of gateway, loadBalancer and nodePort
                           rule: '[has(self.gateway), has(self.loadBalancer), has(self.nodePort)].filter(x,
                             x).size() == 1'
-                        - message: endpoint is immutable in v1alpha1 but for loadBalancer.annotations
-                            and loadBalancer.sourceRanges
+                        - message: endpoint is immutable in v1alpha1 but for loadBalancer.annotations,
+                            loadBalancer.sourceRanges and loadBalancer.konnectivity.annotations
                           rule: '[has(self.gateway), has(self.loadBalancer), has(self.nodePort),
                             has(self.certSANs)] == [has(oldSelf.gateway), has(oldSelf.loadBalancer),
                             has(oldSelf.nodePort), has(oldSelf.certSANs)] && (!has(self.gateway)
                             || self.gateway == oldSelf.gateway) && (!has(self.loadBalancer)
-                            || [has(self.loadBalancer.host), has(self.loadBalancer.class)]
-                            == [has(oldSelf.loadBalancer.host), has(oldSelf.loadBalancer.class)]
+                            || [has(self.loadBalancer.host), has(self.loadBalancer.class),
+                            has(self.loadBalancer.konnectivity) && has(self.loadBalancer.konnectivity.host)]
+                            == [has(oldSelf.loadBalancer.host), has(oldSelf.loadBalancer.class),
+                            has(oldSelf.loadBalancer.konnectivity) && has(oldSelf.loadBalancer.konnectivity.host)]
                             && (!has(self.loadBalancer.host) || self.loadBalancer.host
                             == oldSelf.loadBalancer.host) && (!has(self.loadBalancer.class)
-                            || self.loadBalancer.class == oldSelf.loadBalancer.class))
+                            || self.loadBalancer.class == oldSelf.loadBalancer.class)
+                            && (!has(self.loadBalancer.konnectivity) || !has(self.loadBalancer.konnectivity.host)
+                            || self.loadBalancer.konnectivity.host == oldSelf.loadBalancer.konnectivity.host))
                             && (!has(self.certSANs) || self.certSANs == oldSelf.certSANs)'
                       health:
                         description: Health configures how Lodia protects the tenant's
@@ -1268,8 +1349,9 @@ spec:
                               extraArgs are flags passed to kube-scheduler, each under its name as
                               kube-scheduler spells it. The schema refuses the flags Lodia sets; those
                               whose defaults it relies on; the flags that conflict with one Lodia
-                              sets; those that name a file, which no tenant can put in the pod; help
-                              and write-config-to, which end the process; and version, which ends it
+                              sets; those that name a file, which no tenant can put in the pod;
+                              cert-dir, which writes to the pod's filesystem, whose root is read-only;
+                              help and write-config-to, which end the process; and version, which ends it
                               or, given as vX.Y.Z, sets the version it reports while it runs on. Every
                               other flag and value is passed as written, and a flag or a value
                               kube-scheduler refuses makes it exit, which APIServerReady names.
@@ -1297,6 +1379,10 @@ spec:
                               rule: '!self.exists(k, k in [''allow-metric-labels-manifest'',
                                 ''client-ca-file'', ''requestheader-client-ca-file'',
                                 ''tls-cert-file'', ''tls-private-key-file'', ''tls-sni-cert-key''])'
+                            - message: this flag has the component write to its filesystem,
+                                whose root is read-only, and the pod holds no volume
+                                for it
+                              rule: '!(''cert-dir'' in self)'
                             - message: this flag makes the component exit, or report
                                 another version than the one it runs
                               rule: '!self.exists(k, k in [''help'', ''version'',
@@ -1324,7 +1410,9 @@ spec:
                                 off those on by default; name each gate instead'
                               rule: '!(''AllAlpha'' in self) && !(''AllBeta'' in self)'
                           resources:
-                            description: resources override the operator's defaults.
+                            description: |-
+                              resources merge by name over the operator's defaults.resources for
+                              the component's container.
                             properties:
                               limits:
                                 additionalProperties:
@@ -1366,6 +1454,16 @@ spec:
                               rule: '!has(self.requests) || !has(self.limits) || self.requests.all(k,
                                 !(k in self.limits) || quantity(string(self.requests[k])).compareTo(quantity(string(self.limits[k])))
                                 <= 0)'
+                            - message: 'a memory or ephemeral-storage request needs
+                                a limit of the same name: it replaces the default''s
+                                request and limit together, and without a limit the
+                                container would have none'
+                              rule: '!has(self.requests) || self.requests.all(k, k
+                                == ''cpu'' || (has(self.limits) && k in self.limits))'
+                            - message: 'an ephemeral-storage limit must be above zero:
+                                the kubelet evicts a pod whose use passes it'
+                              rule: '!has(self.limits) || !(''ephemeral-storage''
+                                in self.limits) || quantity(string(self.limits[''ephemeral-storage''])).isGreaterThan(quantity(''0''))'
                         type: object
                       serviceAccount:
                         description: ServiceAccount configures the tokens the API
@@ -1403,6 +1501,16 @@ spec:
                         ? has(oldSelf.apiServer) && has(oldSelf.apiServer.advertiseAddress)
                         && oldSelf.apiServer.advertiseAddress == self.apiServer.advertiseAddress
                         : !has(oldSelf.apiServer) || !has(oldSelf.apiServer.advertiseAddress))'
+                    - message: endpoint.loadBalancer.konnectivity.host cannot be the
+                        advertise address, apiServer.advertiseAddress or 240.0.0.1
+                        where apiserver-proxy runs, where the agents' own node answers
+                        on 6443 alone
+                      rule: '!(has(self.endpoint.loadBalancer) && has(self.endpoint.loadBalancer.konnectivity)
+                        && has(self.endpoint.loadBalancer.konnectivity.host) && isIP(self.endpoint.loadBalancer.konnectivity.host))
+                        || !(has(self.apiServer) && has(self.apiServer.advertiseAddress)
+                        ? self.endpoint.loadBalancer.konnectivity.host == self.apiServer.advertiseAddress
+                        : (!has(self.endpoint.loadBalancer.host) || !isIP(self.endpoint.loadBalancer.host))
+                        && self.endpoint.loadBalancer.konnectivity.host == ''240.0.0.1'')'
                     - message: datastore.className is immutable in v1alpha1
                       rule: has(self.datastore) == has(oldSelf.datastore) && (!has(self.datastore)
                         || self.datastore.className == oldSelf.datastore.className)
