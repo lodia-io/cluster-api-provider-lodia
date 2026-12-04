@@ -291,6 +291,21 @@ func TestTheProviderLeavesLodiasBreakGlassPauseAlone(t *testing.T) {
 	}
 }
 
+func TestTheProviderLeavesLodiasKeepSnapshotsAnnotationAlone(t *testing.T) {
+	_, lcp, cp, r, _ := readyControlPlane(t, "keep-snapshots")
+	before := cp.DeepCopy()
+	metav1.SetMetaDataAnnotation(&cp.ObjectMeta, lodiav1alpha1.KeepSnapshotsAnnotation, "true")
+	if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before), client.FieldOwner("person")); err != nil {
+		t.Fatal(err)
+	}
+
+	passes(t, r, lcp)
+	get(t, cp)
+	if got := cp.Annotations[lodiav1alpha1.KeepSnapshotsAnnotation]; got != "true" {
+		t.Errorf("%s is %q, want it kept", lodiav1alpha1.KeepSnapshotsAnnotation, got)
+	}
+}
+
 func TestAnEditOfAFieldTheProviderOwnsIsReverted(t *testing.T) {
 	_, lcp, cp, r, _ := readyControlPlane(t, "edited")
 	before := cp.DeepCopy()

@@ -73,21 +73,21 @@ Decided 2026-10-26; `Ready` names what Lodia's `Progressing` gives the owner to 
 <!-- Lodia at f91168b -->
 [lo-ref-kubernetes]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/api/controlplane.md?plain=1#L78
 
-<!-- Lodia at fc8af0c -->
-[lo-ref-refusals]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/api/controlplane.md?plain=1#L117
-[lo-ref-progressing]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/api/controlplane.md?plain=1#L138
-[lo-ref-ready]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/api/controlplane.md?plain=1#L142
-[lo-ref-ready-generation]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/api/controlplane.md?plain=1#L144
-[lo-ref-progressing-order]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/api/controlplane.md?plain=1#L146
-[lo-independent]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/decisions/independent-controllers.md?plain=1#L62-L69
-[lo-independent-availability]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/decisions/independent-controllers.md?plain=1#L55-L57
-[lo-upgrade-fails]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L38
-[lo-quoted]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/lifecycle/decide.go#L652-L657
-[lo-decide-deleting]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/lifecycle/decide.go#L111-L112
-[lo-new-condition]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/lifecycle/lifecycle.go#L380-L382
-[lo-ready-also]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/lifecycle/lifecycle.go#L332-L340
-[lo-awaited]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/api/v1alpha1/conditions.go#L27-L30
-[lo-unsupported-target]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/lifecycle/decide.go#L251-L259
-[lo-waiting-target]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/workloads/workloads.go#L432-L438
-[lo-target-unset]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/workloads/workloads.go#L614-L616
-[lo-no-address]: https://github.com/lodia-io/lodia/blob/fc8af0cce478166fc243b2273e2d0d47e79fc448/internal/controller/workloads/workloads.go#L1248-L1249
+<!-- Lodia at 10e92816 -->
+[lo-ref-refusals]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/docs/api/controlplane.md?plain=1#L123
+[lo-ref-progressing]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/docs/api/controlplane.md?plain=1#L144
+[lo-ref-ready]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/docs/api/controlplane.md?plain=1#L148
+[lo-ref-ready-generation]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/docs/api/controlplane.md?plain=1#L150
+[lo-ref-progressing-order]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/docs/api/controlplane.md?plain=1#L152
+[lo-independent]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/docs/decisions/independent-controllers.md?plain=1#L62-L69
+[lo-independent-availability]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/docs/decisions/independent-controllers.md?plain=1#L55-L57
+[lo-upgrade-fails]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L38
+[lo-quoted]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/internal/controller/lifecycle/decide.go#L652-L657
+[lo-decide-deleting]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/internal/controller/lifecycle/decide.go#L111-L112
+[lo-new-condition]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/internal/controller/lifecycle/lifecycle.go#L382-L384
+[lo-ready-also]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/internal/controller/lifecycle/lifecycle.go#L334-L342
+[lo-awaited]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/api/v1alpha1/conditions.go#L28-L31
+[lo-unsupported-target]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/internal/controller/lifecycle/decide.go#L251-L259
+[lo-waiting-target]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/internal/controller/workloads/workloads.go#L471-L477
+[lo-target-unset]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/internal/controller/workloads/workloads.go#L655-L657
+[lo-no-address]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/internal/controller/workloads/workloads.go#L1391-L1392
