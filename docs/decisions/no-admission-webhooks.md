@@ -32,15 +32,15 @@ Decided 2026-10-26.
 <!-- Cluster API v1.15.0-beta.0 -->
 [wh-cidr]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/webhooks/admission/cluster.go#L794-L806
 
-<!-- Lodia at 10e92816 -->
-[lo-cidr]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/api/v1alpha1/common_types.go#L11-L15
-[lo-ref-fields]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/docs/api/controlplane.md?plain=1#L38-L53
-[lo-ref-masks]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/docs/api/controlplane.md?plain=1#L45
-[lo-network-addresses]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/api/v1alpha1/controlplane_types.go#L51-L58
-[lo-network-immutable]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/api/v1alpha1/controlplane_types.go#L99
-[lo-host-immutable]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/api/v1alpha1/controlplane_types.go#L177
-[lo-advertise-immutable]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/api/v1alpha1/controlplane_types.go#L54
-[lo-konnectivity-advertise]: https://github.com/lodia-io/lodia/blob/10e92816dde3f273d75a9174884694418002be66/api/v1alpha1/controlplane_types.go#L59
+<!-- Lodia at a4904b3, v0.1.0-alpha.2 -->
+[lo-cidr]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/api/v1alpha1/common_types.go#L11-L15
+[lo-ref-fields]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/api/controlplane.md?plain=1#L38-L53
+[lo-ref-masks]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/api/controlplane.md?plain=1#L45
+[lo-network-addresses]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/api/v1alpha1/controlplane_types.go#L51-L58
+[lo-network-immutable]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/api/v1alpha1/controlplane_types.go#L99
+[lo-host-immutable]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/api/v1alpha1/controlplane_types.go#L177
+[lo-advertise-immutable]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/api/v1alpha1/controlplane_types.go#L54
+[lo-konnectivity-advertise]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/api/v1alpha1/controlplane_types.go#L59
 
 <!-- Lodia at f91168b -->
 [lo-claude]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/CLAUDE.md?plain=1#L61-L63

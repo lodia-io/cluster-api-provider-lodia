@@ -172,7 +172,7 @@ func TestAWrongLodiaPinIsRefused(t *testing.T) {
 		pinned     = "require go.lodia.io/lodia/api v0.0.0-20261114202616-f91168b1248d\n"
 		released   = "require go.lodia.io/lodia/api v0.1.0-alpha.2\n"
 		pinnedHash = "f91168b1248dc18151a0c2d442fe2050593a0866"
-		taggedHash = "10e92816dde3f273d75a9174884694418002be66"
+		taggedHash = "a4904b322877df319be14321fca6efb0f32c97c3"
 	)
 	named := func(hash string) originOf {
 		return func(path, version string) (string, error) {
