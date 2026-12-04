@@ -13,7 +13,7 @@ It writes one Lodia `ControlPlane` and two Secrets per `Cluster`, and reports Lo
 - `test/e2e/README.md` — the end-to-end suite: what it installs, its steps and its bounds.
 - `CONTRIBUTING.md` — build, test, commits and cutting a release.
 - `todo.md` — findings and work waiting for triage.
-- Lodia's `docs/README.md` and `docs/decisions/` at the commit `LODIA_COMMIT` of the `Makefile`, which is also the pseudo-version of `go.lodia.io/lodia/api` in `go.mod` and in `api/go.mod`.
+- Lodia's `docs/README.md` and `docs/decisions/` at the commit `LODIA_COMMIT` of the `Makefile`, which is also the commit of the version of `go.lodia.io/lodia/api` in `go.mod` and in `api/go.mod`: the one a pseudo-version names, or the one a release's tag points at.
 - The platform rules of Segla's handbook apply to how we work (https://gitlab.com/segla/handbook/-/blob/main/README.md): decisions in the format of `writing/decisions.md`, documentation layout from `writing/docs-layout.md`.
 
 ## Working from a task
