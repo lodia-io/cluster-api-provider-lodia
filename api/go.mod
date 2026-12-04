@@ -2,7 +2,7 @@ module go.lodia.io/cluster-api-provider-lodia/api
 
 go 1.26.0
 
-toolchain go1.26.11
+toolchain go1.27.4
 
 require (
 	github.com/google/go-cmp v0.7.0
