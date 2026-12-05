@@ -69,6 +69,46 @@ func TestDeletingTheClusterConfirmsAndDeletesTheControlPlaneAndWaitsUntilItIsGon
 	absent(t, cp)
 }
 
+func TestAPersonsKeepSnapshotsSurvivesTheConfirmation(t *testing.T) {
+	ns := namespace(t)
+	startManager(t, ns)
+	cluster, lcp := create(t, ns, "keepdel")
+	cp := controlPlaneOf(cluster)
+	eventually(t, func() error { return k8s.Get(t.Context(), client.ObjectKeyFromObject(cp), cp) })
+	if _, ok := cp.Annotations[lodiav1alpha1.KeepSnapshotsAnnotation]; ok {
+		t.Fatalf("the provider wrote %s: %v", lodiav1alpha1.KeepSnapshotsAnnotation, cp.Annotations)
+	}
+	before := cp.DeepCopy()
+	cp.Finalizers = append(cp.Finalizers, lodiav1alpha1.DatastoreFinalizer)
+	metav1.SetMetaDataAnnotation(&cp.ObjectMeta, lodiav1alpha1.KeepSnapshotsAnnotation, "true")
+	if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before), client.FieldOwner("person")); err != nil {
+		t.Fatal(err)
+	}
+
+	startDeletingTheCluster(t, cluster)
+	if err := k8s.Delete(t.Context(), lcp); err != nil {
+		t.Fatal(err)
+	}
+	eventually(t, func() error {
+		get(t, cp)
+		if cp.DeletionTimestamp.IsZero() {
+			return errors.New("the ControlPlane is not being deleted")
+		}
+		return nil
+	})
+	if got := cp.Annotations[lodiav1alpha1.DeletionConfirmedAnnotation]; got != "true" {
+		t.Errorf("%s is %q", lodiav1alpha1.DeletionConfirmedAnnotation, got)
+	}
+	if got := cp.Annotations[lodiav1alpha1.KeepSnapshotsAnnotation]; got != "true" {
+		t.Errorf("%s is %q after the confirmation, want the person's true", lodiav1alpha1.KeepSnapshotsAnnotation, got)
+	}
+	before = cp.DeepCopy()
+	cp.Finalizers = nil
+	if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before)); err != nil {
+		t.Fatal(err)
+	}
+}
+
 func startDeletingTheCluster(t *testing.T, cluster *clusterv1.Cluster) {
 	t.Helper()
 	before := cluster.DeepCopy()

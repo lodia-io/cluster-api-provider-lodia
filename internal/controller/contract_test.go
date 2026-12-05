@@ -233,13 +233,17 @@ func TestAnUnsetHighAvailabilityDatastoreOrRestoreFromStaysOutOfTheControlPlane(
 	}
 }
 
-func TestALoadBalancersAnnotationsAndSourceRangesChangeOnALivingControlPlane(t *testing.T) {
+func TestALoadBalancersAnnotationsSourceRangesAndKonnectivitysAnnotationsChangeOnALivingControlPlane(t *testing.T) {
 	cluster, lcp := create(t, namespace(t), "balanced", func(_ *clusterv1.Cluster, l *v1alpha1.LodiaControlPlane) {
 		l.Spec.Endpoint = lodiav1alpha1.Endpoint{LoadBalancer: &lodiav1alpha1.LoadBalancerEndpoint{
 			Host:         "203.0.113.20",
 			Class:        "example.com/balancer",
 			SourceRanges: []lodiav1alpha1.CIDR{"198.51.100.0/24", "192.0.2.0/24"},
 			Annotations:  map[string]string{"example.com/address": "203.0.113.21", "example.com/dropped": "yes"},
+			Konnectivity: &lodiav1alpha1.KonnectivityLoadBalancer{
+				Host:        "203.0.113.22",
+				Annotations: map[string]string{"example.com/address": "203.0.113.23", "example.com/dropped": "yes"},
+			},
 		}}
 	})
 	r := direct(t, interceptor.Funcs{})
@@ -249,6 +253,7 @@ func TestALoadBalancersAnnotationsAndSourceRangesChangeOnALivingControlPlane(t *
 	updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) {
 		l.Spec.Endpoint.LoadBalancer.SourceRanges = []lodiav1alpha1.CIDR{"198.51.100.0/25"}
 		l.Spec.Endpoint.LoadBalancer.Annotations = map[string]string{"example.com/address": "203.0.113.20"}
+		l.Spec.Endpoint.LoadBalancer.Konnectivity.Annotations = map[string]string{"example.com/address": "203.0.113.22"}
 	})
 	passes(t, r, lcp)
 	cp := controlPlaneOf(cluster)
@@ -257,11 +262,17 @@ func TestALoadBalancersAnnotationsAndSourceRangesChangeOnALivingControlPlane(t *
 		t.Errorf("ControlPlane endpoint (-LodiaControlPlane +ControlPlane):\n%s", diff)
 	}
 
-	moved := lcp.DeepCopy()
-	moved.Spec.Endpoint.LoadBalancer.Host = "203.0.113.30"
-	err := k8s.Patch(t.Context(), moved, client.MergeFrom(lcp))
-	if !apierrors.IsInvalid(err) || !strings.Contains(err.Error(), "endpoint is immutable in v1alpha1 but for loadBalancer.annotations and loadBalancer.sourceRanges") {
-		t.Errorf("changing endpoint.loadBalancer.host returned %v", err)
+	const immutable = "endpoint is immutable in v1alpha1 but for loadBalancer.annotations, loadBalancer.sourceRanges and loadBalancer.konnectivity.annotations"
+	for name, move := range map[string]func(*v1alpha1.LodiaControlPlane){
+		"endpoint.loadBalancer.host":              func(l *v1alpha1.LodiaControlPlane) { l.Spec.Endpoint.LoadBalancer.Host = "203.0.113.30" },
+		"endpoint.loadBalancer.konnectivity.host": func(l *v1alpha1.LodiaControlPlane) { l.Spec.Endpoint.LoadBalancer.Konnectivity.Host = "203.0.113.31" },
+	} {
+		moved := lcp.DeepCopy()
+		move(moved)
+		err := k8s.Patch(t.Context(), moved, client.MergeFrom(lcp))
+		if !apierrors.IsInvalid(err) || !strings.Contains(err.Error(), immutable) {
+			t.Errorf("changing %s returned %v", name, err)
+		}
 	}
 }
 
@@ -277,6 +288,21 @@ func TestTheProviderLeavesLodiasBreakGlassPauseAlone(t *testing.T) {
 	get(t, cp)
 	if cp.Spec.Paused == nil || !*cp.Spec.Paused {
 		t.Error("the provider reverted spec.paused, which only an operator sets")
+	}
+}
+
+func TestTheProviderLeavesLodiasKeepSnapshotsAnnotationAlone(t *testing.T) {
+	_, lcp, cp, r, _ := readyControlPlane(t, "keep-snapshots")
+	before := cp.DeepCopy()
+	metav1.SetMetaDataAnnotation(&cp.ObjectMeta, lodiav1alpha1.KeepSnapshotsAnnotation, "true")
+	if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before), client.FieldOwner("person")); err != nil {
+		t.Fatal(err)
+	}
+
+	passes(t, r, lcp)
+	get(t, cp)
+	if got := cp.Annotations[lodiav1alpha1.KeepSnapshotsAnnotation]; got != "true" {
+		t.Errorf("%s is %q, want it kept", lodiav1alpha1.KeepSnapshotsAnnotation, got)
 	}
 }
 

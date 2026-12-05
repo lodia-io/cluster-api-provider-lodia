@@ -26,7 +26,7 @@ In this order:
 | component | source | installed by |
 |---|---|---|
 | cert-manager v1.21.3 | its release YAML | the suite, each Deployment waited on until `Available` |
-| Lodia and etcd-druid | the chart of the [Lodia commit](https://github.com/lodia-io/lodia/tree/fc8af0cce478166fc243b2273e2d0d47e79fc448) that `go.mod` pins, fetched by `make e2e-lodia` into `work/lodia`, with images built by ko into the kind cluster | helm, with `--wait` |
+| Lodia and etcd-druid | the chart of [Lodia v0.1.0-alpha.2](https://github.com/lodia-io/lodia/tree/a4904b322877df319be14321fca6efb0f32c97c3), the version `go.mod` pins, at its tag's commit, fetched by `make e2e-lodia` into `work/lodia`, with images built by ko into the kind cluster | helm, with `--wait` |
 | Cluster API and its kubeadm bootstrap provider v1.15.0-beta.0 | their release YAMLs | clusterctl's `Init` |
 | Cluster API provider Docker v1.15.0-beta.0 | the release's `infrastructure-components-development.yaml`, whose image is built for the [staging registry](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/Makefile#L1071-L1074) | clusterctl's `Init` |
 | this provider | `make release-components`, the target that renders the release's components YAML, with the image repository `kind.local/cluster-api-provider-lodia` and the host's one platform, so that ko loads the image into the kind cluster, and the render of `config/default` in the target's own directory, which two targets on one host do not share | clusterctl's `Init` |
@@ -53,7 +53,7 @@ kind is a `go tool`; ko and kustomize run through `go run` at pinned versions, w
 
 To move a pin, change the version, the sum and the digests together, the sum of `metadata.yaml` with them for Cluster API, and the version in the table above.
 Read a digest with `go run github.com/google/go-containerregistry/cmd/crane@v0.22.1 digest <image>` and a sum from the release asset.
-Lodia's commit is in three places, the pseudo-version of `go.lodia.io/lodia/api` in `go.mod` and in `api/go.mod`, and `LODIA_COMMIT` in the `Makefile`; `TestLodiaCommitIsThePinnedAPI` in [`test/build`](../build/pin_test.go) fails when `go.mod` and the `Makefile` differ, and `TestTheAPIModulePinsWhatTheMainModuleDoes` there when the two `go.mod` files differ on that module or on `sigs.k8s.io/cluster-api/api`.
+Lodia's commit is in three places, the version of `go.lodia.io/lodia/api` in `go.mod` and in `api/go.mod`, and `LODIA_COMMIT` in the `Makefile`; `TestLodiaCommitIsThePinnedAPI` in [`test/build`](../build/pin_test.go) fails when `go.mod` and the `Makefile` differ, where a pseudo-version names its commit and a release the commit of its tag, as `go mod download -json` reports it, and `TestTheAPIModulePinsWhatTheMainModuleDoes` there when the two `go.mod` files differ on that module or on `sigs.k8s.io/cluster-api/api`.
 Lodia's [`.ko.yaml`](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/.ko.yaml#L3-L7) takes the operator's version from `VERSION` in ko's environment, and ko v0.19.1 stops with `map has no entry for key "VERSION"` without it; the suite sets `VERSION` to the first 12 characters of the commit it cloned for the three builds of Lodia.
 
 ## The test

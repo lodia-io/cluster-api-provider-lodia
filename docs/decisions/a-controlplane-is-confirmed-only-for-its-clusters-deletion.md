@@ -58,7 +58,9 @@ Decided 2026-11-23.
 [k8s-generation]: https://github.com/kubernetes/kubernetes/blob/v1.37.2/staging/src/k8s.io/apiserver/pkg/registry/generic/registry/store.go#L1083-L1093
 [k8s-uid]: https://github.com/kubernetes/kubernetes/blob/v1.37.2/staging/src/k8s.io/apimachinery/pkg/api/validation/objectmeta.go#L358
 
+<!-- Lodia at a4904b3, v0.1.0-alpha.2 -->
+[lo-delete]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/operations.md?plain=1#L94-L122
+
 <!-- Lodia at 2ab640f -->
 [lo-trusted]: https://github.com/lodia-io/lodia/blob/2ab640f60e9148515823748adf5fdb28690fe286/docs/decisions/who-is-trusted.md?plain=1#L14-L18
 [lo-trusted-why]: https://github.com/lodia-io/lodia/blob/2ab640f60e9148515823748adf5fdb28690fe286/docs/decisions/who-is-trusted.md?plain=1#L27-L28
-[lo-delete]: https://github.com/lodia-io/lodia/blob/2ab640f60e9148515823748adf5fdb28690fe286/docs/operations.md?plain=1#L92-L109

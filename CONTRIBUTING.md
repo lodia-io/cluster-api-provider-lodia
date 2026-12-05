@@ -5,7 +5,7 @@ Taking part means following the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Build and test
 
-You need Go (the version in `go.mod`) and [golangci-lint](https://golangci-lint.run/) v2.13.2.
+You need Go (the version in `go.mod`) and [golangci-lint](https://golangci-lint.run/) v2.15.0.
 Every other tool runs through `go tool` or `go run`; `make e2e` also needs what [its README](test/e2e/README.md) lists.
 
 | command | does |

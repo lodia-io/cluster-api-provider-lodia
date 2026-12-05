@@ -73,5 +73,5 @@ Decided 2026-10-26.
 <!-- Kubernetes v0.37.2 -->
 [ae-gomod]: https://github.com/kubernetes/apiextensions-apiserver/blob/v0.37.2/go.mod#L31
 
-<!-- Go 1.26.10 -->
-[go-replace]: https://github.com/golang/go/blob/go1.26.10/src/cmd/go/internal/load/pkg.go#L3428-L3433
+<!-- Go 1.27.4 -->
+[go-replace]: https://github.com/golang/go/blob/go1.27.4/src/cmd/go/internal/load/pkg.go#L3462-L3467
