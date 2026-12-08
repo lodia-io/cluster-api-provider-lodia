@@ -58,8 +58,8 @@ type clusterctlProvider struct {
 // it. cert-manager is the suite's own, so clusterctl only waits for it. A
 // provider of several versions is one element for each; clusterctl merges the
 // entries of the configuration that they write into one.
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/test/framework/clusterctl/repository.go#L104-L158
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/config/providers_client.go#L541-L564
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/clusterctl/repository.go#L105-L159
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/config/providers_client.go#L542-L565
 func writeRepository(dir string, providers []clusterctlProvider, variables map[string]string) (string, error) {
 	if err := os.RemoveAll(dir); err != nil {
 		return "", err
@@ -119,8 +119,8 @@ func developmentVersion(metadata []byte) (string, error) {
 // the same way, and a components.yaml or metadata.yaml in the one that the
 // environment names, or in the default one that an empty variable falls back
 // to, replaces the repository's.
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/config/reader_viper.go#L82-L88
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/overrides.go#L70-L90
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/config/reader_viper.go#L82-L88
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/overrides.go#L70-L90
 func requireNoClusterctlSettingsInEnvironment(environ []string, components ...[]byte) error {
 	set := make(map[string]bool, len(environ))
 	for _, kv := range environ {
@@ -206,9 +206,9 @@ func componentsIn(ns string) []byte {
 func TestTheRepositoryIsWhatClusterctlReadsBack(t *testing.T) {
 	clusterctlproxy.TrapTheDefaultKubeconfig(t)
 	providers := []clusterctlProvider{
-		{"cluster-api", clusterctlv1.CoreProviderType, "v1.15.0-beta.0", componentsIn("capi-system"), []byte(metadataHead + capiMetadata)},
-		{"kubeadm", clusterctlv1.BootstrapProviderType, "v1.15.0-beta.0", componentsIn("bootstrap-system"), []byte(metadataHead + capiMetadata)},
-		{"docker", clusterctlv1.InfrastructureProviderType, "v1.15.0-beta.0", componentsIn("capd-system"), []byte(metadataHead + capiMetadata)},
+		{"cluster-api", clusterctlv1.CoreProviderType, "v1.15.0", componentsIn("capi-system"), []byte(metadataHead + capiMetadata)},
+		{"kubeadm", clusterctlv1.BootstrapProviderType, "v1.15.0", componentsIn("bootstrap-system"), []byte(metadataHead + capiMetadata)},
+		{"docker", clusterctlv1.InfrastructureProviderType, "v1.15.0", componentsIn("capd-system"), []byte(metadataHead + capiMetadata)},
 		{"lodia", clusterctlv1.ControlPlaneProviderType, "v0.1.0-alpha.2", componentsIn("lodia-previous-system"), []byte(metadataHead + lodiaSeries)},
 		{"lodia", clusterctlv1.ControlPlaneProviderType, "v0.1.99", componentsIn("lodia-system"), []byte(metadataHead + lodiaSeries)},
 	}
@@ -259,7 +259,7 @@ func TestTheRepositoryIsWhatClusterctlReadsBack(t *testing.T) {
 		if err != nil {
 			t.Fatalf("%s latest: %v", name, err)
 		}
-		if want := map[string]string{"cluster-api": "v1.15.0-beta.0", "lodia": "v0.1.99"}[name]; components.Version() != want {
+		if want := map[string]string{"cluster-api": "v1.15.0", "lodia": "v0.1.99"}[name]; components.Version() != want {
 			t.Errorf("%s: latest is %s, want %s", name, components.Version(), want)
 		}
 	}

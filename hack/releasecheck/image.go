@@ -19,7 +19,7 @@ import (
 // checkImage requires the components YAML to name one image, repository:tag@digest,
 // and returns it. clusterctl's images: override of the repository keeps the digest
 // and the tag when it rewrites such a name:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/config/imagemeta_client.go#L150-L164
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/config/imagemeta_client.go#L150-L164
 func checkImage(components []byte, repository, tag string) (string, error) {
 	images, err := imagesOf(components)
 	if err != nil {

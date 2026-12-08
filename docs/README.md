@@ -8,7 +8,7 @@ Workers join through Cluster API's kubeadm bootstrap provider (CABPK) with the b
 `LodiaControlPlaneTemplate` holds the same spec, but the version, `controlPlaneEndpoint` and `restoreFrom`, for ClusterClasses.
 
 Go, controller-runtime; the manager runs as a Deployment of one replica (`cluster-api-provider-lodia-system`, leader election) on a management cluster that runs Lodia and Cluster API.
-Pinned sources: Cluster API [v1.15.0-beta.0] (a3b7b6f); kubeadm and Kubernetes v1.37.2, as `k8s.io/*` v0.37.2 in `go.mod`; and Lodia's API module at its release [v0.1.0-alpha.3](https://github.com/lodia-io/lodia/releases/tag/v0.1.0-alpha.3) (acd22a7).
+Pinned sources: Cluster API [v1.15.0] (ae53028); kubeadm and Kubernetes v1.37.3, as `k8s.io/*` v0.37.3 in `go.mod`; and Lodia's API module at its release [v0.1.0-alpha.3](https://github.com/lodia-io/lodia/releases/tag/v0.1.0-alpha.3) (acd22a7).
 
 ## What it owns
 
@@ -60,7 +60,7 @@ The types are the Go module `go.lodia.io/cluster-api-provider-lodia/api` ([proje
 kustomize keeps the files of a kustomization inside its root by default ([load restrictor][ks-restrictor]), and a directory resource gets a loader of its own, rooted at that directory ([New][ks-new], [Load][ks-load]), so the CRDs need no copy under `config/`.
 `make verify` fails when they are stale.
 A platform that imports the types requires `go.lodia.io/cluster-api-provider-lodia/api` alone, and gets no controller-runtime and no `sigs.k8s.io/cluster-api`.
-It does get `k8s.io/client-go` through `k8s.io/apiextensions-apiserver`, and `k8s.io/*` at v0.37.2 or later, the floor of Cluster API v1.15.0-beta.0's API module ([why](decisions/project-home.md#why)).
+It does get `k8s.io/client-go` through `k8s.io/apiextensions-apiserver`, and `k8s.io/*` at v0.37.3 or later, the floor of Cluster API v1.15.0's API module ([why](decisions/project-home.md#why)).
 It never requires `go.lodia.io/cluster-api-provider-lodia`: `v0.1.0-alpha.1` of that module holds the same package, and a build that requires both fails with an ambiguous import ([ambiguous imports](https://go.dev/ref/mod#resolve-pkg-mod)).
 
 ### LodiaControlPlane
@@ -156,18 +156,18 @@ The `cluster.x-k8s.io/paused` annotation on the `LodiaControlPlane` holds the co
 
 ## The manager
 
-The manager takes the flags of [Cluster API's kubeadm control plane provider](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controlplane/kubeadm/main.go#L128-L217) that apply to it, under their names and with their defaults, but for the concurrency: `--lodiacontrolplane-concurrency` defaults to 10, where that provider's `--kubeadmcontrolplane-concurrency` defaults to [100](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controlplane/kubeadm/main.go#L160-L161); `--help` lists them ([manager-flags-of-kubeadm-control-plane](decisions/manager-flags-of-kubeadm-control-plane.md)).
+The manager takes the flags of [Cluster API's kubeadm control plane provider](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/main.go#L130-L222) that apply to it, under their names and with their defaults, but for the concurrency: `--lodiacontrolplane-concurrency` defaults to 10, where that provider's `--kubeadmcontrolplane-concurrency` defaults to [100](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/main.go#L162-L163); `--help` lists them ([manager-flags-of-kubeadm-control-plane](decisions/manager-flags-of-kubeadm-control-plane.md)).
 It logs through klog: `--v` sets the verbosity, `--logging-format` the format, and, unless `--insecure-diagnostics` is set, `/debug/flags/v` on the diagnostics address changes the level while it runs.
 `--namespace` limits the manager to one namespace.
 `--watch-filter` limits it to the events of objects that carry the label `cluster.x-k8s.io/watch-filter` with that value, and to the events of Lodia's `ControlPlane` and Secrets whose Cluster carries it.
 Put the label, with the same value, on a Cluster and on its `LodiaControlPlane`: the filter is honoured only for such a pair, and a pair that carries another value, or none, is left alone.
 A pair that disagrees, with the label on one of its objects only or with a different value on each, is not supported: its `LodiaControlPlane` may be reconciled by any event that reaches it, and nothing says which do.
 `--lodiacontrolplane-concurrency` (default 10) sets how many `LodiaControlPlane`s are reconciled at once, and a pass has one minute.
-The manifest passes `--leader-elect`, `--diagnostics-address` and `--insecure-diagnostics`; the last two take the clusterctl variables `CAPI_DIAGNOSTICS_ADDRESS` (default `:8443`) and `CAPI_INSECURE_DIAGNOSTICS` (default `false`), which [Cluster API documents for every provider](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/user/guide/providers/observability.md?plain=1#L7-L37).
+The manifest passes `--leader-elect`, `--diagnostics-address` and `--insecure-diagnostics`; the last two take the clusterctl variables `CAPI_DIAGNOSTICS_ADDRESS` (default `:8443`) and `CAPI_INSECURE_DIAGNOSTICS` (default `false`), which [Cluster API documents for every provider](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/user/guide/providers/observability.md?plain=1#L7-L37).
 
 Several instances of the provider from the released YAML are not supported.
-A second install rewrites the subjects of the ClusterRoleBindings it shares with the first, which takes the first instance's grants away ([clusterctl](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/components.go#L349-L366)), and the leader election Lease has a fixed name, so every instance needs a manager namespace of its own.
-`--namespace` and `--watch-filter` are there because the clusterctl contract asks for them and cluster-api-operator can pass them; Cluster API itself gives several instances [best-effort support only](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/core/support-multiple-instances.md?plain=1#L22-L37).
+A second install rewrites the subjects of the ClusterRoleBindings it shares with the first, which takes the first instance's grants away ([clusterctl](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L350-L367)), and the leader election Lease has a fixed name, so every instance needs a manager namespace of its own.
+`--namespace` and `--watch-filter` are there because the clusterctl contract asks for them and cluster-api-operator can pass them; Cluster API itself gives several instances [best-effort support only](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/core/support-multiple-instances.md?plain=1#L22-L37).
 
 ### Under cluster-api-operator
 
@@ -191,7 +191,7 @@ The operator writes the fields of a provider's `spec.manager` as flags of the ma
 - `leaderElection.retryPeriod`
 - `syncPeriod`
 - `verbosity`
-  The field's default, `1`, writes no flag and leaves the manager at `--v=2`, as in [Cluster API's kubeadm control plane provider](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controlplane/kubeadm/main.go#L234-L237).
+  The field's default, `1`, writes no flag and leaves the manager at `--v=2`, as in [Cluster API's kubeadm control plane provider](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/main.go#L239-L242).
   `additionalArgs` with the key `--v` and the value `1` sets 1.
 - `additionalArgs`
   For `--watch-filter` and the three `--tls-*` flags.
@@ -266,8 +266,8 @@ sequenceDiagram
 1. Lodia builds the `ControlPlane`: Workloads publishes `status.endpoint`, PKI writes the admin kubeconfig against it ([pki/secrets.go][lo-admin]) and the CA bundle, Tenant writes `cluster-info`, `kubeadm-config`, `kubelet-config` and the RBAC for the group `system:bootstrappers:kubeadm:default-node-token` ([bootstrap.yaml][lo-bootstrap-rbac]), Lifecycle sets `Ready` ([field reference][lo-ref-ready]).
 2. The provider does not wait for `Cluster.spec.controlPlaneEndpoint`: CAPI copies the control plane's endpoint only once the control plane reports initialized, and only while the Cluster's is empty ([cluster_controller_phases.go][cl-cp-endpoint]).
    A Cluster without `infrastructureRef` counts as provisioned ([no infra][cl-noinfra]); with an InfraCluster, that one must leave the endpoint empty.
-3. CAPI sets `ControlPlaneInitialized` on the Cluster ([status][cs-init]); its ClusterCache connects with `<cluster>-kubeconfig` once the infrastructure is provisioned, and refuses exec or auth-provider credentials ([cluster_cache.go][cache-infra], [REST config][cache-rest]); Lodia's admin kubeconfig carries client certificates.
-4. The MachineSet controller creates Machines only while the control plane is neither provisioning (no reported version) nor upgrading (`spec.version` above it), and, with `KubeadmConfigTemplate`, only for the control plane's minor ([preflight][ms-preflight], [kubeadm skew][ms-kubeadm], gate on by default: [feature.go][feature], [contract state][ct-state]).
+3. CAPI sets `ControlPlaneInitialized` on the Cluster ([status][cs-init]); its ClusterCache connects with `<cluster>-kubeconfig` once the infrastructure is provisioned, and refuses auth-provider credentials, and exec ones whose command its controller does not allow, which is every command by default ([cluster_cache.go][cache-infra], [REST config][cache-rest]); Lodia's admin kubeconfig carries client certificates.
+4. The MachineSet controller creates Machines only while the control plane is neither provisioning (no reported version) nor upgrading (`spec.version` above it), and, with `KubeadmConfigTemplate`, only for the control plane's minor ([preflight][ms-preflight], [kubeadm skew][ms-kubeadm], gate on by default: [features.go][feature], [contract state][ct-state]).
    The [minor step e2e](../test/e2e/README.md#the-minor-step-test) holds the upgrading half against a real Lodia.
 5. CABPK waits for `ControlPlaneInitialized` ([gate][cabpk-gate]), reads `<cluster>-ca`, pins every certificate in `tls.crt`, takes `apiServerEndpoint` from the Cluster, and creates a bootstrap token in the tenant through the ClusterCache ([joinWorker][cabpk-worker], [reconcileDiscovery][cabpk-discovery], [token.go][cabpk-token]); kubeadm join reads `cluster-info`, waits for its JWS signature from Lodia's bootstrap signer, checks any CA against the pins and bootstraps against the server `cluster-info` names ([discovery][kubeadm-discovery], [pins][kubeadm-pins], [JWS wait][kubeadm-jws]).
 
@@ -292,14 +292,14 @@ Why a step waits is in the `Progressing` of Lodia's `ControlPlane` ([Progressing
 | an `Available` that survives node outages | `Reachable` is about the API; the controller manager hold is `ControllerManagerHeld`, outside `Ready` ([conditions][lo-ref-conditions]) | — |
 | `<cluster>-ca` with `tls.crt` | `<cp>-ca-bundle` (`ca.crt`); the key is PKI's alone by design | — |
 | names a CAPI `Cluster` can have | a DNS-1035 label of at most 32 characters, CEL ([types][lo-name-cap], [field reference][lo-ref-name]); two Clusters in one namespace can claim one Secret name, as `a-admin-kubeconfig` is Cluster `a-admin`'s kubeconfig and `a`'s `<cp>-admin-kubeconfig` ([names.go][lo-names-kubeconfig]), and whoever comes first keeps the name, and the other reports it | — |
-| types a provider can import | `go.lodia.io/lodia/api`, with the CRDs as `crds.FS`, requires `k8s.io/api` and `k8s.io/apimachinery` v0.35.0, below the v0.37 Cluster API v1.15.0-beta.0 builds on ([go.mod][lo-api-gomod]) | — |
+| types a provider can import | `go.lodia.io/lodia/api`, with the CRDs as `crds.FS`, requires `k8s.io/api` and `k8s.io/apimachinery` v0.35.0, below the v0.37 Cluster API v1.15.0 builds on ([go.mod][lo-api-gomod]) | — |
 | replica counts, only with `spec.replicas` | none | not now ([decision](decisions/status-mirrors-lodia.md)) |
 | endpoint, kubeconfig, initialized, network | `status.endpoint.apiServer`, `<cp>-admin-kubeconfig`, `Ready`, `spec.networking` | none needed |
 
 ### A version in status
 
 With no `status.versions` and no `status.version`, the contract reads the control plane as provisioning; with `spec.version` above the reported one, as upgrading ([contract state][ct-state]).
-Either holds every new Machine in the MachineSet preflight `ControlPlaneIsStable`, which runs by default ([preflight][ms-preflight], [feature.go][feature]), and the topology controller uses the same checks for ClusterClass upgrades.
+Either holds every new Machine in the MachineSet preflight `ControlPlaneIsStable`, which runs by default ([preflight][ms-preflight], [features.go][feature]), and the topology controller uses the same checks for ClusterClass upgrades.
 The [minor step e2e](../test/e2e/README.md#the-minor-step-test) holds that this lasts until Lodia has run every part.
 Without a version, no worker is ever created.
 Lodia's `status.kubernetes.version` is what the provider copies: the oldest version any part of the control plane runs ([field reference][lo-ref-kubernetes]).
@@ -325,13 +325,13 @@ A release of the provider is built and tested against [Lodia v0.1.0-alpha.3](htt
 
 ### The Cluster API version
 
-A release of the provider needs Cluster API v1.15.0-beta.0, for the core provider and for the kubeadm bootstrap provider, until the provider's pin moves to v1.15.0 ([`todo.md`](../todo.md)).
+A release of the provider needs Cluster API v1.15.0 or later, for the core provider and for the kubeadm bootstrap provider.
 The provider copies Lodia's cluster CA into the Secret `<cluster>-ca` as `tls.crt` and writes no `tls.key`, which a worker's join accepts only with a Cluster API release that has the fix ([why](decisions/the-ca-secret-holds-no-key.md#consequences)).
-Without a version, clusterctl and cluster-api-operator install the newest stable release ([clusterctl](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/repository_versions.go#L86-L153), [operator](https://github.com/kubernetes-sigs/cluster-api-operator/blob/v0.30.0/internal/controller/manifests_downloader.go#L89-L97)), so every command below names the version.
+Without a version, clusterctl and cluster-api-operator install the newest stable release, which has it ([clusterctl](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/repository_versions.go#L86-L153), [operator](https://github.com/kubernetes-sigs/cluster-api-operator/blob/v0.30.0/internal/controller/manifests_downloader.go#L89-L97)).
 
 ### With clusterctl
 
-Add the provider to [clusterctl's configuration file](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/reference/clusterctl/configuration.md?plain=1#L3), the way clusterctl [takes a provider outside its built-in list](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/reference/clusterctl/configuration.md?plain=1#L10-L44):
+Add the provider to [clusterctl's configuration file](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/reference/clusterctl/configuration.md?plain=1#L3), the way clusterctl [takes a provider outside its built-in list](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/reference/clusterctl/configuration.md?plain=1#L10-L44):
 
 ```yaml
 providers:
@@ -340,23 +340,23 @@ providers:
   type: ControlPlaneProvider
 ```
 
-Use the name `lodia`: the manifests are labelled `cluster.x-k8s.io/provider: control-plane-lodia`, which is the label clusterctl [sets](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/components.go#L543-L564) for that name.
-Install Cluster API at [the version the provider needs](#the-cluster-api-version) and the provider with it:
+Use the name `lodia`: the manifests are labelled `cluster.x-k8s.io/provider: control-plane-lodia`, which is the label clusterctl [sets](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L544-L563) for that name.
+Install Cluster API and the provider with it:
 
 ```sh
-clusterctl init --core cluster-api:v1.15.0-beta.0 --bootstrap kubeadm:v1.15.0-beta.0 --control-plane lodia --infrastructure <yours>
+clusterctl init --control-plane lodia --infrastructure <yours>
 ```
 
 `--control-plane lodia` installs the newest release of the provider, and `--control-plane lodia:v0.1.0-alpha.5` pins a version.
-A named control plane provider replaces the kubeadm one that `init` adds on its first run otherwise ([defaults](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/init.go#L275-L297)).
-While every release is a pre-release, `latest` is the newest one; once a stable release exists, `latest` skips pre-releases ([selection](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/repository_versions.go#L86-L153)).
+On its first run `init` adds Cluster API's core provider and the kubeadm bootstrap provider, and a named control plane provider replaces the kubeadm one that it adds otherwise ([defaults](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/init.go#L275-L297)).
+While every release is a pre-release, `latest` is the newest one; once a stable release exists, `latest` skips pre-releases ([selection](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/repository_versions.go#L86-L153)).
 
 The manifest names its image by digest.
-An `images:` entry of clusterctl's configuration for `control-plane-lodia` with a `repository` moves the pull to a mirror and keeps the tag and the digest, so the mirror must hold the same image; a `tag` entry changes the tag and the digest still names the image ([overrides](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/reference/clusterctl/configuration.md?plain=1#L215-L286), [how they apply](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/config/imagemeta_client.go#L58-L164), [the reference](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/container/image.go#L43-L81)).
+An `images:` entry of clusterctl's configuration for `control-plane-lodia` with a `repository` moves the pull to a mirror and keeps the tag and the digest, so the mirror must hold the same image; a `tag` entry changes the tag and the digest still names the image ([overrides](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/reference/clusterctl/configuration.md?plain=1#L215-L286), [how they apply](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/config/imagemeta_client.go#L58-L164), [the reference](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/container/image.go#L43-L81)).
 
 ### Variables
 
-clusterctl reads a variable from the environment, and from its configuration file when the environment lacks it ([variables](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/reference/clusterctl/configuration.md?plain=1#L46-L66)).
+clusterctl reads a variable from the environment, and from its configuration file when the environment lacks it ([variables](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/reference/clusterctl/configuration.md?plain=1#L46-L66)).
 
 | variable | default | meaning |
 |---|---|---|
@@ -365,16 +365,16 @@ clusterctl reads a variable from the environment, and from its configuration fil
 | `CAPI_DIAGNOSTICS_ADDRESS` | `:8443` | where the manager serves diagnostics, see [The manager](#the-manager) |
 | `CAPI_INSECURE_DIAGNOSTICS` | `false` | whether it serves them without TLS and authentication |
 
-The defaults of the first two are the namespace and the name that a clusterctl install of the kubeadm bootstrap provider gives its ServiceAccount ([namespace](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/bootstrap/kubeadm/config/default/kustomization.yaml#L1-L4), [name](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/bootstrap/kubeadm/config/rbac/service_account.yaml#L1-L5)); set them when yours differ.
-The manifest binds that ServiceAccount's user, `system:serviceaccount:<namespace>:<name>` ([form](https://github.com/kubernetes/kubernetes/blob/v1.37.2/staging/src/k8s.io/apiserver/pkg/authentication/serviceaccount/util.go#L76-L80)), to a ClusterRole that grants `get` on `lodiacontrolplanes` and nothing else ([why](decisions/kubeadm-bootstrap-grant.md)).
+The defaults of the first two are the namespace and the name that a clusterctl install of the kubeadm bootstrap provider gives its ServiceAccount ([namespace](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/config/default/kustomization.yaml#L1-L4), [name](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/config/rbac/service_account.yaml#L1-L5)); set them when yours differ.
+The manifest binds that ServiceAccount's user, `system:serviceaccount:<namespace>:<name>` ([form](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/authentication/serviceaccount/util.go#L76-L80)), to a ClusterRole that grants `get` on `lodiacontrolplanes` and nothing else ([why](decisions/kubeadm-bootstrap-grant.md)).
 
-clusterctl keeps no variable's value in the cluster, and processes the variables again at every `clusterctl upgrade` ([inventory](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/components.go#L120-L138), [upgrade](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/upgrader.go#L353-L373)).
+clusterctl keeps no variable's value in the cluster, and processes the variables again at every `clusterctl upgrade` ([inventory](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L121-L139), [upgrade](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader.go#L354-L374)).
 A value given to `init` and not to `upgrade` falls back to its default, and the grant then names the default ServiceAccount.
 Keep the values in clusterctl's configuration file, as top-level keys, on every machine that upgrades the management cluster.
 
 ### With cluster-api-operator
 
-Install Cluster API at [the version the provider needs](#the-cluster-api-version): a `spec.version` on the core provider and on the kubeadm bootstrap provider, since the operator installs the newest stable release without one.
+Install Cluster API's core provider and the kubeadm bootstrap provider:
 
 ```yaml
 apiVersion: operator.cluster.x-k8s.io/v1alpha2
@@ -382,16 +382,12 @@ kind: CoreProvider
 metadata:
   name: cluster-api
   namespace: capi-system
-spec:
-  version: v1.15.0-beta.0
 ---
 apiVersion: operator.cluster.x-k8s.io/v1alpha2
 kind: BootstrapProvider
 metadata:
   name: kubeadm
   namespace: capi-kubeadm-bootstrap-system
-spec:
-  version: v1.15.0-beta.0
 ```
 
 Then the provider:
@@ -412,14 +408,14 @@ spec:
 
 The operator takes the version from `spec.version` ([FetchConfiguration](https://github.com/kubernetes-sigs/cluster-api-operator/blob/v0.30.0/api/v1alpha2/provider_types.go#L270-L298)).
 The `url` has to be in clusterctl's full form, `https://github.com/{owner}/{repo}/releases/{latest|version}/control-plane-components.yaml`.
-The `https://github.com/{owner}/{repo}/releases` that the operator's [docs](https://github.com/kubernetes-sigs/cluster-api-operator/blob/v0.30.0/docs/book/src/03_topics/02_configuration/05_provider-spec-configuration.md?plain=1#L15-L24) show is refused by clusterctl's library, both [at v1.14.0](https://github.com/kubernetes-sigs/cluster-api/blob/v1.14.0/cmd/clusterctl/client/repository/repository_github.go#L217-L225), which the operator [builds on](https://github.com/kubernetes-sigs/cluster-api-operator/blob/v0.30.0/go.mod#L28), and [at v1.15.0-beta.0](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/repository_github.go#L212-L225).
+The `https://github.com/{owner}/{repo}/releases` that the operator's [docs](https://github.com/kubernetes-sigs/cluster-api-operator/blob/v0.30.0/docs/book/src/03_topics/02_configuration/05_provider-spec-configuration.md?plain=1#L15-L24) show is refused by clusterctl's library, both [at v1.14.0](https://github.com/kubernetes-sigs/cluster-api/blob/v1.14.0/cmd/clusterctl/client/repository/repository_github.go#L217-L225), which the operator [builds on](https://github.com/kubernetes-sigs/cluster-api-operator/blob/v0.30.0/go.mod#L28), and [at v1.15.0](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/repository_github.go#L212-L225).
 The operator reads variables only from the Secret that `spec.configSecret` names, in the provider's namespace, and uses them when it creates and upgrades the provider's components ([ConfigSecret](https://github.com/kubernetes-sigs/cluster-api-operator/blob/v0.30.0/api/v1alpha2/provider_types.go#L54-L62), [reader](https://github.com/kubernetes-sigs/cluster-api-operator/blob/v0.30.0/internal/controller/phase_initialize.go#L125-L176)): put the `LODIA_*` variables in it.
 [Under cluster-api-operator](#under-cluster-api-operator) says which fields of `spec.manager` the provider takes.
 
 ### Without clusterctl
 
 `control-plane-components.yaml` holds clusterctl variables, which `kubectl apply` would leave as text.
-Apply the output of `clusterctl generate yaml --from control-plane-components.yaml` instead: it substitutes the variables and does no more, so it sets no namespace, label or image ([generate yaml](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/config.go#L75-L111)).
+Apply the output of `clusterctl generate yaml --from control-plane-components.yaml` instead: it substitutes the variables and does no more, so it sets no namespace, label or image ([generate yaml](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/config.go#L75-L111)).
 
 ### Verifying a release
 
@@ -472,17 +468,18 @@ For any release tag, drop `--source-ref`: the commands then accept `release.yml`
 
 ## Upgrade
 
-`clusterctl upgrade plan` never proposes a pre-release ([next version](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/upgrader_info.go#L166-L196)), so between pre-releases name the version: `clusterctl upgrade apply --control-plane lodia:v0.1.0-alpha.5` ([the `provider:version` form](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/upgrade.go#L283-L312)).
-For the same reason a management cluster that runs an older Cluster API takes [the version the provider needs](#the-cluster-api-version) by name: `clusterctl upgrade apply --core cluster-api:v1.15.0-beta.0 --bootstrap kubeadm:v1.15.0-beta.0` ([flags](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/cmd/upgrade_apply.go#L78-L85)).
-With cluster-api-operator, set `spec.version`, of the provider and of Cluster API's core and kubeadm bootstrap providers.
+`clusterctl upgrade plan` never proposes a pre-release ([next version](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader_info.go#L166-L196)), so between pre-releases name the version: `clusterctl upgrade apply --control-plane lodia:v0.1.0-alpha.5` ([the `provider:version` form](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/upgrade.go#L283-L312)).
+A management cluster that runs Cluster API v1.12 to v1.14 takes [the version the provider needs](#the-cluster-api-version) with `clusterctl upgrade apply --core cluster-api:v1.15.0 --bootstrap kubeadm:v1.15.0` ([flags](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/cmd/upgrade_apply.go#L78-L85), [skip upgrades](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/reference/versions.md?plain=1#L70-L78)).
+Where the kubeadm control plane provider runs too, add `--control-plane kubeadm:v1.15.0`: it requires the kubeadm bootstrap provider of its own version ([support](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/reference/versions.md?plain=1#L328-L330)).
+With cluster-api-operator, set `spec.version`, of the provider and of Cluster API's core and kubeadm bootstrap providers, and of its kubeadm control plane provider where it runs.
 Keep the variables as [above](#variables) for either.
-clusterctl's upgrade deletes the provider's namespaced objects and keeps the CRDs, the Namespace, the inventory, the custom resources of the CRDs that carry the provider label, which it does not [list](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/proxy.go#L245-L263), and every cluster-scoped object whose name does not start with the provider's namespace and a dash ([delete](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/components.go#L153-L199)); that is all five ClusterRoles and ClusterRoleBindings of the manifest, the grant's binding among them.
-It then creates each object of the new release or merge-patches it over what is there ([create](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/components.go#L95-L131)), so the five keep their UIDs and take every field that the new release sets, while a label, an annotation or a field that a release drops stays, since a [JSON merge patch](https://www.rfc-editor.org/rfc/rfc7386#section-2) leaves what it does not name.
-A binding whose `roleRef` a release changes fails the upgrade, since the field is immutable ([validation](https://github.com/kubernetes/kubernetes/blob/v1.37.2/pkg/apis/rbac/validation/validation.go#L206)), and a CRD, a custom resource of one or a cluster-scoped object that a release drops stays in every management cluster that was upgraded.
-With `--wait-providers`, which is off by default ([the flag](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/cmd/upgrade_apply.go#L92-L93)), the new Deployment is `Available` when clusterctl returns.
-Either way its manager leads once the old manager's Lease of one minute has expired ([the check](https://github.com/kubernetes/client-go/blob/v0.37.2/tools/leaderelection/leaderelection.go#L485-L494)), up to 11 seconds later, a retry period of 5 jittered by a factor of 1.2 ([the loop](https://github.com/kubernetes/client-go/blob/v0.37.2/tools/leaderelection/leaderelection.go#L259-L274), [the factor](https://github.com/kubernetes/client-go/blob/v0.37.2/tools/leaderelection/leaderelection.go#L72)), so the objects are reconciled again about a minute later.
+clusterctl's upgrade deletes the provider's namespaced objects and keeps the CRDs, the Namespace, the inventory, the custom resources of the CRDs that carry the provider label, which it does not [list](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/proxy.go#L250-L268), and every cluster-scoped object whose name does not start with the provider's namespace and a dash ([delete](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/components.go#L153-L199)); that is all five ClusterRoles and ClusterRoleBindings of the manifest, the grant's binding among them.
+It then creates each object of the new release or merge-patches it over what is there ([create](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/components.go#L95-L131)), so the five keep their UIDs and take every field that the new release sets, while a label, an annotation or a field that a release drops stays, since a [JSON merge patch](https://www.rfc-editor.org/rfc/rfc7386#section-2) leaves what it does not name.
+A binding whose `roleRef` a release changes fails the upgrade, since the field is immutable ([validation](https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/apis/rbac/validation/validation.go#L206)), and a CRD, a custom resource of one or a cluster-scoped object that a release drops stays in every management cluster that was upgraded.
+With `--wait-providers`, which is off by default ([the flag](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/cmd/upgrade_apply.go#L92-L93)), the new Deployment is `Available` when clusterctl returns.
+Either way its manager leads once the old manager's Lease of one minute has expired ([the check](https://github.com/kubernetes/client-go/blob/v0.37.3/tools/leaderelection/leaderelection.go#L485-L494)), up to 11 seconds later, a retry period of 5 jittered by a factor of 1.2 ([the loop](https://github.com/kubernetes/client-go/blob/v0.37.3/tools/leaderelection/leaderelection.go#L259-L274), [the factor](https://github.com/kubernetes/client-go/blob/v0.37.3/tools/leaderelection/leaderelection.go#L72)), so the objects are reconciled again about a minute later.
 [`make verify`](../CONTRIBUTING.md#build-and-test) holds the manifest of each change to the previous release's, and [the upgrade e2e](../test/e2e/README.md#the-upgrade-test) runs the upgrade from it.
-`upgrade plan` reads the repository of every provider of the management cluster, and fails when one has no entry in the configuration of the machine it runs on, so every machine that upgrades the management cluster needs the `providers:` entry ([provider info](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/upgrader_info.go#L51-L123)).
+`upgrade plan` reads the repository of every provider of the management cluster, and fails when one has no entry in the configuration of the machine it runs on, so every machine that upgrades the management cluster needs the `providers:` entry ([provider info](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader_info.go#L51-L123)).
 
 ## `clusterctl move`
 
@@ -490,10 +487,10 @@ The provider refuses `clusterctl move` ([hosted-control-planes-do-not-move](deci
 It writes the annotation `clusterctl.cluster.x-k8s.io/block-move` on every `LodiaControlPlane` before it creates Lodia's `ControlPlane`, in the pass after the finalizer and the `Paused` condition, and never removes it.
 
 What the refusal costs:
-- A live move pauses the Clusters and ClusterClasses, waits about six minutes for the annotation and fails ([move](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/mover.go#L337-L419), [wait](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/mover.go#L685-L743)).
-- The Clusters stay paused, since clusterctl unpauses only at the end of a successful move ([unpause](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/mover.go#L416-L418)).
-  Set `spec.paused` of each Cluster back to `false` and remove the annotation `cluster.x-k8s.io/paused` from each ClusterClass ([pause](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/mover.go#L593-L645)).
-- A move takes one namespace and has no filter for a Cluster, so the annotation blocks the move of every Cluster in the namespace ([flags](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/cmd/move.go#L75-L92), [namespace](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/move.go#L85-L102)).
+- A live move pauses the Clusters and ClusterClasses, waits about six minutes for the annotation and fails ([move](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L338-L420), [wait](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L686-L744)).
+- The Clusters stay paused, since clusterctl unpauses only at the end of a successful move ([unpause](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L417-L419)).
+  Set `spec.paused` of each Cluster back to `false` and remove the annotation `cluster.x-k8s.io/paused` from each ClusterClass ([pause](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L594-L646)).
+- A move takes one namespace and has no filter for a Cluster, so the annotation blocks the move of every Cluster in the namespace ([flags](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/cmd/move.go#L75-L92), [namespace](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/move.go#L85-L102)).
 - `--dry-run` reports success, since it skips the wait.
 
 Never remove `block-move` by hand to get a move through: [why](decisions/hosted-control-planes-do-not-move.md#why).
@@ -511,7 +508,7 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
   An IP `endpoint.loadBalancer.host` or `endpoint.loadBalancer.konnectivity.host` that does not fit the `Cluster`'s ranges, or an IPv6 `Cluster` without `apiServer.advertiseAddress` where `apiserver-proxy` runs, in `gateway` mode or in `loadBalancer` mode without an IP `host`, is refused by Lodia's API server and reported as `Refused`, and the `LodiaControlPlane`'s own rules keep `host`, `konnectivity.host` and `advertiseAddress` as they were created, set or not ([no-admission-webhooks](decisions/no-admission-webhooks.md), [`host` and `konnectivity.host`][lo-endpoint], [`advertiseAddress`][lo-advertise-immutable]): the `LodiaControlPlane`, or its `Cluster`, is deleted and created again with the corrected value.
 - *A `LodiaControlPlane` deleted alone stays.*
   While its `Cluster` is not being deleted, the provider does not confirm the `ControlPlane`, Lodia refuses its delete, and the `LodiaControlPlane` keeps its finalizer with `Deleting` `True`, `DeletionNotConfirmed`, and the remedy in its message: delete the `Cluster`, or confirm the `ControlPlane` by hand with the `kubectl annotate` that Lodia's answer holds ([decision](decisions/a-controlplane-is-confirmed-only-for-its-clusters-deletion.md)).
-  A delete with foreground propagation (`--cascade=foreground`, or a tool that prunes that way) has the garbage collector delete the `LodiaControlPlane`'s other dependents first: `<cluster>-kubeconfig` and `<cluster>-ca` go while the `ControlPlane` stays, and nothing writes them again, since Cluster API leaves the kubeconfig of a `Cluster` with a control plane to its provider ([cluster_controller_phases.go](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_phases.go#L360-L365)); deleting the `Cluster` still goes through, since a Machine of a deleting `Cluster` skips its drain and its Node's delete ([machine_controller.go](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/machine/machine_controller.go#L790-L795)).
+  A delete with foreground propagation (`--cascade=foreground`, or a tool that prunes that way) has the garbage collector delete the `LodiaControlPlane`'s other dependents first: `<cluster>-kubeconfig` and `<cluster>-ca` go while the `ControlPlane` stays, and nothing writes them again, since Cluster API leaves the kubeconfig of a `Cluster` with a control plane to its provider ([cluster_controller_phases.go](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_phases.go#L360-L365)); deleting the `Cluster` still goes through, since a Machine of a deleting `Cluster` skips its drain and its Node's delete ([machine_controller.go](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L797-L802)).
 - *A deletion the store holds.*
   Lodia's `ControlPlane` stays while the deletion of its continuous snapshots is held, by a store that refuses (credentials it rejects, a delete it does not permit, an object it locks) or by a member of the etcd stuck terminating on a lost node ([Delete a cluster][lo-delete]).
   The `Cluster` and the `LodiaControlPlane` stay, and `Deleting` carries the message of Lodia's `Ready`, which names the step and holds the store's answer from the `ControlPlane`'s `DatastoreReady` ([Delete a cluster][lo-delete], [field reference][lo-ref-ready]), while `Ready` and `Available` read `Deleting` with a message that points to it.
@@ -561,21 +558,21 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
 - [project-home](decisions/project-home.md) — Apache-2.0, the modules `go.lodia.io/cluster-api-provider-lodia` and `go.lodia.io/cluster-api-provider-lodia/api`, API group `controlplane.lodia.io`, clusterctl name `lodia`.
 - [one-lodia-controlplane-per-cluster](decisions/one-lodia-controlplane-per-cluster.md) — a `LodiaControlPlane` owns one `ControlPlane` named after the `Cluster`, no Machines, Lodia's pause never written.
 - [status-mirrors-lodia](decisions/status-mirrors-lodia.md) — `Available` follows `Reachable`, `Ready` names what Lodia's `Progressing` gives the owner to fix or follows `Ready` at the current generation, initialization once, the version from Lodia, no replica counts.
-- [the-ca-secret-holds-no-key](decisions/the-ca-secret-holds-no-key.md) — `<cluster>-ca` has `tls.crt` and never the key, so a release needs Cluster API v1.15.0-beta.0.
+- [the-ca-secret-holds-no-key](decisions/the-ca-secret-holds-no-key.md) — `<cluster>-ca` has `tls.crt` and never the key, so a release needs Cluster API v1.15.0 or later.
 - [objects-of-another-controller-are-left-alone](decisions/objects-of-another-controller-are-left-alone.md) — reads past the cache, `ObjectsControlledElsewhere`, no new `ControlPlane` once initialized.
 - [hosted-control-planes-do-not-move](decisions/hosted-control-planes-do-not-move.md) — `block-move` for good, and a copy refused by the UID annotation.
 - [kubeadm-bootstrap-grant](decisions/kubeadm-bootstrap-grant.md) — `get` for the kubeadm bootstrap provider, bound to a `kind: User` through two clusterctl variables; the binding is a workaround.
 - [manager-flags-of-kubeadm-control-plane](decisions/manager-flags-of-kubeadm-control-plane.md) — the flags of Cluster API's kubeadm control plane provider, concurrency 10, klog, diagnostics, a pass of one minute.
 - [no-admission-webhooks](decisions/no-admission-webhooks.md) — CEL only, Lodia's spec rules repeated and held by a test, the network's rules left to Lodia.
 - [least-privilege-rbac](decisions/least-privilege-rbac.md) — RBAC from markers, leader election in the manager's namespace on its own Lease.
-- [releases-through-clusterctl](decisions/releases-through-clusterctl.md) — a GitHub release with the two files clusterctl reads, the image on ghcr.io by digest, keyless signatures and attestations of the image and both files, signed tags by hand with the API module's beside them, pre-releases until Cluster API v1.15.0.
+- [releases-through-clusterctl](decisions/releases-through-clusterctl.md) — a GitHub release with the two files clusterctl reads, the image on ghcr.io by digest, keyless signatures and attestations of the image and both files, signed tags by hand with the API module's beside them, pre-releases until Lodia has a stable release.
 - [e2e-on-a-named-cluster](decisions/e2e-on-a-named-cluster.md) — the suite's own kind cluster, installed through clusterctl, a worker that joins, an upgrade from the previous release, a minor step through Lodia, every wait bounded.
 - [a-controlplane-is-confirmed-only-for-its-clusters-deletion](decisions/a-controlplane-is-confirmed-only-for-its-clusters-deletion.md) — Lodia's `lodia.io/deletion-confirmed` written only while the `Cluster` is being deleted or once it is gone, in a patch that carries the UID; a refusal reported with its remedy; no confirmation without the owner reference.
 - [deleting-says-what-holds-the-deletion](decisions/deleting-says-what-holds-the-deletion.md) — `Deleting` copies Lodia's `Ready` message with the `ControlPlane` named, whole and only when it changes, while `Ready` and `Available` point to it.
 
 ## Contracts this provider implements
 
-- Cluster API's [control plane contract][contract] v1beta2 at v1.15.0-beta.0, which [the contract, as built](#the-contract-as-built) answers rule by rule, and its [provider contract for clusterctl](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/clusterctl.md), which [Installation](#installation) and [the releases decision](decisions/releases-through-clusterctl.md) follow.
+- Cluster API's [control plane contract][contract] v1beta2 at v1.15.0, which [the contract, as built](#the-contract-as-built) answers rule by rule, and its [provider contract for clusterctl](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md), which [Installation](#installation) and [the releases decision](decisions/releases-through-clusterctl.md) follow.
 - Lodia's decisions, at Lodia's release v0.1.0-alpha.3:
   - [nodes-join-with-kubeadm](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/nodes-join-with-kubeadm.md) — workers join with `kubeadm join`, and Lodia writes the bootstrap objects.
   - [one-controlplane-per-cluster](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/one-controlplane-per-cluster.md) — a `ControlPlane` is the whole tenant cluster, with one `Ready` to watch.
@@ -583,85 +580,85 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
   - [short-lived-kubeconfigs](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/short-lived-kubeconfigs.md) — the admin kubeconfig that the provider copies is a standing credential.
   - [who-is-trusted](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/who-is-trusted.md) — the delete of a `ControlPlane` needs Lodia's confirmation, which the provider writes for the deletion of its `Cluster`.
 
-<!-- Cluster API v1.15.0-beta.0 -->
-[v1.15.0-beta.0]: https://github.com/kubernetes-sigs/cluster-api/tree/v1.15.0-beta.0
-[cp-rules]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L55-L80
-[cp-scope]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L82-L88
-[cp-group]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L95-L141
-[cp-label]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L143-L176
-[cp-crd]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L178-L227
-[cp-endpoint]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L229-L270
-[cp-replicas]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L298-L373
-[cp-version]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L375-L443
-[cp-machines]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L445-L640
-[cp-extmanaged]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L589-L605
-[cp-init]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L641-L691
-[cp-conditions]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L715-L759
-[cp-failures]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L761-L786
-[cp-template]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L788-L834
-[cp-kubeconfig]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L836-L855
-[cp-certs]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L857-L868
-[cp-multi]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/core/support-multiple-instances.md?plain=1#L25-L26
-[cp-pause]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L928-L932
-[cc-metadata]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L171-L213
-[cc-components]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L215-L259
-[cc-move]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L490-L548
-[mig-removals]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/migrations/v1.13-to-v1.14.md?plain=1#L114-L115
-[capi-versions]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/reference/versions.md?plain=1#L288-L297
-[cl-ownerref]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_phases.go#L99-L138
-[cl-noinfra]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_phases.go#L145-L153
-[cl-cp-endpoint]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_phases.go#L324-L341
-[cs-available]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_status.go#L450-L494
-[cs-init]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_status.go#L551-L627
-[cl-delete]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller.go#L410-L466
-[ct-ignore]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/internal/contract/controlplane.go#L130-L155
-[ct-state]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/internal/contract/controlplane.go#L275-L372
-[ct-current]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/internal/contract/controlplane.go#L355-L372
-[ct-label]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/internal/contract/version.go#L112-L135
-[crd-name]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/contract/contract.go#L28-L30
-[sec-consts]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/secret/consts.go#L21-L53
-[sec-worker]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/secret/certificates.go#L188-L200
-[sec-ensure]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/secret/certificates.go#L271-L288
-[sec-hashes]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/secret/certificates.go#L353-L370
-[cache-infra]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controllers/clustercache/cluster_cache.go#L483-L488
-[cache-rest]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controllers/clustercache/cluster_accessor_client.go#L124-L164
-[cabpk-gate]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L356-L373
-[cabpk-worker]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L655-L697
-[cabpk-discovery]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L1276-L1363
-[cabpk-token]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/token.go#L32-L68
-[ms-preflight]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/machineset/machineset_preflight.go#L49-L200
-[ms-kubeadm]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/machineset/machineset_preflight.go#L218-L236
-[feature]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/feature/feature.go#L108
-[api-network]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/api/core/v1beta2/cluster_types.go#L1401-L1437
-[api-consts]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/api/core/v1beta2/common_types.go#L156-L170
-[mhc]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/api/core/v1beta2/machinehealthcheck_types.go#L154-L176
-[wh-topology-version]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/webhooks/admission/cluster.go#L383-L402
-[wh-cpref]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/webhooks/admission/cluster.go#L197-L205
-[capi-sync]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/main.go#L246-L247
-[move-ann]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/api/v1alpha3/annotations.go#L35-L43
-[topo-cp]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/exp/topology/desiredstate/desired_state.go#L440-L531
-[topo-cp-infra]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/exp/topology/desiredstate/desired_state.go#L391-L438
-[paused]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/annotations/helpers.go#L31-L36
-[paused-cond]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/paused/paused.go#L44-L91
-[finalizers]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/finalizers/finalizers.go#L27-L49
-[patch]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/patch/patch.go#L82-L83
-[rbac-agg]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/config/rbac/aggregated_role.yaml#L8
-[contract]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md
-[ms-cp-version]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/machineset/machineset_preflight.go#L78-L91
-[topo-cp-version]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/exp/topology/desiredstate/desired_state.go#L557-L570
-[topo-cp-stable]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/exp/topology/desiredstate/desired_state.go#L586-L608
-[topo-cp-next]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/exp/topology/desiredstate/desired_state.go#L707-L742
-[topo-cp-template]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/exp/topology/desiredstate/desired_state.go#L327-L330
-[topo-md-version]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/exp/topology/desiredstate/desired_state.go#L1165-L1194
-[topo-plan-minors]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/exp/topology/desiredstate/upgrade_plan.go#L190-L193
-[topo-plan-one]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/exp/topology/desiredstate/upgrade_plan.go#L332-L356
-[topo-plan-versions]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/exp/topology/desiredstate/upgrade_plan.go#L358-L361
-[topo-watches]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/topology/cluster/cluster_controller.go#L124-L139
-[topo-cp-watch]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/topology/cluster/cluster_controller.go#L434-L443
-[topo-class-clusters]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/topology/cluster/cluster_controller.go#L492-L516
-[wh-ceiling-when]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/webhooks/admission/cluster.go#L447-L457
-[wh-ceiling]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/webhooks/admission/cluster.go#L482-L496
-[wh-cidr]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/webhooks/admission/cluster.go#L794-L806
+<!-- Cluster API v1.15.0 -->
+[v1.15.0]: https://github.com/kubernetes-sigs/cluster-api/tree/v1.15.0
+[cp-rules]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L55-L80
+[cp-scope]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L82-L88
+[cp-group]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L95-L141
+[cp-label]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L143-L176
+[cp-crd]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L178-L227
+[cp-endpoint]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L229-L270
+[cp-replicas]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L298-L373
+[cp-version]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L375-L443
+[cp-machines]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L445-L640
+[cp-extmanaged]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L589-L605
+[cp-init]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L641-L691
+[cp-conditions]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L715-L759
+[cp-failures]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L761-L786
+[cp-template]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L788-L834
+[cp-kubeconfig]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L836-L855
+[cp-certs]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L857-L868
+[cp-multi]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/core/support-multiple-instances.md?plain=1#L25-L26
+[cp-pause]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L928-L932
+[cc-metadata]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L171-L213
+[cc-components]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L215-L259
+[cc-move]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L490-L548
+[mig-removals]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/reference/releases/migrations/v1.13-to-v1.14.md?plain=1#L114-L115
+[capi-versions]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/reference/versions.md?plain=1#L279-L288
+[cl-ownerref]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_phases.go#L99-L138
+[cl-noinfra]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_phases.go#L145-L153
+[cl-cp-endpoint]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_phases.go#L324-L341
+[cs-available]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_status.go#L450-L494
+[cs-init]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_status.go#L551-L627
+[cl-delete]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller.go#L411-L468
+[ct-ignore]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/internal/contract/controlplane.go#L130-L155
+[ct-state]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/internal/contract/controlplane.go#L275-L372
+[ct-current]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/internal/contract/controlplane.go#L355-L372
+[ct-label]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/internal/contract/version.go#L113-L136
+[crd-name]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/contract/contract.go#L28-L30
+[sec-consts]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/secret/consts.go#L21-L53
+[sec-worker]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/secret/certificates.go#L188-L200
+[sec-ensure]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/secret/certificates.go#L271-L288
+[sec-hashes]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/secret/certificates.go#L353-L370
+[cache-infra]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controllers/clustercache/cluster_cache.go#L488-L493
+[cache-rest]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controllers/clustercache/cluster_accessor_client.go#L125-L177
+[cabpk-gate]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L358-L375
+[cabpk-worker]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L657-L699
+[cabpk-discovery]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L1283-L1370
+[cabpk-token]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/token.go#L32-L68
+[ms-preflight]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_preflight.go#L48-L199
+[ms-kubeadm]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_preflight.go#L217-L235
+[feature]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/pkg/features/features.go#L117
+[api-network]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/api/core/v1beta2/cluster_types.go#L1441-L1477
+[api-consts]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/api/core/v1beta2/common_types.go#L153-L167
+[mhc]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/api/core/v1beta2/machinehealthcheck_types.go#L154-L176
+[wh-topology-version]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/webhooks/admission/cluster.go#L391-L410
+[wh-cpref]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/webhooks/admission/cluster.go#L200-L208
+[capi-sync]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/main.go#L247-L248
+[move-ann]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/api/v1alpha3/annotations.go#L35-L43
+[topo-cp]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/exp/topology/desiredstate/desired_state.go#L440-L531
+[topo-cp-infra]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/exp/topology/desiredstate/desired_state.go#L391-L438
+[paused]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/annotations/helpers.go#L31-L36
+[paused-cond]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/paused/paused.go#L44-L91
+[finalizers]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/finalizers/finalizers.go#L27-L49
+[patch]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/patch/patch.go#L82-L83
+[rbac-agg]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/config/rbac/aggregated_role.yaml#L8
+[contract]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md
+[ms-cp-version]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_preflight.go#L77-L90
+[topo-cp-version]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/exp/topology/desiredstate/desired_state.go#L557-L570
+[topo-cp-stable]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/exp/topology/desiredstate/desired_state.go#L586-L608
+[topo-cp-next]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/exp/topology/desiredstate/desired_state.go#L707-L742
+[topo-cp-template]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/exp/topology/desiredstate/desired_state.go#L327-L330
+[topo-md-version]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/exp/topology/desiredstate/desired_state.go#L1164-L1193
+[topo-plan-minors]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/exp/topology/desiredstate/upgrade_plan.go#L189-L192
+[topo-plan-one]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/exp/topology/desiredstate/upgrade_plan.go#L331-L355
+[topo-plan-versions]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/exp/topology/desiredstate/upgrade_plan.go#L357-L360
+[topo-watches]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/topology/cluster/cluster_controller.go#L124-L139
+[topo-cp-watch]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/topology/cluster/cluster_controller.go#L434-L443
+[topo-class-clusters]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/topology/cluster/cluster_controller.go#L492-L516
+[wh-ceiling-when]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/webhooks/admission/cluster.go#L458-L468
+[wh-ceiling]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/webhooks/admission/cluster.go#L495-L509
+[wh-cidr]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/webhooks/admission/cluster.go#L1312-L1324
 
 <!-- kustomize v5.7.0 -->
 [ks-restrictor]: https://github.com/kubernetes-sigs/kustomize/blob/kustomize/v5.7.0/kustomize/commands/build/flagloadrestrictor.go#L16-L25
@@ -669,12 +666,12 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
 [ks-load]: https://github.com/kubernetes-sigs/kustomize/blob/kustomize/v5.7.0/api/internal/loader/fileloader.go#L290-L305
 
 <!-- controller-runtime, kubeadm, Kubernetes -->
-[cr-fail-on-missing]: https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.2/pkg/cache/cache.go#L130-L137
-[cr-generation-changed]: https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.2/pkg/predicate/predicate.go#L215-L227
-[kubeadm-discovery]: https://github.com/kubernetes/kubernetes/blob/v1.37.2/cmd/kubeadm/app/discovery/token/token.go#L59-L152
-[kubeadm-pins]: https://github.com/kubernetes/kubernetes/blob/v1.37.2/cmd/kubeadm/app/discovery/token/token.go#L191-L209
-[kubeadm-jws]: https://github.com/kubernetes/kubernetes/blob/v1.37.2/cmd/kubeadm/app/discovery/token/token.go#L211-L259
-[k8s-generation]: https://github.com/kubernetes/kubernetes/blob/v1.37.2/staging/src/k8s.io/apiserver/pkg/registry/generic/registry/store.go#L1083-L1093
+[cr-fail-on-missing]: https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.3/pkg/cache/cache.go#L130-L137
+[cr-generation-changed]: https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.3/pkg/predicate/predicate.go#L215-L227
+[kubeadm-discovery]: https://github.com/kubernetes/kubernetes/blob/v1.37.3/cmd/kubeadm/app/discovery/token/token.go#L59-L152
+[kubeadm-pins]: https://github.com/kubernetes/kubernetes/blob/v1.37.3/cmd/kubeadm/app/discovery/token/token.go#L191-L209
+[kubeadm-jws]: https://github.com/kubernetes/kubernetes/blob/v1.37.3/cmd/kubeadm/app/discovery/token/token.go#L211-L259
+[k8s-generation]: https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/registry/generic/registry/store.go#L1083-L1093
 
 <!-- the reference providers -->
 [kp-patchcluster]: https://github.com/clastix/cluster-api-control-plane-provider-kamaji/blob/v0.21.0/controllers/kamajicontrolplane_controller_cluster_patch.go#L104-L151

@@ -115,9 +115,9 @@ func parseTag(tag string) (*version.Version, error) {
 
 // clusterctl lists the release tags of a private repository and the Go proxy's
 // semver tags of a public one, each of which version.ParseSemantic accepts:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/repository_github.go#L364
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/repository_github.go#L118-L133
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/internal/goproxy/goproxy.go#L123-L131
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/repository_github.go#L364
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/repository_github.go#L118-L133
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/internal/goproxy/goproxy.go#L123-L131
 func tagsWithoutSeries(ctx context.Context, dir string, md *clusterctlv1.Metadata) ([]string, error) {
 	out, err := git(ctx, dir, "tag", "--list")
 	if err != nil {
@@ -345,7 +345,7 @@ func metadataAt(ctx context.Context, dir, sha string) (*clusterctlv1.Metadata, e
 }
 
 // decodeMetadata reads the file as clusterctl does, and refuses what it refuses:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/metadata_client.go#L89-L126
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/metadata_client.go#L89-L126
 func decodeMetadata(raw []byte) (*clusterctlv1.Metadata, error) {
 	scheme := runtime.NewScheme()
 	if err := clusterctlv1.AddToScheme(scheme); err != nil {

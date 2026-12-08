@@ -31,9 +31,9 @@ Decided 2026-11-11.
 
 <!-- controller-runtime, kubeadm, Kubernetes -->
 [k8s-rbac-names]: https://github.com/kubernetes/website/blob/8817d358864b70a9710c5ad34f78df6a239be33d/content/en/docs/reference/access-authn-authz/rbac.md?plain=1#L219-L220
-[k8s-sa-secret]: https://github.com/kubernetes/kubernetes/blob/v1.37.2/pkg/apis/core/validation/validation.go#L8104-L8109
-[k8s-sa-tokens]: https://github.com/kubernetes/kubernetes/blob/v1.37.2/pkg/controller/serviceaccount/tokens_controller.go#L310-L327
-[k8s-sa-auth]: https://github.com/kubernetes/kubernetes/blob/v1.37.2/pkg/serviceaccount/legacy.go#L87-L153
+[k8s-sa-secret]: https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/apis/core/validation/validation.go#L8106-L8111
+[k8s-sa-tokens]: https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/controller/serviceaccount/tokens_controller.go#L310-L327
+[k8s-sa-auth]: https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/serviceaccount/legacy.go#L92-L158
 
 <!-- Lodia at f91168b -->
 [lo-leader-election]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/charts/lodia/templates/rbac.yaml#L58-L75

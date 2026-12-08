@@ -19,9 +19,9 @@ Decided 2026-10-26.
 
 ## Consequences
 
-- A worker joins with such a Secret only since [kubernetes-sigs/cluster-api#14389](https://github.com/kubernetes-sigs/cluster-api/pull/14389), merged to `main` as [bccfd69](https://github.com/kubernetes-sigs/cluster-api/commit/bccfd69caf12e9703c2711d6d961ff99d6c0ebc3): `EnsureAllExist` asks for the key only of a certificate that has a key file, and a worker's CA certificate has none ([v1.15.0-beta.0](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/secret/certificates.go#L273-L288), [worker certificates](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/secret/certificates.go#L189-L200)).
-- v1.14.4, the newest stable release on 2026-11-13, asks for the key of every certificate that is not external, so the kubeadm bootstrap provider fails the join of every worker with `missing key data`, and no worker gets bootstrap data ([`EnsureAllExist`](https://github.com/kubernetes-sigs/cluster-api/blob/v1.14.4/util/secret/certificates.go#L272-L287), [the join](https://github.com/kubernetes-sigs/cluster-api/blob/v1.14.4/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L653-L679)).
-  The change is on `main` and in v1.15.0-beta.0 only: no backport to the v1.14 line existed on 2026-11-13.
+- A worker joins with such a Secret only since [kubernetes-sigs/cluster-api#14389](https://github.com/kubernetes-sigs/cluster-api/pull/14389), merged to `main` as [bccfd69](https://github.com/kubernetes-sigs/cluster-api/commit/bccfd69caf12e9703c2711d6d961ff99d6c0ebc3): `EnsureAllExist` asks for the key only of a certificate that has a key file, and a worker's CA certificate has none ([v1.15.0](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/secret/certificates.go#L273-L288), [worker certificates](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/secret/certificates.go#L189-L200)).
+- v1.14.5, the newest release of the v1.14 line on 2026-12-08, asks for the key of every certificate that is not external, so the kubeadm bootstrap provider fails the join of every worker with `missing key data`, and no worker gets bootstrap data ([`EnsureAllExist`](https://github.com/kubernetes-sigs/cluster-api/blob/v1.14.5/util/secret/certificates.go#L272-L287), [the join](https://github.com/kubernetes-sigs/cluster-api/blob/v1.14.5/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L653-L679)).
+  The first stable release with the change is v1.15.0, and no backport to the v1.14 line existed on 2026-12-08.
 - A release of the provider therefore needs a Cluster API release with that change: [the requirement](../README.md#the-cluster-api-version).
 
 ## Code
@@ -29,8 +29,8 @@ Decided 2026-10-26.
 - `internal/controller/lodiacontrolplane.go` — `copySecrets` writes the two copies, the CA's with `tls.crt` alone.
 - `internal/controller/contract_test.go` — `TestCABPKAcceptsTheCASecretWithoutAKey` calls `NewCertificatesForWorker`, `Lookup` and `EnsureAllExist` on the Secret the provider writes; `TestAClusterGetsItsControlPlaneAndTheContract` holds that no Secret it writes holds a private key.
 
-<!-- Cluster API v1.15.0-beta.0 -->
-[cabpk-cache]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/bootstrap/kubeadm/setup/setup.go#L48-L75
+<!-- Cluster API v1.15.0 -->
+[cabpk-cache]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/setup/setup.go#L48-L75
 
 <!-- Lodia at acd22a7, v0.1.0-alpha.3 -->
 [lo-readme-secrets]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/README.md?plain=1#L121-L122

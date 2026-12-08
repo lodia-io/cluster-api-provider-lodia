@@ -8,7 +8,7 @@
 //
 // clusterctl's own proxy takes one timeout for requests and discovery alike,
 // and loads KUBECONFIG and ~/.kube/config when no path is given:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/proxy.go#L392-L409
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/proxy.go#L397-L414
 package clusterctlproxy
 
 import (
@@ -55,10 +55,10 @@ var Kubeconfig = clusterctl.Kubeconfig{Context: "the-cluster-of-the-proxy"}
 // only for a QPS above zero, and a request without one returns from it at once.
 // x/time's Wait refuses a request under a deadline whose token is due after it,
 // with an error that is no context's.
-// https://github.com/kubernetes/client-go/blob/v0.37.2/rest/config.go#L373-L386
-// https://github.com/kubernetes/client-go/blob/v0.37.2/rest/request.go#L667-L670
+// https://github.com/kubernetes/client-go/blob/v0.37.3/rest/config.go#L373-L386
+// https://github.com/kubernetes/client-go/blob/v0.37.3/rest/request.go#L667-L670
 // https://github.com/golang/time/blob/v0.15.0/rate/rate.go#L268-L277
-// https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.2/pkg/client/config/config.go#L101-L105
+// https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.3/pkg/client/config/config.go#L101-L105
 const NoRateLimit float32 = -1
 
 // New returns clusterctl's client, with every cluster client it makes, both
@@ -95,7 +95,7 @@ func requireNoKubeconfig(kubeconfig clusterctl.Kubeconfig) error {
 // out at requestTimeout and its discovery, through a REST mapper of its own, at
 // discoveryTimeout: controller-runtime's mapper discovers without the request's
 // context, so it ends only at the timeout of the config it is built on.
-// https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.2/pkg/client/apiutil/restmapper.go#L285
+// https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.3/pkg/client/apiutil/restmapper.go#L285
 func NewClient(cfg *rest.Config, scheme *runtime.Scheme, requestTimeout, discoveryTimeout time.Duration) (client.Client, error) {
 	requests, discovery := clientConfigs(cfg, requestTimeout, discoveryTimeout)
 	httpClient, err := rest.HTTPClientFor(discovery)
@@ -127,7 +127,7 @@ type proxy struct {
 var _ cluster.Proxy = (*proxy)(nil)
 
 // The kinds of clusterctl's own scheme, which is in an internal package:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/internal/scheme/scheme.go#L41-L50
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/internal/scheme/scheme.go#L41-L50
 var scheme = func() *runtime.Scheme {
 	s := runtime.NewScheme()
 	for _, add := range []func(*runtime.Scheme) error{
@@ -167,7 +167,7 @@ func (p *proxy) CheckClusterAvailable(context.Context) error {
 // ListResources lists as clusterctl's own proxy does, except that its
 // discovery ends with the context. Each read is retried as clusterctl's is, on
 // the call's context, so that the retries end with it.
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/proxy.go#L207-L308
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/proxy.go#L212-L313
 func (p *proxy) ListResources(ctx context.Context, labels map[string]string, namespaces ...string) ([]unstructured.Unstructured, error) {
 	cfg := rest.CopyConfig(p.cfg)
 	cfg.Timeout = p.discoveryTimeout
@@ -232,8 +232,8 @@ func (p *proxy) ListResources(ctx context.Context, labels map[string]string, nam
 
 // retryRead repeats a read as clusterctl's own proxy does, nine tries over
 // about fifteen seconds, and gives up with the context.
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/client.go#L238-L258
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/client.go#L299-L310
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/client.go#L238-L258
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/client.go#L299-L310
 func retryRead(ctx context.Context, read func(context.Context) error) error {
 	backoff := wait.Backoff{Duration: 250 * time.Millisecond, Factor: 1.5, Steps: 9, Jitter: 0.1}
 	tries := 0

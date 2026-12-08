@@ -332,7 +332,7 @@ const (
 // clusterctl client in a way New does not. A call such as cluster.GetOwnerGraph
 // makes clusterctl's own proxy from the kubeconfig path it is given, which loads
 // KUBECONFIG and the current context when the path is empty:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/ownergraph.go#L71-L72
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/ownergraph.go#L70-L71
 func builtOutsideTheFactory(path string, src any) ([]string, error) {
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, path, src, parser.SkipObjectResolution)
@@ -440,8 +440,8 @@ func under(path, root string) bool { return path == root || strings.HasPrefix(pa
 // clients take the kubeconfig path of the bootstrap proxy, and every other
 // package that imports clusterctl's client or client/cluster, clusterctl's own
 // excepted.
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/test/e2e/quick_start.go#L208-L214
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/test/framework/clusterctl/client.go#L323-L327
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/e2e/quick_start.go#L208-L214
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/clusterctl/client.go#L321-L325
 func buildingClustersFromAPath(pkgs []listedPackage) []string {
 	var found []string
 	for _, p := range pkgs {

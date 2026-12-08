@@ -16,7 +16,7 @@ const Finalizer = "controlplane.lodia.io/lodiacontrolplane"
 // first reconciled it. clusterctl's move and restore keep annotations and give
 // a copy a new UID, so a copy carries another object's UID here, and the
 // provider does not build a control plane for it:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/mover.go#L1002-L1099
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L1003-L1100
 const UIDAnnotation = "controlplane.lodia.io/uid"
 
 // The reasons of Ready that are the provider's own; otherwise Ready mirrors

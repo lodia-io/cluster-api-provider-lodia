@@ -54,10 +54,10 @@ var unpauseBound = 30 * time.Second
 // With pause false the Cluster is paused already, by a move that clusterctl
 // began, and is left as it is when the first wait fails; with pause true it is
 // unpaused whatever fails, since it was this call that paused it.
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/paused/paused.go#L63-L90
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller.go#L171-L199
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_status.go#L92
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/conditions/setter.go#L84
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/paused/paused.go#L63-L90
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller.go#L171-L199
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_status.go#L92
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/conditions/setter.go#L84
 func pauseCycle(ctx context.Context, c client.Client, key client.ObjectKey, bound, interval time.Duration, pause bool, act func(context.Context) error) error {
 	bounded, cancel := within(ctx, bound)
 	defer cancel()

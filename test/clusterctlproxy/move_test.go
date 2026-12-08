@@ -25,7 +25,7 @@ func TestTheBlockMessageIsRecognizedByItsObject(t *testing.T) {
 		line, kind, ns, object string
 		want                   bool
 	}{
-		{"the line clusterctl logs at v1.15.0-beta.0", clusterctlsLine, "LodiaControlPlane", "test-tm2bt", "moved-cp", true},
+		{"the line clusterctl logs at v1.15.0", clusterctlsLine, "LodiaControlPlane", "test-tm2bt", "moved-cp", true},
 		{"another kind", clusterctlsLine, "KubeadmControlPlane", "test-tm2bt", "moved-cp", false},
 		{"another name", clusterctlsLine, "LodiaControlPlane", "test-tm2bt", "other-cp", false},
 		{"another namespace", clusterctlsLine, "LodiaControlPlane", "elsewhere", "moved-cp", false},

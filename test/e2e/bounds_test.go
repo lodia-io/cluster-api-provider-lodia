@@ -228,8 +228,8 @@ func clientFits(requestTimeout, discovery time.Duration) error {
 // client's timeout above the API server's keeps whole, end with it.
 // ApplyUpgrade asks the same two without one, and its Proxy's ListResources
 // discovers through the call's context, where clusterctl's own takes none.
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/inventory.go#L146-L158
-// https://github.com/kubernetes/apimachinery/blob/v0.37.2/pkg/util/wait/backoff.go#L494-L499
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/inventory.go#L162-L174
+// https://github.com/kubernetes/apimachinery/blob/v0.37.3/pkg/util/wait/backoff.go#L494-L499
 func clusterctlFits(discovery time.Duration) error {
 	if discovery <= 0 || 4*discovery > callsWithoutBound {
 		return fmt.Errorf("the discovery timeout %s of clusterctl's calls is not positive, or four of them are more than the %s left for the calls without a bound: a call of clusterctl to a cluster that answers each just in time could overshoot its bound by that much", discovery, callsWithoutBound)

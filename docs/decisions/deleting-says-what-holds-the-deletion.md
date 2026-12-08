@@ -58,15 +58,15 @@ Decided 2026-12-08.
 - `internal/controller/deleting_test.go` — `TestLodiasDeletionMessageIsCopiedWithItsAttributionAndFollowsItAndAnUnchangedOneWritesNothing`, `TestALongMessageOfLodiasArrivesWhole`, `TestAReadyFromBeforeTheDeletionIsNotCopiedAndADeletingOneAtAnOlderGenerationIs`, `TestAnErrorReplacesTheRefusalOfAnUnconfirmedDeleteAndIsReturned`, `TestAnotherFinalizerKeepsTheLodiaControlPlaneWhichSaysTheDeletionCompleted`, `TestAnObjectThatIsNotBeingDeletedSaysSo`, `TestTheManagersPatchOwnsDeletingAndOverwritesAForeignValue`, `TestTheLastPassOfADeletionWritesNoConditions`, `TestThePassThatWritesTheAnnotationsWritesNoStatus`, `TestARefusedConfirmationIsNamedInDeletingAndReturned`, `TestAMissingOwnerReferenceLeavesTheClustersPauseAndHeedsTheAnnotation`, `TestThePatchOnceTheClusterIsGoneOwnsDeletingAndOverwritesAForeignValue` and `TestAnotherFinalizerShowsTheDeletionCompletedWhereTheProviderLeavesTheControlPlane`.
 - `internal/controller/deletion_test.go` — the refusal, its two remedies, the missing owner reference, the forbidden delete and the failed ones.
 
-<!-- Cluster API v1.15.0-beta.0 -->
-[cp-conditions]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L715-L759
-[cp-deleting]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L736-L741
-[cs-available]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_status.go#L450-L494
-[capi-patch]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/patch/patch.go#L169-L182
-[kcp-deleting]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controlplane/kubeadm/reconcilers/kubeadmcontrolplane/status.go#L562-L578
-[kcp-owned]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controlplane/kubeadm/reconcilers/kubeadmcontrolplane/kubeadmcontrolplane_controller.go#L401-L415
-[kcp-completed]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controlplane/kubeadm/reconcilers/kubeadmcontrolplane/kubeadmcontrolplane_controller.go#L759-L760
-[kcp-internal]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controlplane/kubeadm/reconcilers/kubeadmcontrolplane/kubeadmcontrolplane_controller.go#L784-L788
+<!-- Cluster API v1.15.0 -->
+[cp-conditions]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L715-L759
+[cp-deleting]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L736-L741
+[cs-available]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_status.go#L450-L494
+[capi-patch]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/patch/patch.go#L169-L182
+[kcp-deleting]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/reconcilers/kubeadmcontrolplane/status.go#L562-L578
+[kcp-owned]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/reconcilers/kubeadmcontrolplane/kubeadmcontrolplane_controller.go#L400-L414
+[kcp-completed]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/reconcilers/kubeadmcontrolplane/kubeadmcontrolplane_controller.go#L758-L759
+[kcp-internal]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/reconcilers/kubeadmcontrolplane/kubeadmcontrolplane_controller.go#L783-L787
 
 <!-- Gardener v1.155.2 -->
 [ga-wait]: https://github.com/gardener/gardener/blob/v1.155.2/pkg/extensions/customresources.go#L235-L250

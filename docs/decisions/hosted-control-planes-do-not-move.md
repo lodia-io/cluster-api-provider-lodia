@@ -4,7 +4,7 @@ Decided 2026-10-26.
 
 ## Decision
 
-- Every `LodiaControlPlane` carries `clusterctl.cluster.x-k8s.io/block-move`, written before the `ControlPlane` is created and never removed, so a move waits for the annotation to go before it creates anything in the target ([contract](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L490-L543), [annotation](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/reference/api/labels-and-annotations.md?plain=1#L40-L41)).
+- Every `LodiaControlPlane` carries `clusterctl.cluster.x-k8s.io/block-move`, written before the `ControlPlane` is created and never removed, so a move waits for the annotation to go before it creates anything in the target ([contract](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L490-L543), [annotation](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/reference/api/labels-and-annotations.md?plain=1#L40-L41)).
   Both CRDs carry the label `clusterctl.cluster.x-k8s.io`, which move finds CRDs by ([discovery][move-crds]), so the annotation is seen on an installation made by hand too.
 - The provider records the UID the object had when it first reconciled it in the annotation `controlplane.lodia.io/uid`.
   The annotation is written only when absent, together with `block-move` and before the first apply of the `ControlPlane`, in one patch locked on the resourceVersion that the pass read; a pass whose patch did not land applies nothing.
@@ -17,12 +17,12 @@ Decided 2026-10-26.
 
 ## Why
 
-- `clusterctl move` re-creates the objects elsewhere and deletes the source ones ([deleteSourceObject][move-delete]), and a hosted control plane is Lodia's pods, Services, etcd and Secrets in the source management cluster, under Lodia's `ControlPlane`, which move would not carry: it finds the kinds whose CRDs carry the label `clusterctl.cluster.x-k8s.io` ([discovery](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/objectgraph.go#L344-L430)), and Lodia's CRDs carry none ([CRD](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/crds/lodia.io_controlplanes.yaml#L1-L8)).
+- `clusterctl move` re-creates the objects elsewhere and deletes the source ones ([deleteSourceObject][move-delete]), and a hosted control plane is Lodia's pods, Services, etcd and Secrets in the source management cluster, under Lodia's `ControlPlane`, which move would not carry: it finds the kinds whose CRDs carry the label `clusterctl.cluster.x-k8s.io` ([discovery](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/objectgraph.go#L344-L430)), and Lodia's CRDs carry none ([CRD](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/crds/lodia.io_controlplanes.yaml#L1-L8)).
   The `ControlPlane` would be left behind without its owner.
 - The annotation is permanent because a paused `LodiaControlPlane` is not reconciled, so the provider could not put it back during a move.
-  With it removed by hand, a live move deletes the source `LodiaControlPlane` ([delete](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/mover.go#L1253-L1314)) before the `Cluster` and while the `Cluster` is paused ([pause](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/mover.go#L357), [order](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/mover.go#L402-L408)), so the provider confirms nothing and Lodia refuses the garbage collector's delete of its `ControlPlane` ([confirmation](a-controlplane-is-confirmed-only-for-its-clusters-deletion.md)).
+  With it removed by hand, a live move deletes the source `LodiaControlPlane` ([delete](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L1254-L1315)) before the `Cluster` and while the `Cluster` is paused ([pause](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L358), [order](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L403-L409)), so the provider confirms nothing and Lodia refuses the garbage collector's delete of its `ControlPlane` ([confirmation](a-controlplane-is-confirmed-only-for-its-clusters-deletion.md)).
   The `ControlPlane` stays in the source management cluster without an owner, and the refusal of a copy keeps the target from building an empty control plane, so the `Cluster` has none in the target.
-- `block-move` is not enough: `move --to-directory` followed by `--from-directory` never read the annotation ([to directory](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/mover.go#L421-L473), [from directory](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/mover.go#L475-L515)), and neither does a restore from a backup of the Cluster API objects.
+- `block-move` is not enough: `move --to-directory` followed by `--from-directory` never read the annotation ([to directory](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L422-L474), [from directory](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L476-L516)), and neither does a restore from a backup of the Cluster API objects.
   A move and a restore keep annotations and give the copy a new UID.
   Without a refusal the provider would find no `ControlPlane` for the copy, build a new one with a new CA and an empty etcd, and overwrite both Secrets, silently.
 - The comparison runs before the step that writes `block-move`, so a copy that a live move left after `block-move` was removed by hand, which carries the source's UID and no `block-move`, is refused like any other.
@@ -46,9 +46,9 @@ Decided 2026-10-26.
 - `test/docs/names_test.go` — `TestTheDocsNameTheAnnotationAndTheReasonUsersActOn`.
 - `test/e2e/README.md` — step 10, where `clusterctl move` ends at its wait for the annotation.
 
-<!-- Cluster API v1.15.0-beta.0 -->
-[move-crds]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/objectgraph.go#L420-L431
-[move-delete]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/mover.go#L1260-L1312
+<!-- Cluster API v1.15.0 -->
+[move-crds]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/objectgraph.go#L420-L431
+[move-delete]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L1261-L1313
 
 <!-- Lodia at f91168b -->
 [lo-sealed]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/v1alpha1/labels.go#L96-L101

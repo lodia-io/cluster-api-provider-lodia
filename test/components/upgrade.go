@@ -71,11 +71,11 @@ func idOf(obj *unstructured.Unstructured) objectID { return objectID{obj.GetKind
 // namespace and a dash. It keeps the CRDs, the other cluster-scoped objects
 // and the custom resources of the CRDs that carry the provider label, which it
 // does not list, and merge-patches them with the new release's.
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/upgrader.go#L364-L367
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/upgrader.go#L468-L473
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/components.go#L153-L199
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/components.go#L122-L128
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/proxy.go#L245-L263
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader.go#L365-L368
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader.go#L469-L474
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/components.go#L153-L199
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/components.go#L122-L128
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/proxy.go#L250-L268
 func clusterctlKeeps(obj *unstructured.Unstructured, namespace string, labelledGroups []string) bool {
 	switch kind := obj.GetKind(); {
 	case kind == namespaceKind:
@@ -96,7 +96,7 @@ func clusterctlKeeps(obj *unstructured.Unstructured, namespace string, labelledG
 // the provider label, which clusterctl adds to everything it installs:
 // the release's own CRDs and Cluster API's, whose group is cluster.x-k8s.io or
 // a subdomain of it. The CRDs of other providers are not known here.
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/components.go#L544-L564
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L545-L563
 func isLabelledCustomResource(obj *unstructured.Unstructured, labelledGroups []string) bool {
 	group := obj.GroupVersionKind().Group
 	return slices.Contains(labelledGroups, group) || group == clusterAPIGroup || strings.HasSuffix(group, "."+clusterAPIGroup)
@@ -119,14 +119,14 @@ func groupsOfTheCRDs(objs []*unstructured.Unstructured) []string {
 // fails on. An object that the release has and the render lacks stays in every
 // management cluster that was upgraded. A ClusterRoleBinding that the render
 // gives another roleRef fails the patch, since a roleRef is immutable:
-// https://github.com/kubernetes/kubernetes/blob/v1.37.2/pkg/apis/rbac/validation/validation.go#L206
+// https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/apis/rbac/validation/validation.go#L206
 // A CRD version that the release serves and the render does not, whether it
 // lacks it or serves it no more, is one that clusterctl counts and refuses the
 // upgrade for wherever a ClusterClass names it, and the API server refuses the
 // patch of a CRD that lacks a version of its status.storedVersions, of which
 // the release's storage version is one:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/upgrader.go#L660-L676
-// https://github.com/kubernetes/kubernetes/blob/v1.37.2/staging/src/k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/validation/validation.go#L263-L287
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader.go#L661-L677
+// https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/validation/validation.go#L263-L287
 func requireUpgradable(release string, previous, tree []*unstructured.Unstructured) error {
 	var namespaces []string
 	for _, obj := range previous {

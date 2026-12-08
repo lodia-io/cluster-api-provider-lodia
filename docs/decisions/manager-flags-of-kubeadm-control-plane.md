@@ -42,18 +42,18 @@ Decided 2026-11-11.
 - `internal/controller/scope_test.go` — `TestTheNamespaceKeepsTheManagerFromAnotherNamespacesLodiaControlPlanes`, `TestTheWatchFilterReconcilesOnlyTheObjectsCarryingItsValue` and `TestAPairThatDisagreesOnTheWatchLabelIsReconciledAtLeastOnce`.
 - `internal/controller/failures_test.go` — `TestTheControllerRunsTheConfiguredWorkersAndBoundsAPass` and `TestOneTenantsBlockedWriteDoesNotHoldUpAnother`.
 
-<!-- Cluster API v1.15.0-beta.0 -->
-[cp-multi]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/core/support-multiple-instances.md?plain=1#L25-L26
-[cc-components]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L215-L259
-[kcp-flags]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controlplane/kubeadm/main.go#L128-L217
-[kcp-concurrency]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controlplane/kubeadm/main.go#L160-L161
-[kcp-timeout]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controlplane/kubeadm/main.go#L446-L447
-[capi-flags]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/flags/manager.go#L95-L157
-[capi-filter]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/predicates/generic_predicates.go#L161-L177
-[capi-haslabel]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/labels/helpers.go#L71-L77
+<!-- Cluster API v1.15.0 -->
+[cp-multi]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/core/support-multiple-instances.md?plain=1#L25-L26
+[cc-components]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L215-L259
+[kcp-flags]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/main.go#L130-L222
+[kcp-concurrency]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/main.go#L162-L163
+[kcp-timeout]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/main.go#L454-L455
+[capi-flags]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/flags/manager.go#L95-L157
+[capi-filter]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/predicates/generic_predicates.go#L161-L177
+[capi-haslabel]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/labels/helpers.go#L71-L77
 
 <!-- controller-runtime, kubeadm, Kubernetes -->
-[cr-timeout]: https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.2/pkg/config/controller.go#L96-L98
+[cr-timeout]: https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.3/pkg/config/controller.go#L96-L98
 
 <!-- Lodia at acd22a7, v0.1.0-alpha.3 -->
 [lo-workers]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/README.md?plain=1#L649
