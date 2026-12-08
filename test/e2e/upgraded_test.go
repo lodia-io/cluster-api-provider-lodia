@@ -189,7 +189,7 @@ func requireTheGrantKept(ctx context.Context, k8s client.Reader, before *beforeT
 
 // A pod's host name is its name, and the holder of a Lease that the manager
 // takes is the host name and a UUID:
-// https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.2/pkg/leaderelection/leader_election.go#L93-L97
+// https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.3/pkg/leaderelection/leader_election.go#L93-L97
 func requireTheNewManagerLeads(ctx context.Context, k8s client.Reader) error {
 	lease := &coordinationv1.Lease{}
 	if err := k8s.Get(ctx, client.ObjectKey{Namespace: providerNamespace, Name: controller.LeaderElectionID}, lease); err != nil {

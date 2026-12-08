@@ -20,7 +20,7 @@ import (
 )
 
 const (
-	// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/test/infrastructure/docker/api/v1beta2/devmachine_types.go#L28
+	// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/infrastructure/docker/api/v1beta2/devmachine_types.go#L28
 	devMachineFinalizer = "dockermachine.infrastructure.cluster.x-k8s.io"
 	// https://github.com/gardener/etcd-druid/blob/v0.39.0/api/common/constants.go#L9
 	druidFinalizer = "druid.gardener.cloud/etcd-druid"
@@ -51,8 +51,8 @@ func etcdSecrets(graph []*unstructured.Unstructured) sets.Set[string] {
 // expectedFinalizers are all the finalizers of an object, as Cluster API's
 // check compares them, an empty set for a kind without an assertion. The
 // DevCluster has none because it is externally managed.
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/test/framework/finalizers_helpers.go#L123-L153
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/test/infrastructure/docker/reconcilers/devcluster_reconciler.go#L103-L107
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/finalizers_helpers.go#L123-L153
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/infrastructure/docker/reconcilers/devcluster_reconciler.go#L103-L107
 func expectedFinalizers(obj *unstructured.Unstructured, referenced sets.Set[string]) []string {
 	switch obj.GetKind() {
 	case "Cluster":

@@ -57,19 +57,19 @@ Decided 2026-10-26; `Ready` names what Lodia's `Progressing` gives the owner to 
 - `internal/controller/report_internal_test.go` — `TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane`.
 - `internal/controller/report_test.go` — `TestReadyIsMirroredOnlyAtTheCurrentGeneration`, `TestARefusedEditOverATenantThatServesIsNamedInReadyUntilItEnds`, `TestADeletingControlPlanesDeletingIsMirroredOverTheFailureBeforeTheDelete`, `TestReadyAtAnOlderGenerationInitializes`, `TestInitializationWaitsForBothSecrets`, `TestAControlPlaneWithNoStatusIsNotYetReported` and `TestTheVersionIsLodiasAndFollowsItPastTheFirstCopy`.
 
-<!-- Cluster API v1.15.0-beta.0 -->
-[cp-replicas]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L298-L373
-[cp-version]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L375-L443
-[cp-init]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L641-L691
-[cp-conditions]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L715-L759
-[capi-ready]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/proposals/20240916-improve-status-in-CAPI-resources.md?plain=1#L191-L217
-[cl-cp]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_phases.go#L251-L350
-[cl-cp-ready]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_phases.go#L300-L308
-[v1beta1-getter]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/deprecated/v1beta1/conditions/unstructured.go#L53-L59
-[tree-row]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/internal/util/tree/tree.go#L750-L758
-[tree-conditions]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/internal/util/tree/tree.go#L359-L377
-[cs-replicas]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_status.go#L121-L175
-[cs-available]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_status.go#L450-L494
+<!-- Cluster API v1.15.0 -->
+[cp-replicas]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L298-L373
+[cp-version]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L375-L443
+[cp-init]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L641-L691
+[cp-conditions]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L715-L759
+[capi-ready]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/proposals/20240916-improve-status-in-CAPI-resources.md?plain=1#L191-L217
+[cl-cp]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_phases.go#L251-L350
+[cl-cp-ready]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_phases.go#L300-L308
+[v1beta1-getter]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/deprecated/v1beta1/conditions/unstructured.go#L53-L59
+[tree-row]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/internal/util/tree/tree.go#L750-L758
+[tree-conditions]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/internal/util/tree/tree.go#L359-L377
+[cs-replicas]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_status.go#L121-L175
+[cs-available]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_status.go#L450-L494
 
 <!-- Lodia at f91168b -->
 [lo-ref-kubernetes]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/api/controlplane.md?plain=1#L78

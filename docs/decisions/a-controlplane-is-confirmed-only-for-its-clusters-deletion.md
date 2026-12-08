@@ -49,14 +49,14 @@ Decided 2026-11-23.
 - `internal/controller/deletion_test.go` — `TestDeletingTheClusterConfirmsAndDeletesTheControlPlaneAndWaitsUntilItIsGone`, `TestALodiaControlPlaneDeletedAloneLeavesTheControlPlaneAndReportsTheRefusal`, `TestARefusedDeleteGoesOnOnceTheClusterIsDeletedOrTheControlPlaneConfirmed`, `TestTheControlPlaneIsConfirmedBeforeTheFinalizerGoesOnceTheClusterIsGone`, `TestAFailedConfirmationKeepsTheFinalizerOnceTheClusterIsGone` and `TestADeletedLodiaControlPlaneWithoutTheOwnerReferenceWaitsForIt`; `races_test.go` — `TestAControlPlaneReplacedBeforeTheConfirmationIsLeftAlone`; `pause_test.go` — `TestThePausedAnnotationHoldsDeletionOnceTheClusterIsGone`.
 - `test/e2e` — the deletion of a `Cluster` against Lodia's chart, which refuses an unconfirmed delete ([the test](../../test/e2e/README.md#the-test)).
 
-<!-- Cluster API v1.15.0-beta.0 -->
-[cl-delete]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller.go#L410-L466
-[cl-always]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller.go#L203-L216
-[cl-ownerref]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_phases.go#L51-L66
+<!-- Cluster API v1.15.0 -->
+[cl-delete]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller.go#L411-L468
+[cl-always]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller.go#L203-L216
+[cl-ownerref]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_phases.go#L51-L66
 
-<!-- Kubernetes v1.37.2 -->
-[k8s-generation]: https://github.com/kubernetes/kubernetes/blob/v1.37.2/staging/src/k8s.io/apiserver/pkg/registry/generic/registry/store.go#L1083-L1093
-[k8s-uid]: https://github.com/kubernetes/kubernetes/blob/v1.37.2/staging/src/k8s.io/apimachinery/pkg/api/validation/objectmeta.go#L358
+<!-- Kubernetes v1.37.3 -->
+[k8s-generation]: https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/registry/generic/registry/store.go#L1083-L1093
+[k8s-uid]: https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apimachinery/pkg/api/validation/objectmeta.go#L358
 
 <!-- Lodia at 2ab640f -->
 [lo-trusted]: https://github.com/lodia-io/lodia/blob/2ab640f60e9148515823748adf5fdb28690fe286/docs/decisions/who-is-trusted.md?plain=1#L14-L18

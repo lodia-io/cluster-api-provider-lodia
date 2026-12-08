@@ -25,8 +25,8 @@ import (
 
 // Cluster API waits until four reads 15 seconds apart agree, and then holds
 // them for the window with a read every 5 seconds:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/test/framework/resourceversion_helpers.go#L44-L76
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/test/e2e/config/docker.yaml#L272-L273
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/resourceversion_helpers.go#L44-L76
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/e2e/config/docker.yaml#L272-L273
 const (
 	settleInterval = 15 * time.Second
 	settleReads    = 4

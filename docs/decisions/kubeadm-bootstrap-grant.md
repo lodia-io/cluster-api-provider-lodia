@@ -13,10 +13,10 @@ The binding is a workaround, and [`todo.md`](../../todo.md) holds what undoes it
 
 ## Why
 
-- Cluster API's kubeadm bootstrap provider (CABPK) reads the object behind `Cluster.spec.controlPlaneRef` to render `.controlPlane.version` into files with `contentFormat: Template`, and v1.14.0 to v1.15.0-beta.0 read it on every worker join ([v1.14.0][cabpk-files-114], [v1.15.0-beta.0][cabpk-files]), while its ClusterRole grants that only for `kubeadmcontrolplanes` ([RBAC markers][cabpk-rbac]).
-- [kubernetes-sigs/cluster-api#14470](https://github.com/kubernetes-sigs/cluster-api/pull/14470) stops the read on a join without templated files, so the grant stays for the files that still need it, and the binding goes when the kubeadm bootstrap provider aggregates a role.
+- Cluster API's kubeadm bootstrap provider (CABPK) reads the object behind `Cluster.spec.controlPlaneRef` to render `.controlPlane.version` into files with `contentFormat: Template`, and v1.14.0 to v1.14.4 read it on every worker join ([v1.14.0][cabpk-files-114]), while its ClusterRole grants that only for `kubeadmcontrolplanes` ([RBAC markers][cabpk-rbac]).
+- v1.15.0, and v1.14.5 on its line, read it only for a join with templated files ([kubernetes-sigs/cluster-api#14470](https://github.com/kubernetes-sigs/cluster-api/pull/14470), [v1.15.0][cabpk-files]), so the grant stays for the files that still need it, and the binding goes when the kubeadm bootstrap provider aggregates a role.
 - A User subject has no namespace for clusterctl to rewrite ([target namespace][cc-ns], [subjects][cc-subjects]).
-- The ClusterRole of the kubeadm bootstrap provider aggregates no role ([kustomization](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/bootstrap/kubeadm/config/rbac/kustomization.yaml#L1-L6)), so the provider has to bind its own.
+- The ClusterRole of the kubeadm bootstrap provider aggregates no role ([kustomization](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/config/rbac/kustomization.yaml#L1-L6)), so the provider has to bind its own.
 
 ## Rejected
 
@@ -32,14 +32,14 @@ The binding is a workaround, and [`todo.md`](../../todo.md) holds what undoes it
 - `config/rbac/kubeadm_bootstrap_role.yaml` and `config/rbac/kubeadm_bootstrap_role_binding.yaml`, each with its `@todo`.
 - `test/components/main_test.go` — `TestTheKubeadmBootstrapProvidersGrantIsGetOnLodiaControlPlanesAlone`, `TestEveryVariableHasANonEmptyDefault` and `TestTheRunsProcessWhatClusterctlInstalls`.
 - `test/e2e/install_test.go` — `requireTheKubeadmBootstrapGrant` asks a SubjectAccessReview for the user and the groups of the installed kubeadm bootstrap provider's ServiceAccount, which must be allowed `get` and denied `update` on `lodiacontrolplanes`.
-- `test/e2e/clusterctl_test.go` — `TestTheGrantOfTheInstalledKubeadmBootstrapProviderIsGetAlone` and `TestTheWorkersTemplateHoldsAFileRenderedFromTheControlPlanesVersion`: the worker's template holds a file with `contentFormat: Template`, so a join still needs the grant after the pin moves to v1.15.0.
+- `test/e2e/clusterctl_test.go` — `TestTheGrantOfTheInstalledKubeadmBootstrapProviderIsGetAlone` and `TestTheWorkersTemplateHoldsAFileRenderedFromTheControlPlanesVersion`: the worker's template holds a file with `contentFormat: Template`, so its join needs the grant.
 
-<!-- Cluster API v1.15.0-beta.0 -->
-[cabpk-rbac]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L79-L83
-[cabpk-files]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L1023-L1027
+<!-- Cluster API v1.15.0 -->
+[cabpk-rbac]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L81-L85
+[cabpk-files]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L1025-L1048
 [cabpk-files-114]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.14.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L1018-L1022
-[cc-ns]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/components.go#L242-L257
-[cc-subjects]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/components.go#L349-L361
+[cc-ns]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L243-L258
+[cc-subjects]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L350-L362
 
 <!-- controller-runtime, kubeadm, Kubernetes -->
 [k8s-sa-username]: https://github.com/kubernetes/kubernetes/blob/v1.35.0/staging/src/k8s.io/apiserver/pkg/authentication/serviceaccount/util.go#L53-L57

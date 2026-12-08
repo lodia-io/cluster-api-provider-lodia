@@ -52,28 +52,28 @@ var (
 		},
 	}
 	clusterAPI = release{
-		url:    "https://github.com/kubernetes-sigs/cluster-api/releases/download/v1.15.0-beta.0/core-components.yaml",
-		sha256: "5d2768373aad013796033c583e14ca873421a21c368bd48c9df0ef60be2c70cc",
+		url:    "https://github.com/kubernetes-sigs/cluster-api/releases/download/v1.15.0/core-components.yaml",
+		sha256: "fe6bc7720ec035bfd3ce5a3daa156e4a9a28a47721856ca6a190a6edadb30a5b",
 		images: map[string]string{
-			"registry.k8s.io/cluster-api/cluster-api-controller:v1.15.0-beta.0": "sha256:54881292f942ef6f225be8966f1b064ed51bb109c84eadd2477f2976f1f0b62e",
+			"registry.k8s.io/cluster-api/cluster-api-controller:v1.15.0": "sha256:7cc145bbe00821bee6a710e29289bedf8f0dc567d2a2f4b57cc292bd81f181db",
 		},
 	}
 	kubeadmBootstrap = release{
-		url:    "https://github.com/kubernetes-sigs/cluster-api/releases/download/v1.15.0-beta.0/bootstrap-components.yaml",
-		sha256: "51ecc34dacad861b46507d252fe583aa0b693d2feb333216652aa9ceb8331069",
+		url:    "https://github.com/kubernetes-sigs/cluster-api/releases/download/v1.15.0/bootstrap-components.yaml",
+		sha256: "6ff55d1c56f0f1fafdcfebbef129209adf52e345cd1c118740808c3215986bf4",
 		images: map[string]string{
-			"registry.k8s.io/cluster-api/kubeadm-bootstrap-controller:v1.15.0-beta.0": "sha256:06e8bd16a0d477a825ac94f16f511a24e316000e8ae93a2f9defb7e5e58d58b7",
+			"registry.k8s.io/cluster-api/kubeadm-bootstrap-controller:v1.15.0": "sha256:e8c30db6bb4d097a6be3fe22020205ff6d57b96576ce16038a6eb1a4c20675a3",
 		},
 	}
 	clusterAPIMetadata = release{
-		url:    "https://github.com/kubernetes-sigs/cluster-api/releases/download/v1.15.0-beta.0/metadata.yaml",
+		url:    "https://github.com/kubernetes-sigs/cluster-api/releases/download/v1.15.0/metadata.yaml",
 		sha256: "82a36f78f0e16b547b23de41e2bceb0e8349de5188ec9eb5f7780b5d8cb5177d",
 	}
 	clusterAPIDocker = release{
-		url:    "https://github.com/kubernetes-sigs/cluster-api/releases/download/v1.15.0-beta.0/infrastructure-components-development.yaml",
-		sha256: "6d6a6076ba738daf287f7e1bc6d80543bf82d2761bb7364eb92ffaae223e12a5",
+		url:    "https://github.com/kubernetes-sigs/cluster-api/releases/download/v1.15.0/infrastructure-components-development.yaml",
+		sha256: "584366166f68fd1d01d6f05062a24dd6efd24bd1acc4666b135f750d3252236c",
 		images: map[string]string{
-			"gcr.io/k8s-staging-cluster-api/capd-manager:v1.15.0-beta.0": "sha256:b51569e3f9a91f26941c10364b461cdb03be3be4895745f24e522d1b2b547004",
+			"gcr.io/k8s-staging-cluster-api/capd-manager:v1.15.0": "sha256:75d7f3133353c97d6e4d1b5f1b4ebce8ec6a6e6cce1c7854d79e1ff2c2f7076e",
 		},
 	}
 )

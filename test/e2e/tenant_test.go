@@ -83,8 +83,8 @@ func openTenant(ctx context.Context, t *testing.T, k8s client.Client, key client
 // rewritten after the first join reaches the drain and the Node's deletion
 // only on a reconnect. Opening the tenant again is what reads the Secret as the
 // provider holds it now, and the read proves that its credential authenticates.
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controllers/clustercache/cluster_cache.go#L496-L507
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controllers/clustercache/cluster_accessor.go#L327-L342
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controllers/clustercache/cluster_cache.go#L501-L512
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controllers/clustercache/cluster_accessor.go#L331-L346
 func reopenTenant(ctx context.Context, k8s client.Reader, key client.ObjectKey) (*tenantAccess, error) {
 	tenant, err := newTenantAccess(ctx, k8s, key, tenantRequestTimeout)
 	if err != nil {

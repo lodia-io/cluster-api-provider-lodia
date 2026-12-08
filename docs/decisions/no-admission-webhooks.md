@@ -29,8 +29,8 @@ Decided 2026-10-26.
 - `api/v1alpha1/crd_test.go` — `TestTheSpecPassesLodiasSchemaThrough` compares the two schemas but for `networking`, `paused` and the rules that name `self.networking`; `TestTheTemplateIsTheSpecWithoutWhatTheClusterSets`.
 - `internal/controller/report_test.go` — `TestANameLodiaRefusesIsReportedAndNothingIsCreated`; `internal/controller/template_test.go` — `TestATemplateWithHighAvailabilityAndOneAPIServerIsRefused`.
 
-<!-- Cluster API v1.15.0-beta.0 -->
-[wh-cidr]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/webhooks/admission/cluster.go#L794-L806
+<!-- Cluster API v1.15.0 -->
+[wh-cidr]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/webhooks/admission/cluster.go#L1312-L1324
 
 <!-- Lodia at f91168b -->
 [lo-etcddruid-test]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/test/api/etcddruid_test.go

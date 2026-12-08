@@ -32,8 +32,8 @@ var (
 // provider that apply here, under its names and with its defaults, but for the
 // concurrency: --lodiacontrolplane-concurrency defaults to 10, where its
 // --kubeadmcontrolplane-concurrency defaults to 100:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controlplane/kubeadm/main.go#L128-L217
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controlplane/kubeadm/main.go#L160-L161
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/main.go#L130-L222
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/main.go#L162-L163
 func InitFlags(fs *pflag.FlagSet) {
 	logsv1.AddFlags(logOptions, fs)
 
@@ -73,7 +73,7 @@ func InitFlags(fs *pflag.FlagSet) {
 // prepare readies fs as Cluster API's kubeadm control plane provider's main
 // does: InitFlags, '_' read as '-', Go's flag set for --kubeconfig, and --v=2
 // unless given:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controlplane/kubeadm/main.go#L229-L237
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/main.go#L234-L242
 func prepare(fs *pflag.FlagSet) error {
 	InitFlags(fs)
 	fs.SetNormalizeFunc(cliflag.WordSepNormalizeFunc)
@@ -83,7 +83,7 @@ func prepare(fs *pflag.FlagSet) error {
 
 // load parses args into fs, readied by prepare, and applies the logging
 // configuration, as Cluster API's kubeadm control plane provider's main does:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/controlplane/kubeadm/main.go#L238-L250
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/main.go#L243-L255
 func load(fs *pflag.FlagSet, args []string) error {
 	if err := prepare(fs); err != nil {
 		return fmt.Errorf("set the default log level: %w", err)

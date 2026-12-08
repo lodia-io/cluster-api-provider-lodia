@@ -33,8 +33,8 @@ func TrapTheDefaultKubeconfig(t testing.TB) {
 
 // HOME needs no trap: client-go fixes the path of ~/.kube/config when it loads,
 // and reads it only where KUBECONFIG is unset:
-// https://github.com/kubernetes/client-go/blob/v0.37.2/tools/clientcmd/loader.go#L47-L48
-// https://github.com/kubernetes/client-go/blob/v0.37.2/tools/clientcmd/loader.go#L164-L172
+// https://github.com/kubernetes/client-go/blob/v0.37.3/tools/clientcmd/loader.go#L47-L48
+// https://github.com/kubernetes/client-go/blob/v0.37.3/tools/clientcmd/loader.go#L164-L172
 func trap(t testing.TB) (url string, asked func() []string) {
 	t.Helper()
 	var (

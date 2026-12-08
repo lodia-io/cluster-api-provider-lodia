@@ -29,19 +29,19 @@
 // processing would hide what they look for: it fills in the defaults, moves
 // every namespaced object into the namespace it installs in, adds a Namespace
 // when there is none, and adds the provider label:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/components.go#L196-L209
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/components.go#L250-L260
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L197-L210
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L251-L261
 // The Namespace, label and manager container are rules of what clusterctl asks
 // of a components YAML:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/clusterctl.md#components-yaml
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md#components-yaml
 //
 // The roles are checked on the objects clusterctl installs, which are what
 // repository.NewComponents makes of the render, once with every variable at its
 // default and once with an explicit value for each; the checks hold on both.
 // NewComponents parses every image and refuses the ko:// reference that ko
 // resolves in a release, so a fixed digest reference takes its place first:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/components.go#L217-L223
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/container/image.go#L44-L48
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L218-L224
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/container/image.go#L44-L48
 //
 // With the arguments upgrade DIR it reads the render instead, and the components
 // of the release that test/pin names, which it downloads into DIR once, and
@@ -89,8 +89,8 @@ const (
 
 	// The ServiceAccount of the kubeadm bootstrap provider as Cluster API
 	// installs it, which the defaults of the variables name:
-	// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/bootstrap/kubeadm/config/default/kustomization.yaml#L1-L4
-	// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/bootstrap/kubeadm/config/rbac/service_account.yaml#L1-L4
+	// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/config/default/kustomization.yaml#L1-L4
+	// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/config/rbac/service_account.yaml#L1-L4
 	bootstrapNamespaceVariable = "LODIA_KUBEADM_BOOTSTRAP_SA_NAMESPACE"
 	bootstrapAccountVariable   = "LODIA_KUBEADM_BOOTSTRAP_SA_NAME"
 	bootstrapNamespace         = "capi-kubeadm-bootstrap-system"
@@ -109,7 +109,7 @@ var (
 
 // clusterScoped is clusterctl's list of the kinds it leaves outside the target
 // namespace. It is internal to Cluster API, so this is a copy:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/internal/util/objs.go#L81-L103
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/internal/util/objs.go#L81-L103
 var clusterScoped = []string{
 	"Namespace",
 	"Node",
@@ -251,8 +251,8 @@ func requireContract(objs []*unstructured.Unstructured) error {
 
 // clusterctl's parser reads a variable inside a default as text, not as a
 // variable, and reports nil for no default and for an empty one.
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/yamlprocessor/simple_processor.go#L76-L93
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/yamlprocessor/simple_processor.go#L159-L190
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/yamlprocessor/simple_processor.go#L76-L93
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/yamlprocessor/simple_processor.go#L159-L190
 func requireDefault(name string, def *string) error {
 	if def == nil {
 		return fmt.Errorf("the variable %s has no default, or an empty one", name)
@@ -276,7 +276,7 @@ func requireDefault(name string, def *string) error {
 // clusterctl records as a default and which both runs expand to nothing; no
 // kustomize render writes them.
 // A variable with no default makes Process fail, which requireDefault reports.
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/yamlprocessor/simple_processor.go#L159-L190
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/yamlprocessor/simple_processor.go#L159-L190
 func requireOneDefault(raw []byte, variables map[string]*string) error {
 	unset := func(string) (string, error) { return "", errors.New("unset") }
 	atDefaults := func(name string) (string, error) {
@@ -569,11 +569,11 @@ func (g roleGrant) reaches(account string) bool {
 // namespace in a RoleBinding as of the binding's namespace. So a ServiceAccount
 // subject of the manager's name reaches it in any namespace or in none, and so
 // do the user and the namespace group of any namespace.
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/components.go#L349-L384
-// https://github.com/kubernetes/kubernetes/blob/v1.37.2/pkg/registry/rbac/validation/rule.go#L281-L304
-// https://github.com/kubernetes/kubernetes/blob/v1.37.2/staging/src/k8s.io/apiserver/pkg/authentication/serviceaccount/util.go#L29-L33
-// https://github.com/kubernetes/kubernetes/blob/v1.37.2/staging/src/k8s.io/apiserver/pkg/authentication/serviceaccount/util.go#L126-L136
-// https://github.com/kubernetes/kubernetes/blob/v1.37.2/staging/src/k8s.io/apiserver/pkg/authentication/group/authenticated_group_adder.go#L56
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L350-L385
+// https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/registry/rbac/validation/rule.go#L281-L304
+// https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/authentication/serviceaccount/util.go#L29-L33
+// https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/authentication/serviceaccount/util.go#L126-L136
+// https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/authentication/group/authenticated_group_adder.go#L56
 func subjectReaches(s rbacv1.Subject, account string) bool {
 	switch s.Kind {
 	case rbacv1.ServiceAccountKind:

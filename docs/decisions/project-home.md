@@ -24,7 +24,7 @@ Decided 2026-10-26.
 
 - The API module requires only what the types and their tests import, with no controller-runtime and no `sigs.k8s.io/cluster-api`, so a platform that imports the types takes neither.
   It does take `k8s.io/client-go`, through `k8s.io/apiextensions-apiserver` ([go.mod][ae-gomod]), which the API module requires itself ([`api/go.mod`](../../api/go.mod)) and Cluster API's API module requires too ([go.mod][cp-api-gomod]).
-  Its floor for `k8s.io/*` is v0.37.2, Cluster API's API module's at v1.15.0-beta.0, which the types hold through `v1beta2.StatusVersion`; Lodia's floor of v0.35.0 cannot be kept in it.
+  Its floor for `k8s.io/*` is v0.37.3, Cluster API's API module's at v1.15.0, which the types hold through `v1beta2.StatusVersion`; Lodia's floor of v0.35.0 cannot be kept in it.
 - The pins agree because `api/v1alpha1/crd_test.go` compares the provider's CRDs with Lodia's at the API module's pin, while the e2e runs Lodia at the manager's.
 - The subgroup `controlplane.lodia.io` keeps the provider's kinds apart from Lodia's `lodia.io`, and the contract names a control plane CRD `<plural>.<group>` ([definition][cp-crd], [CalculateCRDName][crd-name]) with `<env>ControlPlane` as the kind's convention.
 - clusterctl labels the manifests of a provider with `cluster.x-k8s.io/provider: control-plane-<name>` for the name it is configured under ([label][cc-label]), and the contract's rules for the built-in list prefix the organization's name and drop the prefix where it would stutter, which gives `lodia` ([names][cc-names]).
@@ -53,15 +53,15 @@ Decided 2026-10-26.
 - `hack/boilerplate.go.txt` — the header of every Go file, which `make generate` puts on the generated ones too.
 - `LICENSE`.
 
-<!-- Cluster API v1.15.0-beta.0 -->
-[cp-gomod-replace]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/go.mod#L5
-[cp-gomod-require]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/go.mod#L57
-[cp-api-gomod]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/api/go.mod#L6-L8
-[cp-group]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L95-L141
-[cp-crd]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L178-L227
-[crd-name]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/contract/contract.go#L28-L30
-[cc-label]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/components.go#L543-L564
-[cc-names]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L34-L82
+<!-- Cluster API v1.15.0 -->
+[cp-gomod-replace]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/go.mod#L5
+[cp-gomod-require]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/go.mod#L57
+[cp-api-gomod]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/api/go.mod#L6-L8
+[cp-group]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L95-L141
+[cp-crd]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L178-L227
+[crd-name]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/contract/contract.go#L28-L30
+[cc-label]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L544-L563
+[cc-names]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L34-L82
 
 <!-- Lodia at f91168b -->
 [lo-api-gomod]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/go.mod#L1-L10
@@ -70,8 +70,8 @@ Decided 2026-10-26.
 [lo-gomod-require]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/go.mod#L20
 [lo-gomod-replace]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/go.mod#L167
 
-<!-- Kubernetes v0.37.2 -->
-[ae-gomod]: https://github.com/kubernetes/apiextensions-apiserver/blob/v0.37.2/go.mod#L31
+<!-- Kubernetes v0.37.3 -->
+[ae-gomod]: https://github.com/kubernetes/apiextensions-apiserver/blob/v0.37.3/go.mod#L31
 
 <!-- Go 1.27.4 -->
 [go-replace]: https://github.com/golang/go/blob/go1.27.4/src/cmd/go/internal/load/pkg.go#L3462-L3467

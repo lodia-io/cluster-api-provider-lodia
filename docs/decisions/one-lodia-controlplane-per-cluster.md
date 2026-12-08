@@ -19,7 +19,7 @@ Decided 2026-10-26.
 - With no control plane Machines, `externalManagedControlPlane` is what the Machine controller reads before it drains and deletes a worker's Node: with it unset, a deleted worker is neither drained nor its Node deleted ([rule][cp-extmanaged], [isDeleteNodeAllowed][m-allowed], [util.go][util-extmanaged]).
 - The spec is converted, not copied field by field, so a field that the CRD test makes the two schemas share needs no code.
 - The template leaves out what the `Cluster` or the provider sets: the topology controller writes `version` from `Cluster.spec.topology.version`, and leaves `controlPlaneEndpoint` alone while it is empty ([IgnorePaths][ct-ignore]).
-- The InfraCluster's `status.initialization.provisioned` belongs to whoever manages the infrastructure ([infrastructure contract](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/infra-cluster.md?plain=1#L475-L490)).
+- The InfraCluster's `status.initialization.provisioned` belongs to whoever manages the infrastructure ([infrastructure contract](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/infra-cluster.md?plain=1#L475-L490)).
 
 ## Rejected
 
@@ -38,11 +38,11 @@ Decided 2026-10-26.
 - `api/v1alpha1/crd_test.go` — `TestTheSpecPassesLodiasSchemaThrough`, `TestTheSpecHasNeitherTheNetworkingNorLodiasPause` and `TestTheTemplateIsTheSpecWithoutWhatTheClusterSets`.
 - `internal/controller/contract_test.go` — `TestAClusterGetsItsControlPlaneAndTheContract`, `TestEveryOptionalFieldReachesTheControlPlane` and `TestTheProviderLeavesLodiasBreakGlassPauseAlone`; `internal/controller/template_test.go` for the template.
 
-<!-- Cluster API v1.15.0-beta.0 -->
-[cp-extmanaged]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L589-L605
-[ct-ignore]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/internal/contract/controlplane.go#L130-L155
-[m-allowed]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/machine/machine_controller.go#L827-L877
-[util-extmanaged]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/util/util.go#L102-L110
+<!-- Cluster API v1.15.0 -->
+[cp-extmanaged]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L589-L605
+[ct-ignore]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/internal/contract/controlplane.go#L130-L155
+[m-allowed]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L834-L884
+[util-extmanaged]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/util.go#L105-L113
 
 <!-- controller-runtime, kubeadm, Kubernetes -->
 [k8s-owners]: https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/

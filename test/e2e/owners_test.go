@@ -43,7 +43,7 @@ var (
 // expectedOwners are Cluster API's assertions for its own kinds, and the
 // suite's for the provider's and Lodia's. An object may be owned in one of
 // several ways; a kind without an assertion reports false.
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/test/framework/ownerreference_helpers.go#L164-L357
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/ownerreference_helpers.go#L163-L356
 func expectedOwners(cluster string, obj *unstructured.Unstructured) ([][]metav1.OwnerReference, bool) {
 	switch obj.GetKind() {
 	case "Cluster":
@@ -125,8 +125,8 @@ func requireOwners(ctx context.Context, c client.Reader, key client.ObjectKey) e
 // (docs/decisions/objects-of-another-controller-are-left-alone.md, held by
 // foreign_test.go and races_test.go), so it would not put an owner
 // reference back, and Lodia and etcd-druid do not follow the Cluster's pause.
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L289
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L1494-L1529
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L291
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L1501-L1536
 func ofClusterAPIOrTheProvider(obj *unstructured.Unstructured) bool {
 	if owner := metav1.GetControllerOf(obj); owner != nil && owner.Kind == "KubeadmConfig" && ownerGroup(owner) == bootstrapv1.GroupVersion.Group {
 		return true

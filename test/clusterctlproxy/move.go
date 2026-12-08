@@ -20,7 +20,7 @@ import (
 // the block-move annotation of the object of the given kind and name, which the
 // wait itself would do for six minutes before it failed. It returns nil when
 // Move then failed at its wait for the annotation:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/mover.go#L375-L377
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L376-L378
 // Otherwise it returns an error that holds what clusterctl logged, for a move
 // that went through, one that failed for another reason, one that waits on
 // another object and one whose context ended before the wait. The error of the
@@ -62,8 +62,8 @@ func MoveUntilBlocked(ctx context.Context, c clusterctl.Client, options clusterc
 // blockedOn tells whether a line of funcr's rendering of clusterctl's log is its
 // message that the move waits for the annotation of that object, with the
 // object's kind and ObjectRef as clusterctl's log gives them:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/mover.go#L698-L704
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/mover.go#L728-L733
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L699-L705
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L729-L734
 func blockedOn(line, kind, namespace, name string) bool {
 	return strings.Contains(line, `"msg"="Move blocked by `+clusterctlv1.BlockMoveAnnotation+` annotation`) &&
 		strings.Contains(line, ", Kind="+kind+`"`) &&

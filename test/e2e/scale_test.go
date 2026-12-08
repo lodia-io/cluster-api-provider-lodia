@@ -38,8 +38,8 @@ const (
 
 // The reasons of the events that the Machine controller records on a Machine
 // that it deletes:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/machine/machine_controller.go#L561-L576
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/machine/machine_controller.go#L680
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L550-L565
+// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L668
 const (
 	drainedReason     = "SuccessfulDrainNode"
 	drainFailedReason = "FailedDrainNode"
