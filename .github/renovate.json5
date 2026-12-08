@@ -1,0 +1,45 @@
+{
+  extends: ["config:recommended", "schedule:weekly"],
+  postUpdateOptions: ["gomodTidyAll"],
+  vulnerabilityAlerts: { enabled: true },
+  customManagers: [
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^\\.ko\\.yaml$/"],
+      matchStrings: [
+        "defaultBaseImage: (?<depName>[^:@\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
+      ],
+      datasourceTemplate: "docker",
+    },
+  ],
+  packageRules: [
+    {
+      matchPackageNames: ["!go"],
+      matchUpdateTypes: ["minor", "patch", "digest"],
+      groupName: "all non-major dependencies",
+    },
+    {
+      matchManagers: ["gomod"],
+      matchPackageNames: [
+        "go.lodia.io/lodia/api",
+        "sigs.k8s.io/cluster-api",
+        "sigs.k8s.io/cluster-api/api",
+        "sigs.k8s.io/controller-runtime",
+        "k8s.io/*",
+        "!k8s.io/utils",
+      ],
+      enabled: false,
+    },
+    {
+      matchManagers: ["gomod"],
+      matchPackageNames: ["github.com/google/go-github/**"],
+      matchUpdateTypes: ["major"],
+      enabled: false,
+    },
+    {
+      matchManagers: ["github-actions"],
+      matchDepTypes: ["uses-with", "github-runner"],
+      enabled: false,
+    },
+  ],
+}

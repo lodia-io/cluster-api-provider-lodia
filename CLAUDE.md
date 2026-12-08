@@ -27,6 +27,7 @@ Read **Authority** first; **Out of scope** is binding, findings outside it go to
 - `make generate` — deepcopy functions, the CRDs in `api/crds`, and the controller's ClusterRole in `config/rbac/role.yaml`; commit the result.
 - `make verify` — the one check whose exit code says a change is done: generated files current, both modules tidy, `config/default` rendered and checked, and compared with the components of the release that `test/pin/previous-release.yaml` names, `metadata.yaml`, the release's render with no push, lint and unit and envtest tests of both modules.
   It needs `origin/main` fetched, and CI runs it on every pull request.
+  It does not validate `.github/renovate.json5`: CI runs `npx --yes --package renovate@44.257.9 -- renovate-config-validator --strict` beside it, so run that when the file changes.
 - `make e2e` — the suite in `test/e2e` on a kind cluster of its own; it refuses any other cluster (`docs/decisions/e2e-on-a-named-cluster.md`), and CI runs it.
 - `make e2e-upgrade` — the upgrade from the previous release, which `test/pin/previous-release.yaml` names, to the tree's build, on a kind cluster of its own; CI runs it too.
 - `make e2e-minor` — a minor step of a Cluster's control plane, v1.36.4 to v1.37.0, with a second MachineDeployment held until Lodia has run it, on a kind cluster of its own; CI runs it too.
