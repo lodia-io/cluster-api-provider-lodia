@@ -1,6 +1,6 @@
 # The e2e suite runs only against its own kind cluster, installs the provider through clusterctl as users do, and bounds every wait
 
-Decided 2026-11-09; the second job, `e2e-upgrade`, and the third, `e2e-minor`, added 2026-11-15; the waits' end by cancelling a context, with the client's rate limiter kept, replaced 2026-11-15 by a deadline and no limiter.
+Decided 2026-11-09; the second job, `e2e-upgrade`, and the third, `e2e-minor`, added 2026-11-15.
 
 ## Decision
 
@@ -38,15 +38,13 @@ Decided 2026-11-09; the second job, `e2e-upgrade`, and the third, `e2e-minor`, a
 - The minor step is a job of its own: the join test would start its Cluster at v1.36.4, so its fresh join would no longer be at the newest minor and the longest job would grow, and the upgrade test's Cluster is made by the release, whose failed upgrade leaves the provider scaled down or deleted, so a minor step could not run behind it.
 - A step's own bound has to fail before `go test` gives up, since only the step's failure writes the artifacts.
 - client-go builds the rate limiter of a REST client only for a QPS above zero ([`rest/config.go`](https://github.com/kubernetes/client-go/blob/v0.37.3/rest/config.go#L373-L386)), and a request of a client without one skips it ([`rest/request.go`](https://github.com/kubernetes/client-go/blob/v0.37.3/rest/request.go#L667-L670)).
-  The configs that the suite takes from clientcmd and envconf kept 5 requests a second with a burst of 10, and the Proxy's 500 with 1000, and x/time's `Wait` refuses a request under a deadline whose token is due after it, with an error that is no context's ([`rate.go`](https://github.com/golang/time/blob/v0.15.0/rate/rate.go#L268-L277)), which a tick at the end of a window brings about.
-  The first decision routed around that refusal, with `endAfter`, which ended a context by cancelling it, `cutShort`, which gave a failed call the cause that the cancel had, and three checks of the Go files of the suite that held both, with their tests and the fixtures of the limiter.
-  With `QPS` at -1 on every config the cause is gone, and the waits end by the deadline of `context.WithTimeoutCause`.
+  The configs that the suite takes from clientcmd and envconf default to 5 requests a second with a burst of 10, and x/time's `Wait` refuses a request under a deadline whose token is due after it, with an error that is no context's ([`rate.go`](https://github.com/golang/time/blob/v0.15.0/rate/rate.go#L268-L277)), which a tick at the end of a window brings about.
+  With `QPS` at -1 on every config no request is refused so, and the waits end by the deadline of `context.WithTimeoutCause`.
   controller-runtime does the same by default and leaves the load to API priority and fairness ([`config.go`](https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.3/pkg/client/config/config.go#L101-L105)).
 
 ## Rejected
 
 - Cluster API's `test/framework` with Ginkgo — its top-level helpers assume a `KubeadmControlPlane`, it forces Ginkgo, and it costs 42 new modules against 8 for `sigs.k8s.io/e2e-framework`, which Lodia's suite uses too ([Lodia's decision](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/e2e-on-a-named-cluster.md)).
-- Waits that end by cancelling a context, with `endAfter`, `cutShort` and their checks, beside clients that keep client-go's rate limiter (decided 2026-11-09, replaced 2026-11-15): `QPS` at -1 removes what they routed around, at one line for each config.
 - A patch step inside the join test, `spec.version` from v1.37.0 to v1.37.2 before the scale to 2 — the same gate of the MachineSet holds it with no second minor, but a patch step has no preflight, no rehearsal and no `Backup` ([the steps](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L36)) and the worker is of the same minor, so it holds none of what only a minor brings.
 
 ## Consequences

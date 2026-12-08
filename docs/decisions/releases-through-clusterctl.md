@@ -1,7 +1,6 @@
 # A release is a GitHub release that clusterctl and cluster-api-operator read, with an image on ghcr.io named by digest, cut from a signed tag by hand
 
 Decided 2026-11-11.
-Every release but `v0.1.0-alpha.1` is signed and attested.
 
 ## Decision
 

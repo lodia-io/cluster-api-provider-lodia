@@ -61,7 +61,6 @@ kustomize keeps the files of a kustomization inside its root by default ([load r
 `make verify` fails when they are stale.
 A platform that imports the types requires `go.lodia.io/cluster-api-provider-lodia/api` alone, and gets no controller-runtime and no `sigs.k8s.io/cluster-api`.
 It does get `k8s.io/client-go` through `k8s.io/apiextensions-apiserver`, and `k8s.io/*` at v0.37.3 or later, the floor of Cluster API v1.15.0's API module ([why](decisions/project-home.md#why)).
-It never requires `go.lodia.io/cluster-api-provider-lodia`: `v0.1.0-alpha.1` of that module holds the same package, and a build that requires both fails with an ambiguous import ([ambiguous imports](https://go.dev/ref/mod#resolve-pkg-mod)).
 
 ### LodiaControlPlane
 

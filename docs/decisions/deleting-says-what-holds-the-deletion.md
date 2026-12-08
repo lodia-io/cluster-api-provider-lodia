@@ -50,7 +50,7 @@ Decided 2026-12-08.
 
 - A deletion that Lodia holds shows its step and its cause in `kubectl get lodiacontrolplane -o yaml`, and the `Cluster` shows `Deleting` without them.
 - The message is at most a condition's 32768 characters, the prefix included: a `Ready` of Lodia's that brought it past that would fail the write, and the pass would return its error.
-- `Ready` and `Available` of a deleting `LodiaControlPlane` no longer carry the remedy of an unconfirmed delete: it is in `Deleting`, `DeletionNotConfirmed` ([a-controlplane-is-confirmed-only-for-its-clusters-deletion](a-controlplane-is-confirmed-only-for-its-clusters-deletion.md)).
+- `Ready` and `Available` of a deleting `LodiaControlPlane` do not carry the remedy of an unconfirmed delete: it is in `Deleting`, `DeletionNotConfirmed` ([a-controlplane-is-confirmed-only-for-its-clusters-deletion](a-controlplane-is-confirmed-only-for-its-clusters-deletion.md)).
 
 ## Code
 

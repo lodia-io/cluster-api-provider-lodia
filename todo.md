@@ -16,7 +16,6 @@
   The binding that the render drops, `cluster-api-provider-lodia-capi-kubeadm-bootstrap-lodia-controlplane`, stays too: say in the release notes that it stays in every management cluster that clusterctl upgrades, and is to be deleted by hand.
   The comparison of `make verify` fails on a render that drops it, since clusterctl would leave it behind, so that change adds an allowance for it to `test/components/upgrade.go`, with the release note.
 - Ask for the provider's place in clusterctl's built-in list ([the contract's rules for names](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L34-L82)), once Lodia has its first stable release and the provider has `v0.1.0`.
-  Lodia's newest release is the pre-release `v0.1.0-alpha.3`, which the provider pins (`gh release list -R lodia-io/lodia`).
   The issue is the owner's to open, and the name the list takes is settled there; installations under `lodia` keep working through their `providers:` entry, and `clusterctl delete` and `init` align them with the list.
   A name other than `lodia` also needs the label in `config/default/kustomization.yaml` changed.
   Then the `providers:` entry and the operator's `fetchConfig.url` in `docs/README.md` go.

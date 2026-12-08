@@ -204,14 +204,6 @@ func TestTheFieldsWhoseFlagIsNotDefinedAreRefused(t *testing.T) {
 	}
 }
 
-func TestTheFlagsOfTheOldBinaryAreGone(t *testing.T) {
-	for _, arg := range []string{"--metrics-bind-address=:8443", "--health-probe-bind-address=:8081", "--zap-devel", "--zap-log-level=info", "--zap-encoder=json"} {
-		if err := parse(arg); err == nil || !strings.Contains(err.Error(), "unknown flag") {
-			t.Errorf("parsing %s returned %v, want an unknown flag", arg, err)
-		}
-	}
-}
-
 func TestTheBinaryReadsUnderscoresAsHyphensAndTakesControllerRuntimesKubeconfigFlag(t *testing.T) {
 	t.Run("an underscore for a hyphen", func(t *testing.T) {
 		if r := parsed(t, "--leader_elect=true"); !r.manager.LeaderElection {

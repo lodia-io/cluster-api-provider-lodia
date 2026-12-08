@@ -28,7 +28,6 @@ Decided 2026-11-11.
 ## Rejected
 
 - A zap logger, as Lodia's operator has ([main.go](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/cmd/lodia/main.go#L38-L41)) — the operator writes `--v` for any verbosity but 1, and the diagnostics endpoint's `/debug/flags/v` sets klog's level, which a zap logger would not read, so zap would leave both broken ([util/flags][capi-flags]).
-- The five `--zap-*` flags and `--metrics-bind-address` of the first binary, kept with a shim — there are no users.
 
 ## Consequences
 
@@ -38,7 +37,7 @@ Decided 2026-11-11.
 ## Code
 
 - `cmd/cluster-api-provider-lodia/main.go` — `InitFlags`.
-- `cmd/cluster-api-provider-lodia/main_test.go` — `TestTheFieldsThatWorkParseAndReachTheOptionTheyName`, `TestTheFieldsWhoseFlagIsNotDefinedAreRefused`, `TestTheFlagsOfTheOldBinaryAreGone`, `TestTheFlagsDefaultToClusterAPIsValues`, `TestTheManifestsArgsParseAndItsPortsFollowTheDefaults`, `TestTheLoggingFlagsReachKlogAndControllerRuntime` and `TestTheDocsListTheFieldsInTheGroupsOfTheTable`.
+- `cmd/cluster-api-provider-lodia/main_test.go` — `TestTheFieldsThatWorkParseAndReachTheOptionTheyName`, `TestTheFieldsWhoseFlagIsNotDefinedAreRefused`, `TestTheFlagsDefaultToClusterAPIsValues`, `TestTheManifestsArgsParseAndItsPortsFollowTheDefaults`, `TestTheLoggingFlagsReachKlogAndControllerRuntime` and `TestTheDocsListTheFieldsInTheGroupsOfTheTable`.
 - `internal/controller/scope_test.go` — `TestTheNamespaceKeepsTheManagerFromAnotherNamespacesLodiaControlPlanes`, `TestTheWatchFilterReconcilesOnlyTheObjectsCarryingItsValue` and `TestAPairThatDisagreesOnTheWatchLabelIsReconciledAtLeastOnce`.
 - `internal/controller/failures_test.go` — `TestTheControllerRunsTheConfiguredWorkersAndBoundsAPass` and `TestOneTenantsBlockedWriteDoesNotHoldUpAnother`.
 
