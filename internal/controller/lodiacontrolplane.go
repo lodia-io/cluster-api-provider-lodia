@@ -71,7 +71,12 @@ const (
 // +kubebuilder:rbac:groups=authentication.k8s.io,resources=tokenreviews,verbs=create
 // +kubebuilder:rbac:groups=authorization.k8s.io,resources=subjectaccessreviews,verbs=create
 
-var ownedConditions = patch.WithOwnedConditions{Conditions: []string{clusterv1.ReadyCondition, clusterv1.AvailableCondition}}
+var ownedConditions = patch.WithOwnedConditions{Conditions: []string{clusterv1.ReadyCondition, clusterv1.AvailableCondition, clusterv1.DeletingCondition}}
+
+// deletingMessage is what Ready and Available say during a deletion, so that
+// the cause lives in Deleting alone and the Cluster's ControlPlaneAvailable,
+// which mirrors Available, does not change with each step.
+const deletingMessage = "the LodiaControlPlane is being deleted: its condition Deleting says what it waits for"
 
 type Reconciler struct {
 	client.Client
@@ -238,23 +243,11 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (_ ctrl.Re
 		return ctrl.Result{}, r.refuseCopy(ctx, lcp, uid)
 	}
 	cluster, err := util.GetOwnerCluster(ctx, r.Client, lcp.ObjectMeta)
-	if !lcp.DeletionTimestamp.IsZero() && apierrors.IsNotFound(err) {
-		if isPaused, requeue, err := paused.EnsurePausedCondition(ctx, r.Client, nil, lcp); err != nil || isPaused || requeue {
-			return ctrl.Result{}, err
-		}
-		// Nothing is left to wait for: the garbage collector deletes the
-		// ControlPlane and the copies, which this object owns. Lodia admits its
-		// delete of the ControlPlane only once confirmed, and a confirmation
-		// written after the collector's refusal does not wake it.
-		if err := r.confirmTheGoneClustersControlPlane(ctx, lcp); err != nil {
-			return ctrl.Result{}, err
-		}
-		before := lcp.DeepCopy()
-		controllerutil.RemoveFinalizer(lcp, v1alpha1.Finalizer)
-		return ctrl.Result{}, r.Patch(ctx, lcp, client.MergeFrom(before))
+	clusterIsGone := apierrors.IsNotFound(err)
+	if !lcp.DeletionTimestamp.IsZero() && cluster == nil && (err == nil || clusterIsGone) {
+		return ctrl.Result{}, r.reconcileDeleteWithoutCluster(ctx, lcp, clusterIsGone)
 	}
-	// Without the owner reference, deleting or not, the pass waits for the one
-	// Cluster API writes, and confirms nothing.
+	// Without the owner reference the pass waits for the one Cluster API writes.
 	if err != nil || cluster == nil {
 		return ctrl.Result{}, err
 	}
@@ -267,6 +260,14 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (_ ctrl.Re
 	}
 	if isPaused, requeue, err := paused.EnsurePausedCondition(ctx, r.Client, cluster, lcp); err != nil || isPaused || requeue {
 		return ctrl.Result{}, err
+	}
+	if !lcp.DeletionTimestamp.IsZero() {
+		// Made again after the pause, whose new observedGeneration would
+		// otherwise be a condition to write on the pass that releases the
+		// finalizer.
+		if patchHelper, err = patch.NewHelper(lcp, r.Client); err != nil {
+			return ctrl.Result{}, err
+		}
 	}
 	defer func() {
 		reterr = errors.Join(reterr, patchHelper.Patch(ctx, lcp, ownedConditions))
@@ -291,6 +292,7 @@ func (r *Reconciler) reconcileNormal(ctx context.Context, cluster *clusterv1.Clu
 		return r.annotate(ctx, lcp, written)
 	}
 	lcp.Status.ExternalManagedControlPlane = new(true)
+	setNotDeleting(lcp)
 
 	current, err := r.currentControlPlane(ctx, lcp, cluster.Name)
 	if err != nil {
@@ -365,7 +367,7 @@ func (r *Reconciler) applyControlPlane(ctx context.Context, cluster *clusterv1.C
 	}
 	delete(spec, "controlPlaneEndpoint")
 	network := cluster.Spec.ClusterNetwork
-	spec["network"], err = runtime.DefaultUnstructuredConverter.ToUnstructured(&lodiav1alpha1.Network{
+	spec["networking"], err = runtime.DefaultUnstructuredConverter.ToUnstructured(&lodiav1alpha1.Networking{
 		ServiceCIDRs:  cidrs(network.Services.CIDRBlocks),
 		PodCIDRs:      cidrs(network.Pods.CIDRBlocks),
 		ClusterDomain: lodiav1alpha1.Hostname(network.ServiceDomain),
@@ -510,6 +512,7 @@ func (r *Reconciler) refuseCopy(ctx context.Context, lcp *v1alpha1.LodiaControlP
 	setDown(lcp, v1alpha1.CopyOfAnotherObjectReason, fmt.Sprintf(
 		"this is a copy of another LodiaControlPlane: %s names the UID %q, not its own, and no ControlPlane is built for it; remove the annotation to build a new, empty one",
 		v1alpha1.UIDAnnotation, uid))
+	setNotDeleting(lcp)
 	return patchHelper.Patch(ctx, lcp, ownedConditions)
 }
 
@@ -557,36 +560,121 @@ func (e *controlledElsewhereError) Error() string {
 // Lodia's own finalizer decides. Lodia admits the delete only once confirmed,
 // and the provider confirms it only while the Cluster is being deleted; a
 // refusal waits, as the other waits do, for an event of the Cluster or of the
-// ControlPlane.
+// ControlPlane. Deleting says what the pass waits for.
 func (r *Reconciler) reconcileDelete(ctx context.Context, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane) error {
 	cp, err := r.currentControlPlane(ctx, lcp, cluster.Name)
 	var elsewhere *controlledElsewhereError
 	switch {
 	case cp == nil && (err == nil || errors.As(err, &elsewhere)):
-		controllerutil.RemoveFinalizer(lcp, v1alpha1.Finalizer)
+		completeDeletion(lcp)
 		return nil
 	case err != nil:
-		return err
+		return reportDeletionError(lcp, err)
 	}
 	if cp.GetDeletionTimestamp().IsZero() {
 		uid := cp.GetUID()
 		if !cluster.DeletionTimestamp.IsZero() {
 			if err := r.confirm(ctx, cp); err != nil {
-				return err
+				return reportDeletionError(lcp, err)
 			}
 		}
 		switch err := r.Delete(ctx, cp, client.Preconditions{UID: &uid}); {
 		case apierrors.IsForbidden(err) && cluster.DeletionTimestamp.IsZero():
-			setDown(lcp, clusterv1.DeletingReason, fmt.Sprintf(
+			setDeleting(lcp, v1alpha1.DeletionNotConfirmedReason, fmt.Sprintf(
 				"ControlPlane %s is not deleted, since the provider confirms its delete only while Cluster %s is being deleted: delete the Cluster, or confirm the ControlPlane by hand; the API server answered: %v",
 				cp.GetName(), cluster.Name, err))
 			return nil
 		case err != nil && !apierrors.IsNotFound(err):
+			return reportDeletionError(lcp, err)
+		}
+	}
+	setDeleting(lcp, v1alpha1.WaitingForControlPlaneDeletionReason, waitingFor(cp))
+	return nil
+}
+
+// reconcileDeleteWithoutCluster releases the finalizer once the Cluster is
+// gone: the garbage collector then deletes the ControlPlane and the copies,
+// which this object owns. Lodia admits its delete of the ControlPlane only once
+// confirmed, and a confirmation written after the collector's refusal does not
+// wake it. Without the owner reference the pass waits for the one Cluster API
+// writes, and confirms nothing.
+func (r *Reconciler) reconcileDeleteWithoutCluster(ctx context.Context, lcp *v1alpha1.LodiaControlPlane, clusterIsGone bool) (reterr error) {
+	// Without the owner reference the Cluster may still exist, and its pause is
+	// not read here.
+	if clusterIsGone || annotations.HasPaused(lcp) {
+		if isPaused, requeue, err := paused.EnsurePausedCondition(ctx, r.Client, nil, lcp); err != nil || isPaused || requeue {
 			return err
 		}
 	}
-	setDown(lcp, clusterv1.DeletingReason, fmt.Sprintf("waiting for ControlPlane %s to be deleted", cp.GetName()))
+	// Made after the pause, as in Reconcile.
+	patchHelper, err := patch.NewHelper(lcp, r.Client)
+	if err != nil {
+		return err
+	}
+	defer func() {
+		reterr = errors.Join(reterr, patchHelper.Patch(ctx, lcp, ownedConditions))
+	}()
+
+	if !clusterIsGone && controllerutil.ContainsFinalizer(lcp, v1alpha1.Finalizer) {
+		setDeleting(lcp, v1alpha1.WaitingForOwnerReferenceReason, fmt.Sprintf(
+			"the owner reference to the Cluster is missing, and the provider deletes nothing without it: Cluster API writes it again while the Cluster exists and is not paused; if the Cluster is gone, confirm the delete of its ControlPlane by hand with the annotation %s=true, and remove the finalizer %s",
+			lodiav1alpha1.DeletionConfirmedAnnotation, v1alpha1.Finalizer))
+		return nil
+	}
+	if clusterIsGone {
+		if err := r.confirmTheGoneClustersControlPlane(ctx, lcp); err != nil {
+			return reportDeletionError(lcp, err)
+		}
+	}
+	completeDeletion(lcp)
 	return nil
+}
+
+// completeDeletion writes conditions only to an object that another finalizer
+// keeps: the patch helper sends them before the finalizer's removal, and the
+// event of that write starts a pass that fails on an object already gone.
+func completeDeletion(lcp *v1alpha1.LodiaControlPlane) {
+	controllerutil.RemoveFinalizer(lcp, v1alpha1.Finalizer)
+	if len(lcp.Finalizers) > 0 {
+		setDeleting(lcp, clusterv1.DeletionCompletedReason, "Deletion completed")
+	}
+}
+
+// waitingFor is Lodia's Ready of a ControlPlane that is being deleted, once
+// it says Deleting, which only a deletion writes, at whatever generation: a
+// spec edit during a deletion must not make the message flap. Any other Ready
+// was written before the deletion.
+func waitingFor(cp *unstructured.Unstructured) string {
+	if !cp.GetDeletionTimestamp().IsZero() {
+		lodia := &lodiav1alpha1.ControlPlane{}
+		if runtime.DefaultUnstructuredConverter.FromUnstructured(cp.Object, lodia) == nil {
+			if ready := meta.FindStatusCondition(lodia.Status.Conditions, lodiav1alpha1.ConditionReady); ready != nil && ready.Reason == lodiav1alpha1.ReasonDeleting {
+				return fmt.Sprintf("ControlPlane %s/%s: %s", cp.GetNamespace(), cp.GetName(), ready.Message)
+			}
+		}
+	}
+	return fmt.Sprintf("waiting for ControlPlane %s/%s to be deleted", cp.GetNamespace(), cp.GetName())
+}
+
+func setNotDeleting(lcp *v1alpha1.LodiaControlPlane) {
+	conditions.Set(lcp, metav1.Condition{Type: clusterv1.DeletingCondition, Status: metav1.ConditionFalse, Reason: clusterv1.NotDeletingReason})
+}
+
+func setDeleting(lcp *v1alpha1.LodiaControlPlane, reason, message string) {
+	setDown(lcp, clusterv1.DeletingReason, deletingMessage)
+	conditions.Set(lcp, metav1.Condition{Type: clusterv1.DeletingCondition, Status: metav1.ConditionTrue, Reason: reason, Message: message})
+}
+
+// reportDeletionError names a refusal of the API server, which the owner can
+// fix, and keeps any other error's text in the log, as KubeadmControlPlane
+// does.
+func reportDeletionError(lcp *v1alpha1.LodiaControlPlane, err error) error {
+	if apierrors.IsForbidden(err) || apierrors.IsInvalid(err) {
+		setDeleting(lcp, v1alpha1.RefusedReason, err.Error())
+	} else {
+		setDeleting(lcp, clusterv1.InternalErrorReason, "Please check controller logs for errors")
+	}
+	return err
 }
 
 func (r *Reconciler) confirmTheGoneClustersControlPlane(ctx context.Context, lcp *v1alpha1.LodiaControlPlane) error {

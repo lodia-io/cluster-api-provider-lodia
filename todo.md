@@ -8,10 +8,10 @@
   After `v0.1.0`, restate the pre-releases where they are stated:
   - the status line of `README.md`;
   - `docs/decisions/releases-through-clusterctl.md`, including its line on a pushed tag, which names the next pre-release;
-  - `docs/README.md`: the index line for that decision, the sentence on `latest` while every release is a pre-release, and `v0.1.0-alpha.2` as the pinned version of the `--control-plane` example and as `spec.version` of the operator's provider;
+  - `docs/README.md`: the index line for that decision, the sentence on `latest` while every release is a pre-release, and `v0.1.0-alpha.5` as the pinned version of the `--control-plane` example and as `spec.version` of the operator's provider;
   - `CONTRIBUTING.md`'s "When a run fails": its bullet on a cause inside the commit, which names the next pre-release while the line has only pre-releases, and its bullet on a refused tag, whose answer is the next version of the same line, `v0.1.0-alpha.2` after `v0.1.0-alpha.1`, and never a stable release before `v0.1.0` is due.
 - Compare `.golangci.yml` with Lodia's copy at `LODIA_COMMIT` in `verify` and fail on any difference, once Lodia's file is the canonical one again.
-  Lodia's copy still differs by an exclusion of gosec for `internal/testenv/`, which [Lodia's todo](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/todo.md?plain=1#L224-L225) moves to `//nolint:gosec` at its sites, and by the first lines of its header, which the provider words for itself.
+  Lodia's copy differs by `modernize`'s `disable: [embedlit]`, and by the first lines of its header, which the provider words for itself.
 - Ship the kubeadm bootstrap provider's access to `LodiaControlPlane`s (`config/rbac/kubeadm_bootstrap_role.yaml`, `config/rbac/kubeadm_bootstrap_role_binding.yaml` and their lines in `config/rbac/kustomization.yaml`) as a role that the kubeadm bootstrap provider aggregates, without a binding of the provider's own.
   The access stays: [`docs/decisions/kubeadm-bootstrap-grant.md`](docs/decisions/kubeadm-bootstrap-grant.md) says why the provider needs it.
   The binding is the workaround: it grants `get` to the user `system:serviceaccount:${LODIA_KUBEADM_BOOTSTRAP_SA_NAMESPACE}:${LODIA_KUBEADM_BOOTSTRAP_SA_NAME}` because that provider's ClusterRole [aggregates no role](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/bootstrap/kubeadm/config/rbac/kustomization.yaml#L1-L6), and clusterctl [sets](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/components.go#L349-L361) the namespace of every namespaced subject to the provider's own, so a ServiceAccount subject would name an account that does not exist.
@@ -20,7 +20,7 @@
   The binding that the render drops, `cluster-api-provider-lodia-capi-kubeadm-bootstrap-lodia-controlplane`, stays too: say in the release notes that it stays in every management cluster that clusterctl upgrades, and is to be deleted by hand.
   The comparison of `make verify` fails on a render that drops it, since clusterctl would leave it behind, so that change adds an allowance for it to `test/components/upgrade.go`, with the release note.
 - Ask for the provider's place in clusterctl's built-in list ([the contract's rules for names](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L34-L82)), once Lodia has its first release and the provider has `v0.1.0`.
-  Lodia's newest release is the pre-release `v0.1.0-alpha.2`, which the provider pins (`gh release list -R lodia-io/lodia`).
+  Lodia's newest release is the pre-release `v0.1.0-alpha.3`, which the provider pins (`gh release list -R lodia-io/lodia`).
   The issue is the owner's to open, and the name the list takes is settled there; installations under `lodia` keep working through their `providers:` entry, and `clusterctl delete` and `init` align them with the list.
   A name other than `lodia` also needs the label in `config/default/kustomization.yaml` changed.
   Then the `providers:` entry and the operator's `fetchConfig.url` in `docs/README.md` go.
@@ -31,6 +31,3 @@
   That test holds the flag names meanwhile.
 - Weigh a `RollingOut` condition on the `LodiaControlPlane`, which Cluster API reads into the `Cluster`'s `RollingOut` ([control-plane.md](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L743-L744), [cluster_controller_status.go](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_status.go#L903-L911)), for a change Lodia's `Progressing` reports as rolling or as stopped.
   Cluster API's status proposal surfaces a blocked operation in that operation's own condition ([proposal](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/proposals/20240916-improve-status-in-CAPI-resources.md?plain=1#L1041-L1043)), while the provider's `Ready` names what stops a change ([status-mirrors-lodia](docs/decisions/status-mirrors-lodia.md)).
-- Name what holds Lodia's deletion in the `Deleting` message of the `LodiaControlPlane`, which says only that the provider waits for the `ControlPlane` (`reconcileDelete` in `internal/controller/lodiacontrolplane.go`).
-  Since Lodia #155 the deletion holds for as long as a store refuses the snapshots' delete, with the step and the store's answer in the message of the `ControlPlane`'s `DatastoreReady` ([Delete a cluster](https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/operations.md?plain=1#L94-L122)).
-  Waits for the owner's call on copying that message into the provider's.

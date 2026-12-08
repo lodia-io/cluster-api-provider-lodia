@@ -11,6 +11,7 @@ Decided 2026-10-26; `Ready` names what Lodia's `Progressing` gives the owner to 
 - `status.initialization.controlPlaneInitialized` is set the first time Lodia's `Ready` is `True`, at any generation, on a pass that has copied both Secrets, and is never cleared.
 - `status.versions` and `status.version` come from Lodia's `status.kubernetes.version`, once Lodia reports one; `versions` holds that one entry.
 - There is no `spec.replicas`, no scale subresource, no `status.selector` and none of the counters.
+- While the `LodiaControlPlane` itself is being deleted, unless paused, `Ready` and `Available` are `False`, `Deleting` with one fixed message and mirror nothing, and `Deleting` says what holds the deletion ([deleting-says-what-holds-the-deletion](deleting-says-what-holds-the-deletion.md)).
 - The provider's own reasons, the verdicts it writes where it cannot write, are in [the condition table](../README.md#lodiacontrolplane).
 
 ## Why
@@ -19,7 +20,7 @@ Decided 2026-10-26; `Ready` names what Lodia's `Progressing` gives the owner to 
   It mirrors `Ready` into the `Cluster`'s deprecated v1beta1 `ControlPlaneReady`, which nothing acts on ([mirror][cl-cp-ready], [getter][v1beta1-getter]), and `clusterctl describe` lists it among the shown conditions, with `Available` on the control plane's row ([row][tree-row], [conditions][tree-conditions]).
 - Cluster API's status proposal drops `Ready` from higher-level objects, a control plane among them, for `Available` ([proposal][capi-ready]); the provider keeps `Ready` as a condition of its own.
 - `Available` says that the tenant serves, and a version step's progress is `status.version` ([a version in status](../README.md#a-version-in-status)).
-  `Ready` `True` is Lodia's `Ready` `True` at the current generation, "available with every change taken up" in Lodia's words ([Lodia's rule][lo-ref-ready-generation]), with nothing the owner has to fix.
+  `Ready` `True` is Lodia's `Ready` `True` at the current generation, "available with every change taken up" in Lodia's words ([Lodia's rule][lo-ref-ready-generation]), with nothing that `Progressing` gives the owner to fix; a change of the ServiceAccount issuer that Lodia keeps back, `DiscoveryUnsupported` or `TooManyIssuers` on `APIServerReady`, leaves it `True` ([Ready][lo-ref-ready]).
 - Lodia's `Ready` does not name what the owner has to fix: under a refusal while the tenant serves it stays `True` with the refusal's reason at the generation it describes, the older one for as long as an owner's refused edit stands ([refusals][lo-ref-refusals], [Ready][lo-ref-ready], [independent-controllers][lo-independent]), and a version step that stops leaves it as it is ([readiness][lo-independent-availability], [a step that fails][lo-upgrade-fails]).
   Lodia's `Progressing` names it at the object's generation ([newCondition][lo-new-condition], [Progressing][lo-ref-progressing]); under `Failed` its message is the type, reason and message of the condition that stops the change ([quoted][lo-quoted]).
   So one rule names every state that Lodia's `Progressing` gives the owner to fix, whatever Lodia's `Ready` is but a part that does not serve at the current generation.
@@ -73,21 +74,21 @@ Decided 2026-10-26; `Ready` names what Lodia's `Progressing` gives the owner to 
 <!-- Lodia at f91168b -->
 [lo-ref-kubernetes]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/api/controlplane.md?plain=1#L78
 
-<!-- Lodia at a4904b3, v0.1.0-alpha.2 -->
-[lo-ref-refusals]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/api/controlplane.md?plain=1#L123
-[lo-ref-progressing]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/api/controlplane.md?plain=1#L144
-[lo-ref-ready]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/api/controlplane.md?plain=1#L148
-[lo-ref-ready-generation]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/api/controlplane.md?plain=1#L150
-[lo-ref-progressing-order]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/api/controlplane.md?plain=1#L152
-[lo-independent]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/decisions/independent-controllers.md?plain=1#L62-L69
-[lo-independent-availability]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/decisions/independent-controllers.md?plain=1#L55-L57
-[lo-upgrade-fails]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L38
-[lo-quoted]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/internal/controller/lifecycle/decide.go#L652-L657
-[lo-decide-deleting]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/internal/controller/lifecycle/decide.go#L111-L112
-[lo-new-condition]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/internal/controller/lifecycle/lifecycle.go#L382-L384
-[lo-ready-also]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/internal/controller/lifecycle/lifecycle.go#L334-L342
-[lo-awaited]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/api/v1alpha1/conditions.go#L28-L31
-[lo-unsupported-target]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/internal/controller/lifecycle/decide.go#L251-L259
-[lo-waiting-target]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/internal/controller/workloads/workloads.go#L471-L477
-[lo-target-unset]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/internal/controller/workloads/workloads.go#L655-L657
-[lo-no-address]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/internal/controller/workloads/workloads.go#L1391-L1392
+<!-- Lodia at acd22a7, v0.1.0-alpha.3 -->
+[lo-ref-refusals]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L127
+[lo-ref-progressing]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L148
+[lo-ref-ready]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L152
+[lo-ref-ready-generation]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L154
+[lo-ref-progressing-order]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L156
+[lo-independent]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/independent-controllers.md?plain=1#L63-L70
+[lo-independent-availability]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/independent-controllers.md?plain=1#L56-L58
+[lo-upgrade-fails]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L38
+[lo-quoted]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/internal/controller/lifecycle/decide.go#L683-L688
+[lo-decide-deleting]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/internal/controller/lifecycle/decide.go#L111-L113
+[lo-new-condition]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/internal/controller/lifecycle/lifecycle.go#L393-L395
+[lo-ready-also]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/internal/controller/lifecycle/lifecycle.go#L345-L353
+[lo-awaited]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/api/v1alpha1/conditions.go#L28-L31
+[lo-unsupported-target]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/internal/controller/lifecycle/decide.go#L282-L290
+[lo-waiting-target]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/internal/controller/workloads/workloads.go#L527-L533
+[lo-target-unset]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/internal/controller/workloads/workloads.go#L794-L796
+[lo-no-address]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/internal/controller/workloads/workloads.go#L1595-L1596

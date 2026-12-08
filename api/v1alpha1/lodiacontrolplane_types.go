@@ -23,7 +23,8 @@ const UIDAnnotation = "controlplane.lodia.io/uid"
 // the ControlPlane's.
 const (
 	// RefusedReason: the API server refuses the ControlPlane or a Secret the
-	// provider writes; the message is the server's.
+	// provider writes, or, on Deleting, a read or a write of the deletion; the
+	// message is the server's.
 	RefusedReason = "Refused"
 
 	// ObjectsControlledElsewhereReason: the ControlPlane or a Secret the
@@ -39,6 +40,24 @@ const (
 	// another object in UIDAnnotation; the provider builds no ControlPlane or
 	// Secret for it.
 	CopyOfAnotherObjectReason = "CopyOfAnotherObject"
+)
+
+// The reasons of Deleting that are the provider's own, beside RefusedReason
+// and Cluster API's NotDeleting, InternalError and DeletionCompleted.
+const (
+	// WaitingForControlPlaneDeletionReason: the ControlPlane is deleted or
+	// being deleted; the message is Lodia's Ready's, once it says Deleting,
+	// with the ControlPlane named.
+	WaitingForControlPlaneDeletionReason = "WaitingForControlPlaneDeletion"
+
+	// DeletionNotConfirmedReason: Lodia refuses the delete of the ControlPlane,
+	// which the provider confirms only for the deletion of its Cluster; the
+	// message names the remedy and holds the server's answer.
+	DeletionNotConfirmedReason = "DeletionNotConfirmed"
+
+	// WaitingForOwnerReferenceReason: the LodiaControlPlane has no owner
+	// reference to its Cluster, and the provider deletes nothing without it.
+	WaitingForOwnerReferenceReason = "WaitingForOwnerReference"
 )
 
 // LodiaControlPlane is a Cluster API control plane served by one Lodia
@@ -76,7 +95,7 @@ type LodiaControlPlaneList struct {
 	Items           []LodiaControlPlane `json:"items"`
 }
 
-// LodiaControlPlaneSpec is the ControlPlane's spec but its network, which
+// LodiaControlPlaneSpec is the ControlPlane's spec but its networking, which
 // comes from the Cluster, and its pause, which stays the ControlPlane's.
 // +kubebuilder:validation:XValidation:rule="has(self.restoreFrom) == has(oldSelf.restoreFrom)",message="restoreFrom can be set only when the ControlPlane is created, and never removed"
 type LodiaControlPlaneSpec struct {
@@ -107,7 +126,9 @@ type LodiaControlPlaneStatus struct {
 	// ControlPlane's Ready while it is False at its current generation with a
 	// reason that does not start with WaitingFor, else its Progressing while it
 	// names what the owner has to fix, else its Ready at its current generation,
-	// unless the provider cannot write its objects; and Paused.
+	// unless the provider cannot write its objects; Deleting, which says what
+	// holds the deletion of the LodiaControlPlane, while Ready and Available
+	// point to it; and Paused.
 	// +optional
 	// +listType=map
 	// +listMapKey=type

@@ -9,7 +9,7 @@ Decided 2026-10-26.
 - The provider records the UID the object had when it first reconciled it in the annotation `controlplane.lodia.io/uid`.
   The annotation is written only when absent, together with `block-move` and before the first apply of the `ControlPlane`, in one patch locked on the resourceVersion that the pass read; a pass whose patch did not land applies nothing.
 - Every pass compares the annotation with the object's UID, and with nothing else, before every other step, the one that writes `block-move` included.
-  A `LodiaControlPlane` that is not being deleted and whose annotation names another UID gets `Ready` and `Available` `False` with the reason `CopyOfAnotherObject`, and nothing else is written to it: neither a finalizer, a `Paused` condition, an annotation, a `ControlPlane` nor a Secret.
+  A `LodiaControlPlane` that is not being deleted and whose annotation names another UID gets `Ready` and `Available` `False` with the reason `CopyOfAnotherObject` and `Deleting` `False` with `NotDeleting`, and nothing else is written to it: neither a finalizer, a `Paused` condition, an annotation, a `ControlPlane` nor a Secret.
 - A copy that is being deleted skips the refusal, so that its finalizer can go.
   Its deletion removes only its own finalizer, and a `ControlPlane` of the same name stays.
 - An object created from a manifest never carries the annotation, so a `Cluster` recreated from GitOps is not refused.

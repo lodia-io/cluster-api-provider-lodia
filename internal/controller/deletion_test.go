@@ -43,7 +43,10 @@ func TestDeletingTheClusterConfirmsAndDeletesTheControlPlaneAndWaitsUntilItIsGon
 			return errors.New("the ControlPlane is not being deleted")
 		}
 		get(t, lcp)
-		return ready(lcp, metav1.ConditionFalse, clusterv1.DeletingReason, "waiting for ControlPlane gamma to be deleted")
+		if err := ready(lcp, metav1.ConditionFalse, clusterv1.DeletingReason, pointsToDeleting); err != nil {
+			return err
+		}
+		return deletingIs(lcp, v1alpha1.WaitingForControlPlaneDeletionReason, "waiting for ControlPlane "+ns+"/gamma to be deleted")
 	})
 	if got := cp.Annotations[lodiav1alpha1.DeletionConfirmedAnnotation]; got != "true" {
 		t.Errorf("%s is %q", lodiav1alpha1.DeletionConfirmedAnnotation, got)
@@ -122,12 +125,15 @@ func startDeletingTheCluster(t *testing.T, cluster *clusterv1.Cluster) {
 }
 
 func refused(lcp *v1alpha1.LodiaControlPlane, cluster *clusterv1.Cluster) error {
-	if err := ready(lcp, metav1.ConditionFalse, clusterv1.DeletingReason, fmt.Sprintf(
+	if err := ready(lcp, metav1.ConditionFalse, clusterv1.DeletingReason, pointsToDeleting); err != nil {
+		return err
+	}
+	if err := deletingIs(lcp, v1alpha1.DeletionNotConfirmedReason, fmt.Sprintf(
 		"ControlPlane %s is not deleted, since the provider confirms its delete only while Cluster %s is being deleted: delete the Cluster, or confirm the ControlPlane by hand; the API server answered: ",
 		cluster.Name, cluster.Name)); err != nil {
 		return err
 	}
-	return ready(lcp, metav1.ConditionFalse, clusterv1.DeletingReason, fmt.Sprintf(
+	return deletingIs(lcp, v1alpha1.DeletionNotConfirmedReason, fmt.Sprintf(
 		"kubectl annotate controlplane %s --namespace %s --overwrite %s=true", cluster.Name, cluster.Namespace, lodiav1alpha1.DeletionConfirmedAnnotation))
 }
 
@@ -197,7 +203,10 @@ func TestARefusedDeleteGoesOnOnceTheClusterIsDeletedOrTheControlPlaneConfirmed(t
 					return errors.New("the ControlPlane is not being deleted")
 				}
 				get(t, lcp)
-				return ready(lcp, metav1.ConditionFalse, clusterv1.DeletingReason, "waiting for ControlPlane refused to be deleted")
+				if err := ready(lcp, metav1.ConditionFalse, clusterv1.DeletingReason, pointsToDeleting); err != nil {
+					return err
+				}
+				return deletingIs(lcp, v1alpha1.WaitingForControlPlaneDeletionReason, "waiting for ControlPlane "+ns+"/refused to be deleted")
 			})
 		})
 	}
@@ -287,6 +296,9 @@ func TestADeletedLodiaControlPlaneWithoutTheOwnerReferenceWaitsForIt(t *testing.
 		if _, ok := cp.Annotations[lodiav1alpha1.DeletionConfirmedAnnotation]; ok || !cp.DeletionTimestamp.IsZero() {
 			t.Fatalf("the ControlPlane was confirmed or deleted: annotations %v, deletion %v", cp.Annotations, cp.DeletionTimestamp)
 		}
+		deletingSays(t, lcp, metav1.ConditionTrue, v1alpha1.WaitingForOwnerReferenceReason,
+			"the owner reference to the Cluster is missing, and the provider deletes nothing without it: Cluster API writes it again while the Cluster exists and is not paused; if the Cluster is gone, confirm the delete of its ControlPlane by hand with the annotation lodia.io/deletion-confirmed=true, and remove the finalizer controlplane.lodia.io/lodiacontrolplane")
+		readyAndAvailablePointToDeleting(t, lcp)
 	}
 
 	updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.OwnerReferences = owners })
@@ -381,6 +393,9 @@ func TestAReadErrorWhileDeletingKeepsTheFinalizer(t *testing.T) {
 	if !controllerutil.ContainsFinalizer(lcp, v1alpha1.Finalizer) {
 		t.Errorf("finalizers %v", lcp.Finalizers)
 	}
+	if err := deletingIs(lcp, clusterv1.InternalErrorReason, "Please check controller logs for errors"); err != nil {
+		t.Error(err)
+	}
 	get(t, cp)
 	if !cp.DeletionTimestamp.IsZero() {
 		t.Error("the ControlPlane is being deleted")
@@ -416,6 +431,12 @@ func TestAFailedDeleteIsReturnedAndKeepsTheFinalizer(t *testing.T) {
 	if !controllerutil.ContainsFinalizer(lcp, v1alpha1.Finalizer) {
 		t.Errorf("finalizers %v", lcp.Finalizers)
 	}
+	if err := deletingIs(lcp, clusterv1.InternalErrorReason, "Please check controller logs for errors"); err != nil {
+		t.Error(err)
+	}
+	if err := ready(lcp, metav1.ConditionFalse, clusterv1.DeletingReason, pointsToDeleting); err != nil {
+		t.Error(err)
+	}
 	get(t, cp)
 	if !cp.DeletionTimestamp.IsZero() {
 		t.Error("the ControlPlane is being deleted")
@@ -440,13 +461,19 @@ func TestAForbiddenDeleteWhileTheClusterIsDeletedIsReturnedForARetry(t *testing.
 	if err := k8s.Delete(t.Context(), lcp); err != nil {
 		t.Fatal(err)
 	}
+	answer := apierrors.NewForbidden(schema.GroupResource{Group: "lodia.io", Resource: "controlplanes"}, cluster.Name, nil)
 	forbidden := direct(t, interceptor.Funcs{
-		Delete: func(context.Context, client.WithWatch, client.Object, ...client.DeleteOption) error {
-			return apierrors.NewForbidden(schema.GroupResource{Group: "lodia.io", Resource: "controlplanes"}, cluster.Name, nil)
-		},
+		Delete: func(context.Context, client.WithWatch, client.Object, ...client.DeleteOption) error { return answer },
 	})
 	if err := pass(t.Context(), forbidden, lcp); !apierrors.IsForbidden(err) {
 		t.Fatalf("the pass returned %v, want the refusal returned for a retry", err)
+	}
+	get(t, lcp)
+	if err := deletingIs(lcp, v1alpha1.RefusedReason, answer.Error()); err != nil {
+		t.Error(err)
+	}
+	if err := ready(lcp, metav1.ConditionFalse, clusterv1.DeletingReason, pointsToDeleting); err != nil {
+		t.Error(err)
 	}
 }
 

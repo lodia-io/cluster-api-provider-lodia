@@ -223,7 +223,6 @@ func (in *LodiaControlPlaneTemplateResource) DeepCopy() *LodiaControlPlaneTempla
 func (in *LodiaControlPlaneTemplateResourceSpec) DeepCopyInto(out *LodiaControlPlaneTemplateResourceSpec) {
 	*out = *in
 	out.HighAvailability = in.HighAvailability
-	out.Datastore = in.Datastore
 	in.Endpoint.DeepCopyInto(&out.Endpoint)
 	if in.APIServer != nil {
 		in, out := &in.APIServer, &out.APIServer

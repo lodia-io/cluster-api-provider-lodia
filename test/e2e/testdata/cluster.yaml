@@ -42,8 +42,7 @@ metadata:
   namespace: capi-join
 spec:
   version: ${KUBERNETES_VERSION}
-  datastore:
-    className: e2e-capi
+  datastoreClassName: e2e-capi
   endpoint:
     nodePort: {}
   addons:

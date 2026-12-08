@@ -55,5 +55,5 @@ Decided 2026-11-11.
 <!-- controller-runtime, kubeadm, Kubernetes -->
 [cr-timeout]: https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.2/pkg/config/controller.go#L96-L98
 
-<!-- Lodia at 4bb6047 -->
-[lo-workers]: https://github.com/lodia-io/lodia/blob/4bb6047b2c8222d7566f8fd64e96214a4ce2c838/docs/README.md?plain=1#L552
+<!-- Lodia at acd22a7, v0.1.0-alpha.3 -->
+[lo-workers]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/README.md?plain=1#L649

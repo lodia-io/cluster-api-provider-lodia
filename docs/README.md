@@ -8,7 +8,7 @@ Workers join through Cluster API's kubeadm bootstrap provider (CABPK) with the b
 `LodiaControlPlaneTemplate` holds the same spec, but the version, `controlPlaneEndpoint` and `restoreFrom`, for ClusterClasses.
 
 Go, controller-runtime; the manager runs as a Deployment of one replica (`cluster-api-provider-lodia-system`, leader election) on a management cluster that runs Lodia and Cluster API.
-Pinned sources: Cluster API [v1.15.0-beta.0] (a3b7b6f); kubeadm and Kubernetes v1.37.2, as `k8s.io/*` v0.37.2 in `go.mod`; and Lodia's API module at its release [v0.1.0-alpha.2](https://github.com/lodia-io/lodia/releases/tag/v0.1.0-alpha.2) (a4904b3).
+Pinned sources: Cluster API [v1.15.0-beta.0] (a3b7b6f); kubeadm and Kubernetes v1.37.2, as `k8s.io/*` v0.37.2 in `go.mod`; and Lodia's API module at its release [v0.1.0-alpha.3](https://github.com/lodia-io/lodia/releases/tag/v0.1.0-alpha.3) (acd22a7).
 
 ## What it owns
 
@@ -18,7 +18,7 @@ Pinned sources: Cluster API [v1.15.0-beta.0] (a3b7b6f); kubeadm and Kubernetes v
 | Lodia's `ControlPlane` of the `Cluster` | one, named after the `Cluster` and in its namespace, built from the spec and the `Cluster`'s network, and confirmed for deletion only when the `Cluster` is deleted ([decision](decisions/a-controlplane-is-confirmed-only-for-its-clusters-deletion.md)) |
 | `<cluster>-kubeconfig` and `<cluster>-ca` | the copies of Lodia's admin kubeconfig and cluster CA that Cluster API reads |
 | the finalizer `controlplane.lodia.io/lodiacontrolplane` and two annotations | `clusterctl.cluster.x-k8s.io/block-move` and `controlplane.lodia.io/uid`, on the `LodiaControlPlane` |
-| the contract's endpoint and status | `spec.controlPlaneEndpoint`, and the initialization, versions, `Available` and `Ready` of the `LodiaControlPlane`, from Lodia's; `Paused` is Cluster API's pause |
+| the contract's endpoint and status | `spec.controlPlaneEndpoint`, and the initialization, versions, `Available`, `Ready` and `Deleting` of the `LodiaControlPlane`, from Lodia's; `Paused` is Cluster API's pause |
 
 And deliberately not: Machines, which the MachineSet controller creates; the `Cluster` and the InfraCluster, which the provider never writes; Lodia's own pause, which stays a break-glass switch on the `ControlPlane`.
 
@@ -36,7 +36,7 @@ Contract v1beta2 ([rules][cp-rules]).
 | ✓ | `spec.version`; the version in `status.versions` (preferred) or `status.version` (read when `versions` is absent, dropped by the next contract version) | both, from `status.kubernetes.version`; `versions` holds that one entry | [version][cp-version], [CurrentStatusVersion][ct-current] |
 | ✓ | `status.initialization.controlPlaneInitialized` | set once, never cleared ([decision](decisions/status-mirrors-lodia.md)) | [initialization][cp-init] |
 | ✓ | `status.externalManagedControlPlane`, written for managed control planes with Machines | always `true` ([why](decisions/one-lodia-controlplane-per-cluster.md#why)) | [rule][cp-extmanaged] |
-| ✓ | conditions: `Available` is mirrored into the Cluster's `ControlPlaneAvailable` and must hold through disruption | `Available` mirrors Lodia's `Reachable`; `Ready` and `Paused` beside it ([conditions](#lodiacontrolplane)) | [conditions][cp-conditions], [mirror][cs-available] |
+| ✓ | conditions: `Available` is mirrored into the Cluster's `ControlPlaneAvailable` and must hold through disruption | `Available` mirrors Lodia's `Reachable`; `Ready`, `Deleting` and `Paused` beside it ([conditions](#lodiacontrolplane)) | [conditions][cp-conditions], [mirror][cs-available] |
 | ✓ | no terminal failure fields | none | [terminal failures][cp-failures] |
 | ✓ | `LodiaControlPlaneTemplate` and its list, for ClusterClass | [the objects](#lodiacontrolplanetemplate) | [template][cp-template] |
 | ✓ | `<cluster>-kubeconfig` in the Cluster's namespace, type `cluster.x-k8s.io/secret`, label `cluster.x-k8s.io/cluster-name`, key `value`, short-lived client certificate renewed | Lodia's admin kubeconfig, copied | [kubeconfig][cp-kubeconfig], [consts.go][sec-consts] |
@@ -71,12 +71,13 @@ Validation is CEL in the CRD ([no-admission-webhooks](decisions/no-admission-web
 |---|---|---|
 | `version` | `spec.version` | required; Lodia's pattern `^v1\.(0\|[1-9][0-9]*)\.(0\|[1-9][0-9]*)$` and minor-never-decreases rule ([types][lo-version]); the topology controller writes it from `Cluster.spec.topology.version`, which CAPI only requires to start with `v` and be semver ([webhook][wh-topology-version]), so a pre-release or build suffix is refused here |
 | `controlPlaneEndpoint` | ← `status.endpoint.apiServer.{host,port}` | written by the provider alone; the topology controller leaves it alone while empty ([IgnorePaths][ct-ignore]) |
-| `highAvailability`, `datastore`, `endpoint`, `apiServer`, `controllerManager`, `scheduler`, `addons`, `placement`, `maintenance`, `health`, `serviceAccount`, `restoreFrom` | same field | Lodia's types and rules; the `LodiaControlPlane`'s own apply refuses what they refuse, with Lodia's message, but for the rules that name `network`, which only Lodia's API server applies ([no-admission-webhooks](decisions/no-admission-webhooks.md)) |
-| `endpoint.loadBalancer.host` | same field | Lodia's: the address the tenant is reached at, an IP address or a DNS name that the platform points at the load balancer, and immutable, while `endpoint.loadBalancer.annotations`, `sourceRanges` and `konnectivity.annotations` change on a living tenant and the rest of `endpoint` does not ([field reference][lo-ref-host], [types][lo-endpoint]); Lodia publishes `status.endpoint` once the API server's and konnectivity's addresses exist, which is the first pass only when `host` and `endpoint.loadBalancer.konnectivity.host` name them, and only then is the `LodiaControlPlane`'s `controlPlaneEndpoint` set before the load balancers have addresses ([field reference][lo-ref-endpoint]), while the `Cluster` takes it only once the control plane is initialized ([Cluster controller][cl-cp-endpoint]), which waits for Lodia's `Ready`, `LoadBalancerReady` among its causes ([field reference][lo-ref-ready]); an IP address of another family than the Cluster's first service range, or inside its service or pod ranges, is refused by Lodia's API server and reported as `Refused` ([types][lo-host-network]) |
+| `highAvailability`, `datastoreClassName`, `endpoint`, `apiServer`, `controllerManager`, `scheduler`, `addons`, `placement`, `maintenance`, `health`, `serviceAccount`, `restoreFrom` | same field | Lodia's types and rules; the `LodiaControlPlane`'s own apply refuses what they refuse, with Lodia's message, but for the rules that name `networking`, which only Lodia's API server applies ([no-admission-webhooks](decisions/no-admission-webhooks.md)) |
+| `serviceAccount.discovery` | same field | Lodia's: `Public` makes the issuer `<discovery.url>/<metadata.uid>`, which ends in the UID of Lodia's `ControlPlane`, not of the `LodiaControlPlane`, so that a `LodiaControlPlaneTemplate` that sets it gives each tenant an issuer of its own ([field reference][lo-ref-discovery], [types][lo-discovery]); while Lodia's operator has no `discovery.url`, the issuer stays as it was and `Ready` stays `True`: `APIServerReady` of Lodia's `ControlPlane` says `DiscoveryUnsupported`, and its `status.serviceAccount.issuers` lists the issuers in use ([`Ready`][lo-ref-ready]) |
+| `endpoint.loadBalancer.host` | same field | Lodia's: the address the tenant is reached at, an IP address or a DNS name that the platform points at the load balancer, and immutable, while `endpoint.loadBalancer.annotations`, `loadBalancerSourceRanges` and `konnectivity.annotations` change on a living tenant and the rest of `endpoint` does not ([field reference][lo-ref-host], [types][lo-endpoint]); Lodia publishes `status.endpoint` once the API server's and konnectivity's addresses exist, which is the first pass only when `host` and `endpoint.loadBalancer.konnectivity.host` name them, and only then is the `LodiaControlPlane`'s `controlPlaneEndpoint` set before the load balancers have addresses ([field reference][lo-ref-endpoint]), while the `Cluster` takes it only once the control plane is initialized ([Cluster controller][cl-cp-endpoint]), which waits for Lodia's `Ready`, `LoadBalancerReady` among its causes ([field reference][lo-ref-ready]); an IP address of another family than the Cluster's first service range, or inside its service or pod ranges, is refused by Lodia's API server and reported as `Refused` ([types][lo-host-network]) |
 | `endpoint.loadBalancer.konnectivity.{host, annotations}` | same fields | Lodia's, for konnectivity's own load balancer, `<cluster>-konnectivity`, which the agents dial: `host` is the address the platform points at it, the same as `endpoint.loadBalancer.host` where both share an address, and immutable like it; absent, it is the load balancer's own, which Lodia's endpoint waits for; `annotations` change on a living tenant ([field reference][lo-ref-host], [types][lo-endpoint]); an IP `host` of the family of none of the `Cluster`'s pod ranges, or inside its service or pod ranges, is refused by Lodia's API server and reported as `Refused`, and one that is the advertise address by the `LodiaControlPlane`'s own apply ([rules][lo-konnectivity-rules]) |
-| — | `network.serviceCIDRs` ← `Cluster.spec.clusterNetwork.services.cidrBlocks` | optional on the Cluster ([ClusterNetwork][api-network]); Lodia requires one or two ([types][lo-network]) and never changes them ([rule][lo-network-immutable]), so a Cluster without them, or a change to them, is refused by Lodia's API server and reported as `Refused`; so is a CIDR with bits set beyond its prefix, `10.96.0.1/16` for `10.96.0.0/16` ([CIDR][lo-cidr]), which Cluster API admits, since its validation only parses the block ([webhook][wh-cidr]) |
-| — | `network.podCIDRs` ← `…pods.cidrBlocks` | the same; and so is a pod range narrower than the node mask of its family, 24 for IPv4 and 64 for IPv6 unless `controllerManager.extraArgs` sets it, or an IPv6 one more than 16 bits wider, a node mask size of a family the ranges lack, `node-cidr-mask-size` with two ranges, and a `node-cidr-mask-size` above 32 beside an IPv4 range ([reference][lo-ref-pod-ranges]) |
-| — | `network.clusterDomain` ← `…serviceDomain` | Lodia's default `cluster.local` when unset |
+| — | `networking.serviceCIDRs` ← `Cluster.spec.clusterNetwork.services.cidrBlocks` | optional on the Cluster ([ClusterNetwork][api-network]); Lodia requires one or two ([types][lo-network]) and never changes them ([rule][lo-network-immutable]), so a Cluster without them, or a change to them, is refused by Lodia's API server and reported as `Refused`; so is a CIDR with bits set beyond its prefix, `10.96.0.1/16` for `10.96.0.0/16` ([CIDR][lo-cidr]), which Cluster API admits, since its validation only parses the block ([webhook][wh-cidr]) |
+| — | `networking.podCIDRs` ← `…pods.cidrBlocks` | the same; and so is a pod range narrower than the node mask of its family, 24 for IPv4 and 64 for IPv6 unless `controllerManager.extraArgs` sets it, or an IPv6 one more than 16 bits wider, a node mask size of a family the ranges lack, `node-cidr-mask-size` with two ranges, and a `node-cidr-mask-size` above 32 beside an IPv4 range ([reference][lo-ref-pod-ranges]) |
+| — | `networking.clusterDomain` ← `…serviceDomain` | Lodia's default `cluster.local` when unset |
 | — | `paused` | never written ([decision](decisions/one-lodia-controlplane-per-cluster.md)) |
 | (`Cluster.spec.clusterNetwork.apiServerPort`) | — | ignored: the port is the endpoint mode's ([api-exposure][lo-exposure]) |
 
@@ -88,8 +89,9 @@ Validation is CEL in the CRD ([no-admission-webhooks](decisions/no-admission-web
 
 | condition | written as |
 |---|---|
-| `Available` | a mirror of Lodia's `Reachable` at any generation: status, reason, message; `Unknown`, `NotYetReported` while the `ControlPlane` has none; `False`, `ControlPlaneNotFound` when an initialized `ControlPlane` is gone, `False`, `Deleting` while the provider waits for the `ControlPlane` to go, or while Lodia refuses its delete since the `Cluster` is not being deleted, unless paused, and `False`, `CopyOfAnotherObject` for a copy of another object ([decision](decisions/hosted-control-planes-do-not-move.md)) |
-| `Ready` | a mirror of Lodia's `Ready` while that is `False` at the `ControlPlane`'s current generation with a reason that does not start with `WaitingFor`, a part that does not serve rather than an input awaited, as Lodia counts a load balancer that reports no address, whether it never had one or lost it ([reasons][lo-awaited], [Workloads][lo-no-address]), while `Available` names a failed probe of the endpoint; otherwise `False` with the reason and message of Lodia's `Progressing` while that is `False` at the current generation with `Unsupported`, `Failed`, `MaintenanceFailed` or `TimeZoneUnsupported`, what Lodia gives the owner to fix; otherwise a mirror of Lodia's `Ready` at the current generation, and `Unknown`, `LatestGenerationNotObserved` while it describes an older one; unless the provider cannot write: `Refused` (the API server refuses the `ControlPlane` or a Secret; the message is the server's), `ObjectsControlledElsewhere` (the `ControlPlane`, `<cluster>-kubeconfig` or `<cluster>-ca` exists with another controller, or none, which the message names), `ControlPlaneNotFound` (an initialized `ControlPlane` is gone), `Deleting` (waiting for the `ControlPlane` to go, unless paused, or, while the `Cluster` is not being deleted, the delete refused: the message names the remedy and holds the server's answer), `CopyOfAnotherObject` (the object carries the UID of another in `controlplane.lodia.io/uid`) |
+| `Available` | a mirror of Lodia's `Reachable` at any generation: status, reason, message; `Unknown`, `NotYetReported` while the `ControlPlane` has none; `False`, `ControlPlaneNotFound` when an initialized `ControlPlane` is gone, `False`, `Deleting` during the deletion of the `LodiaControlPlane`, unless paused, with one message for every step of it, `the LodiaControlPlane is being deleted: its condition Deleting says what it waits for`, and `False`, `CopyOfAnotherObject` for a copy of another object ([decision](decisions/hosted-control-planes-do-not-move.md)) |
+| `Ready` | a mirror of Lodia's `Ready` while that is `False` at the `ControlPlane`'s current generation with a reason that does not start with `WaitingFor`, a part that does not serve rather than an input awaited, as Lodia counts a load balancer that reports no address, whether it never had one or lost it ([reasons][lo-awaited], [Workloads][lo-no-address]), while `Available` names a failed probe of the endpoint; otherwise `False` with the reason and message of Lodia's `Progressing` while that is `False` at the current generation with `Unsupported`, `Failed`, `MaintenanceFailed` or `TimeZoneUnsupported`, what Lodia gives the owner to fix; otherwise a mirror of Lodia's `Ready` at the current generation, and `Unknown`, `LatestGenerationNotObserved` while it describes an older one; unless the provider cannot write: `Refused` (the API server refuses the `ControlPlane` or a Secret; the message is the server's), `ObjectsControlledElsewhere` (the `ControlPlane`, `<cluster>-kubeconfig` or `<cluster>-ca` exists with another controller, or none, which the message names), `ControlPlaneNotFound` (an initialized `ControlPlane` is gone), `Deleting` (the `LodiaControlPlane` is being deleted, unless paused, with the message of `Available`), `CopyOfAnotherObject` (the object carries the UID of another in `controlplane.lodia.io/uid`) |
+| `Deleting` | `False`, `NotDeleting`, with no message, while the `LodiaControlPlane` is not being deleted, and for a copy of another object; during its deletion, unless paused, `True` with the step the deletion waits at ([decision](decisions/deleting-says-what-holds-the-deletion.md)): `WaitingForControlPlaneDeletion`, whose message is `ControlPlane <namespace>/<name>: ` and the whole message of Lodia's `Ready` once the `ControlPlane` is being deleted and that `Ready` has the reason `Deleting`, at whatever generation, and `waiting for ControlPlane <namespace>/<name> to be deleted` before it has; `DeletionNotConfirmed` (the delete refused while the `Cluster` is not being deleted: the message names the remedy and holds the server's answer); `Refused` (the API server refuses another read or write of the deletion; the message is the server's); `WaitingForOwnerReference` (the owner reference to the `Cluster` is missing, and the provider deletes nothing without it: the message names the remedy); `InternalError` (any other error, `Please check controller logs for errors`); `DeletionCompleted` (`Deletion completed`: the provider's finalizer is gone, with the `ControlPlane` gone, another controller's, or left to the garbage collector once the `Cluster` is gone; written only while another finalizer keeps the object) |
 | `Paused` | CAPI's pause |
 
 The mirroring is [status-mirrors-lodia](decisions/status-mirrors-lodia.md); the other objects' reasons are [objects-of-another-controller-are-left-alone](decisions/objects-of-another-controller-are-left-alone.md) and [hosted-control-planes-do-not-move](decisions/hosted-control-planes-do-not-move.md).
@@ -143,12 +145,13 @@ While the `ControlPlane` exists and is the provider's, the pass still copies the
 Deletion: CAPI deletes workers first, then the control plane object, and waits for it ([deletion order][cl-delete]).
 Lodia admits the delete of a `ControlPlane` only once it carries `lodia.io/deletion-confirmed: "true"` ([Delete a cluster][lo-delete]), and the provider confirms it only for the deletion of the `Cluster` ([decision](decisions/a-controlplane-is-confirmed-only-for-its-clusters-deletion.md)).
 While the `Cluster` is being deleted, the provider confirms the `ControlPlane`, deletes it and keeps its finalizer until a read past the cache finds the `ControlPlane` gone, which Lodia's `lodia.io/datastore` finalizer decides once the etcd is released, its continuous snapshots deleted or kept, and its volumes reclaimed ([Deletion][lo-deletion]; a paused `ControlPlane` waits for unpause, [field reference][lo-ref-paused]); the Secrets go with their owner.
+The `Deleting` condition of the `LodiaControlPlane` says what it waits for, with the message of Lodia's `Ready`, which names the step ([decision](decisions/deleting-says-what-holds-the-deletion.md)).
 Under a class whose `storage.reclaimPolicy` is `Delete`, Lodia deletes the tenant's continuous snapshots on S3 and S3-compatible stores once nothing writes into their prefix, and under `Retain`, with the class gone, on another provider, or with the annotation `lodia.io/keep-snapshots: "true"` on the `ControlPlane`, it keeps them ([Delete a cluster][lo-delete]).
 The annotation goes by hand on Lodia's `ControlPlane`, which has the `Cluster`'s name, before the `Cluster` is deleted, and the provider's apply names no annotation and its confirmation patches only its own, so it leaves it as set ([`TestTheProviderLeavesLodiasKeepSnapshotsAnnotationAlone`](../internal/controller/contract_test.go), [`TestAPersonsKeepSnapshotsSurvivesTheConfirmation`](../internal/controller/deletion_test.go)).
-A `LodiaControlPlane` deleted while its `Cluster` is not being deleted keeps its finalizer and its `ControlPlane`, whose delete Lodia refuses; `Ready` and `Available` say so and name the remedy, deleting the `Cluster` or confirming the `ControlPlane` by hand.
+A `LodiaControlPlane` deleted while its `Cluster` is not being deleted keeps its finalizer and its `ControlPlane`, whose delete Lodia refuses; `Deleting` says so and names the remedy, deleting the `Cluster` or confirming the `ControlPlane` by hand.
 Unlike another refused write, that refusal ends the pass without an error, so it is not retried with backoff: the event of either remedy starts the pass that deletes the `ControlPlane`.
 Once the `Cluster` is gone, nothing is left to wait for: the provider confirms the `ControlPlane` and then removes its finalizer, and the garbage collector deletes the `ControlPlane` and the copies, which the `LodiaControlPlane` owns.
-A deleting `LodiaControlPlane` without the owner reference waits for it and confirms nothing.
+A deleting `LodiaControlPlane` without the owner reference waits for it and confirms nothing, and `Deleting` says so.
 The `cluster.x-k8s.io/paused` annotation on the `LodiaControlPlane` holds the confirmation and the removal too; with the `Cluster` gone its `spec.paused` cannot be read, so it does not hold them.
 
 ## The manager
@@ -291,7 +294,7 @@ Why a step waits is in the `Progressing` of Lodia's `ControlPlane` ([Progressing
 | names a CAPI `Cluster` can have | a DNS-1035 label of at most 32 characters, CEL ([types][lo-name-cap], [field reference][lo-ref-name]); two Clusters in one namespace can claim one Secret name, as `a-admin-kubeconfig` is Cluster `a-admin`'s kubeconfig and `a`'s `<cp>-admin-kubeconfig` ([names.go][lo-names-kubeconfig]), and whoever comes first keeps the name, and the other reports it | — |
 | types a provider can import | `go.lodia.io/lodia/api`, with the CRDs as `crds.FS`, requires `k8s.io/api` and `k8s.io/apimachinery` v0.35.0, below the v0.37 Cluster API v1.15.0-beta.0 builds on ([go.mod][lo-api-gomod]) | — |
 | replica counts, only with `spec.replicas` | none | not now ([decision](decisions/status-mirrors-lodia.md)) |
-| endpoint, kubeconfig, initialized, network | `status.endpoint.apiServer`, `<cp>-admin-kubeconfig`, `Ready`, `spec.network` | none needed |
+| endpoint, kubeconfig, initialized, network | `status.endpoint.apiServer`, `<cp>-admin-kubeconfig`, `Ready`, `spec.networking` | none needed |
 
 ### A version in status
 
@@ -300,7 +303,7 @@ Either holds every new Machine in the MachineSet preflight `ControlPlaneIsStable
 The [minor step e2e](../test/e2e/README.md#the-minor-step-test) holds that this lasts until Lodia has run every part.
 Without a version, no worker is ever created.
 Lodia's `status.kubernetes.version` is what the provider copies: the oldest version any part of the control plane runs ([field reference][lo-ref-kubernetes]).
-With `maintenance.autoUpdate.kubernetesPatch`, which the provider passes through, that version can be above `spec.version`: a new `ControlPlane` starts at the newer of `spec.version` and the table's latest patch of its minor, and the target only moves up while the field is on ([field reference][lo-ref-patch], [patch updates][lo-upgrade-patch]).
+With `maintenance.autoUpdate.kubernetesVersion`, which the provider passes through, that version can be above `spec.version`: a new `ControlPlane` starts at the newer of `spec.version` and the table's latest patch of its minor, and the target only moves up while the field is on ([field reference][lo-ref-patch], [patch updates][lo-upgrade-patch]).
 The provider copies it as Lodia reports it.
 Cluster API reads a control plane as upgrading only when `spec.version` is above the reported version ([contract state][ct-state]), so a reported version above `spec.version` refuses nothing there.
 Its MachineSet preflight and its topology controller take the control plane's version from `spec.version` ([preflight][ms-cp-version], [topology][topo-cp-version]), and the kubeadm skew check compares minors alone ([kubeadm skew][ms-kubeadm]), so a worker on `spec.version`'s patch joins an API server of a newer patch of the same minor.
@@ -318,7 +321,7 @@ It never copies the key ([decision](decisions/the-ca-secret-holds-no-key.md)).
 
 What a release holds and how releases are numbered: [releases-through-clusterctl](decisions/releases-through-clusterctl.md); how to verify one: [Verifying a release](#verifying-a-release).
 The provider's watches need Lodia's CRDs, so install Lodia before the provider.
-A release of the provider is built and tested against [Lodia v0.1.0-alpha.2](https://github.com/lodia-io/lodia/releases/tag/v0.1.0-alpha.2), the version of `go.lodia.io/lodia/api` in [`go.mod`](../go.mod) and in [`api/go.mod`](../api/go.mod), whose tag names `a4904b3`, the `LODIA_COMMIT` of the [`Makefile`](../Makefile), so that release is the requirement of every release.
+A release of the provider is built and tested against [Lodia v0.1.0-alpha.3](https://github.com/lodia-io/lodia/releases/tag/v0.1.0-alpha.3), the version of `go.lodia.io/lodia/api` in [`go.mod`](../go.mod) and in [`api/go.mod`](../api/go.mod), whose tag names `acd22a7`, the `LODIA_COMMIT` of the [`Makefile`](../Makefile), so that release is the requirement of the provider's release cut from this commit.
 
 ### The Cluster API version
 
@@ -344,7 +347,7 @@ Install Cluster API at [the version the provider needs](#the-cluster-api-version
 clusterctl init --core cluster-api:v1.15.0-beta.0 --bootstrap kubeadm:v1.15.0-beta.0 --control-plane lodia --infrastructure <yours>
 ```
 
-`--control-plane lodia` installs the newest release of the provider, and `--control-plane lodia:v0.1.0-alpha.2` pins a version.
+`--control-plane lodia` installs the newest release of the provider, and `--control-plane lodia:v0.1.0-alpha.5` pins a version.
 A named control plane provider replaces the kubeadm one that `init` adds on its first run otherwise ([defaults](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/init.go#L275-L297)).
 While every release is a pre-release, `latest` is the newest one; once a stable release exists, `latest` skips pre-releases ([selection](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/repository/repository_versions.go#L86-L153)).
 
@@ -400,7 +403,7 @@ metadata:
   name: lodia
   namespace: cluster-api-provider-lodia-system
 spec:
-  version: v0.1.0-alpha.2
+  version: v0.1.0-alpha.5
   fetchConfig:
     url: https://github.com/lodia-io/cluster-api-provider-lodia/releases/latest/control-plane-components.yaml
   configSecret:
@@ -469,7 +472,7 @@ For any release tag, drop `--source-ref`: the commands then accept `release.yml`
 
 ## Upgrade
 
-`clusterctl upgrade plan` never proposes a pre-release ([next version](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/upgrader_info.go#L166-L196)), so between pre-releases name the version: `clusterctl upgrade apply --control-plane lodia:v0.1.0-alpha.2` ([the `provider:version` form](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/upgrade.go#L283-L312)).
+`clusterctl upgrade plan` never proposes a pre-release ([next version](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/cluster/upgrader_info.go#L166-L196)), so between pre-releases name the version: `clusterctl upgrade apply --control-plane lodia:v0.1.0-alpha.5` ([the `provider:version` form](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/client/upgrade.go#L283-L312)).
 For the same reason a management cluster that runs an older Cluster API takes [the version the provider needs](#the-cluster-api-version) by name: `clusterctl upgrade apply --core cluster-api:v1.15.0-beta.0 --bootstrap kubeadm:v1.15.0-beta.0` ([flags](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/cmd/clusterctl/cmd/upgrade_apply.go#L78-L85)).
 With cluster-api-operator, set `spec.version`, of the provider and of Cluster API's core and kubeadm bootstrap providers.
 Keep the variables as [above](#variables) for either.
@@ -495,7 +498,7 @@ What the refusal costs:
 
 Never remove `block-move` by hand to get a move through: [why](decisions/hosted-control-planes-do-not-move.md#why).
 
-The provider also refuses a copy of a `LodiaControlPlane`: it builds no `ControlPlane` and no Secret for it, writes nothing else to it, and sets `Ready` and `Available` to `False` with the reason `CopyOfAnotherObject`.
+The provider also refuses a copy of a `LodiaControlPlane`: it builds no `ControlPlane` and no Secret for it, sets `Ready` and `Available` to `False` with the reason `CopyOfAnotherObject` and `Deleting` to `False` with `NotDeleting`, and writes nothing else to it.
 That covers what `block-move` does not stop: `clusterctl move --to-directory` followed by `--from-directory`, and a restore from a backup of the Cluster API objects.
 To give the copy a new, empty control plane, remove its annotation `controlplane.lodia.io/uid`: the provider then builds a new `ControlPlane`, with a new CA and an empty etcd, and writes `<cluster>-kubeconfig` and `<cluster>-ca` anew.
 
@@ -507,19 +510,21 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
 - *A value Lodia refuses that cannot change.*
   An IP `endpoint.loadBalancer.host` or `endpoint.loadBalancer.konnectivity.host` that does not fit the `Cluster`'s ranges, or an IPv6 `Cluster` without `apiServer.advertiseAddress` where `apiserver-proxy` runs, in `gateway` mode or in `loadBalancer` mode without an IP `host`, is refused by Lodia's API server and reported as `Refused`, and the `LodiaControlPlane`'s own rules keep `host`, `konnectivity.host` and `advertiseAddress` as they were created, set or not ([no-admission-webhooks](decisions/no-admission-webhooks.md), [`host` and `konnectivity.host`][lo-endpoint], [`advertiseAddress`][lo-advertise-immutable]): the `LodiaControlPlane`, or its `Cluster`, is deleted and created again with the corrected value.
 - *A `LodiaControlPlane` deleted alone stays.*
-  While its `Cluster` is not being deleted, the provider does not confirm the `ControlPlane`, Lodia refuses its delete, and the `LodiaControlPlane` keeps its finalizer with `Ready` and `Available` `False`, `Deleting`, and the remedy in the message: delete the `Cluster`, or confirm the `ControlPlane` by hand with the `kubectl annotate` that Lodia's answer holds ([decision](decisions/a-controlplane-is-confirmed-only-for-its-clusters-deletion.md)).
+  While its `Cluster` is not being deleted, the provider does not confirm the `ControlPlane`, Lodia refuses its delete, and the `LodiaControlPlane` keeps its finalizer with `Deleting` `True`, `DeletionNotConfirmed`, and the remedy in its message: delete the `Cluster`, or confirm the `ControlPlane` by hand with the `kubectl annotate` that Lodia's answer holds ([decision](decisions/a-controlplane-is-confirmed-only-for-its-clusters-deletion.md)).
   A delete with foreground propagation (`--cascade=foreground`, or a tool that prunes that way) has the garbage collector delete the `LodiaControlPlane`'s other dependents first: `<cluster>-kubeconfig` and `<cluster>-ca` go while the `ControlPlane` stays, and nothing writes them again, since Cluster API leaves the kubeconfig of a `Cluster` with a control plane to its provider ([cluster_controller_phases.go](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/cluster/cluster_controller_phases.go#L360-L365)); deleting the `Cluster` still goes through, since a Machine of a deleting `Cluster` skips its drain and its Node's delete ([machine_controller.go](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/core/reconcilers/machine/machine_controller.go#L790-L795)).
 - *A deletion the store holds.*
   Lodia's `ControlPlane` stays while the deletion of its continuous snapshots is held, by a store that refuses (credentials it rejects, a delete it does not permit, an object it locks) or by a member of the etcd stuck terminating on a lost node ([Delete a cluster][lo-delete]).
-  The `Cluster` and the `LodiaControlPlane` stay, `Ready` and `Available` read `Deleting`, and the provider's message only says that it waits for the `ControlPlane`: the step and the store's answer are in the message of the `ControlPlane`'s `DatastoreReady`.
+  The `Cluster` and the `LodiaControlPlane` stay, and `Deleting` carries the message of Lodia's `Ready`, which names the step and holds the store's answer from the `ControlPlane`'s `DatastoreReady` ([Delete a cluster][lo-delete], [field reference][lo-ref-ready]), while `Ready` and `Available` read `Deleting` with a message that points to it.
   Setting the store or its credentials right lets the next pass go on, at most a minute later, and so does force-deleting the stuck member's pod (`--grace-period=0 --force`) once its node is gone; the annotation `lodia.io/keep-snapshots=true` on the `ControlPlane` gives up the snapshots instead, and the deletion finishes and leaves them in the store ([Delete a cluster][lo-delete]).
+- *The kubelet client certificates of the nodes.*
+  With `-csrapproving` in the `controllers` of `controllerManager.extraArgs`, which Lodia accepts, no Machine joins until the platform's approver, or an administrator of the tenant, approves its kubelet client CSR, and each renewal waits for that too ([Approving kubelet client certificates][lo-ops-approver], [what a stopped approver costs][lo-ops-stopped]).
 - *MachineHealthCheck against the controller manager hold.*
   When nodes are cut off from the control plane, Lodia holds the controller manager so nothing evicts their pods ([README][lo-readme-health]); an MHC sees the same nodes NotReady and replaces the Machines.
-  Recommend `remediation.triggerIf.unhealthyLessThanOrEqualTo` below Lodia's hold fraction, 0.6 ([MHC][mhc], [configuration][lo-readme-config]).
+  Recommend `remediation.triggerIf.unhealthyLessThanOrEqualTo` below the share of silent nodes that holds the controller manager, `health.nodeLeaseFailureFraction`, 0.6 ([MHC][mhc], [configuration][lo-readme-config]).
 - *Hibernation (Lodia's phase 3).*
   The API is down by design: the ClusterCache probe fails, the Cluster reports unavailable, and an MHC replaces every node.
 - *The management cluster reaches the tenant through the public endpoint*, the address in `<cluster>-kubeconfig`: gateway mode needs in-cluster DNS and a hairpin through the Gateway, and a NetworkPolicy on the API server has to admit CAPI's controllers from inside the management cluster, which Lodia's does, since the API server's pods take their two ports from anywhere ([network policies][lo-readme-netpol]).
-  In `loadBalancer` mode `endpoint.loadBalancer.sourceRanges`, which a living tenant takes, must hold the management cluster's pod range and its egress address, as Lodia's guide says for Health's probes of the same endpoint and of konnectivity's load balancer, or Cluster API's controllers cannot reach the tenant ([who may connect][lo-ops-sources]).
+  In `loadBalancer` mode `endpoint.loadBalancer.loadBalancerSourceRanges`, which a living tenant takes, must hold the management cluster's pod range and its egress address, as Lodia's guide says for Health's probes of the same endpoint and of konnectivity's load balancer, or Cluster API's controllers cannot reach the tenant ([who may connect][lo-ops-sources]).
 - *One credential for two uses.*
   CAPI's kubeconfig "MUST not be shared with other users or applications" ([kubeconfig][cp-kubeconfig]); Lodia's admin kubeconfig is also the platform's automation credential ([short-lived-kubeconfigs][lo-shortlived]), so revoking one revokes both.
 - *A change of the class reaches every tenant of it.*
@@ -543,7 +548,7 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
 - No replica counts: no `spec.replicas`, scale subresource, `status.selector` or counters ([status-mirrors-lodia](decisions/status-mirrors-lodia.md)).
 - No `clusterctl move` of a hosted control plane ([hosted-control-planes-do-not-move](decisions/hosted-control-planes-do-not-move.md)).
 - No several instances of the provider from the released YAML ([the manager](#the-manager)).
-- No `lodia.io/maintain-requested-at` through the `LodiaControlPlane`: the provider writes no annotation on Lodia's `ControlPlane`, which is where Lodia reads the one that grants a tenant's pending maintenance now ([maintenance on request][lo-upgrade-request]).
+- No `lodia.io/maintain-requested-at` through the `LodiaControlPlane`: the provider copies no annotation of the `LodiaControlPlane` onto Lodia's `ControlPlane`, which is where Lodia reads the one that grants a tenant's pending maintenance now ([maintenance on request][lo-upgrade-request]).
 - Open questions:
   - InfraClusters: who marks a `KubevirtCluster` provisioned for Segla's KubeVirt pools: Segla's `cluster` service, or an opt-in in the provider, as k0smotron does ([k0smotron][k0-infra]); Kamaji does it by default ([Kamaji][kp-patchcluster], [its feature gate][kp-gate])?
   - A dedicated CAPI identity (*One credential for two uses*, above): a second standing kubeconfig from PKI, or accept the shared one?
@@ -566,16 +571,17 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
 - [releases-through-clusterctl](decisions/releases-through-clusterctl.md) — a GitHub release with the two files clusterctl reads, the image on ghcr.io by digest, keyless signatures and attestations of the image and both files, signed tags by hand with the API module's beside them, pre-releases until Cluster API v1.15.0.
 - [e2e-on-a-named-cluster](decisions/e2e-on-a-named-cluster.md) — the suite's own kind cluster, installed through clusterctl, a worker that joins, an upgrade from the previous release, a minor step through Lodia, every wait bounded.
 - [a-controlplane-is-confirmed-only-for-its-clusters-deletion](decisions/a-controlplane-is-confirmed-only-for-its-clusters-deletion.md) — Lodia's `lodia.io/deletion-confirmed` written only while the `Cluster` is being deleted or once it is gone, in a patch that carries the UID; a refusal reported with its remedy; no confirmation without the owner reference.
+- [deleting-says-what-holds-the-deletion](decisions/deleting-says-what-holds-the-deletion.md) — `Deleting` copies Lodia's `Ready` message with the `ControlPlane` named, whole and only when it changes, while `Ready` and `Available` point to it.
 
 ## Contracts this provider implements
 
 - Cluster API's [control plane contract][contract] v1beta2 at v1.15.0-beta.0, which [the contract, as built](#the-contract-as-built) answers rule by rule, and its [provider contract for clusterctl](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/docs/book/src/developer/providers/contracts/clusterctl.md), which [Installation](#installation) and [the releases decision](decisions/releases-through-clusterctl.md) follow.
-- Lodia's decisions, at Lodia's release v0.1.0-alpha.2:
-  - [nodes-join-with-kubeadm](https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/decisions/nodes-join-with-kubeadm.md) — workers join with `kubeadm join`, and Lodia writes the bootstrap objects.
-  - [one-controlplane-per-cluster](https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/decisions/one-controlplane-per-cluster.md) — a `ControlPlane` is the whole tenant cluster, with one `Ready` to watch.
-  - [api-exposure](https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/decisions/api-exposure.md) — the endpoint mode owns the API server's port and address.
-  - [short-lived-kubeconfigs](https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/decisions/short-lived-kubeconfigs.md) — the admin kubeconfig that the provider copies is a standing credential.
-  - [who-is-trusted](https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/decisions/who-is-trusted.md) — the delete of a `ControlPlane` needs Lodia's confirmation, which the provider writes for the deletion of its `Cluster`.
+- Lodia's decisions, at Lodia's release v0.1.0-alpha.3:
+  - [nodes-join-with-kubeadm](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/nodes-join-with-kubeadm.md) — workers join with `kubeadm join`, and Lodia writes the bootstrap objects.
+  - [one-controlplane-per-cluster](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/one-controlplane-per-cluster.md) — a `ControlPlane` is the whole tenant cluster, with one `Ready` to watch.
+  - [api-exposure](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/api-exposure.md) — the endpoint mode owns the API server's port and address.
+  - [short-lived-kubeconfigs](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/short-lived-kubeconfigs.md) — the admin kubeconfig that the provider copies is a standing credential.
+  - [who-is-trusted](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/who-is-trusted.md) — the delete of a `ControlPlane` needs Lodia's confirmation, which the provider writes for the deletion of its `Cluster`.
 
 <!-- Cluster API v1.15.0-beta.0 -->
 [v1.15.0-beta.0]: https://github.com/kubernetes-sigs/cluster-api/tree/v1.15.0-beta.0
@@ -679,24 +685,16 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
 <!-- Lodia at f91168b -->
 [lo-name-cap]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/v1alpha1/controlplane_types.go#L18
 [lo-ref-name]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/api/controlplane.md?plain=1#L8-L9
-[lo-ref-conditions]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/api/controlplane.md?plain=1#L126-L128
 [lo-ref-kubernetes]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/api/controlplane.md?plain=1#L78
 [lo-api-gomod]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/go.mod#L1-L10
 [lo-version]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/v1alpha1/controlplane_types.go#L57-L63
-[lo-network]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/v1alpha1/controlplane_types.go#L287-L308
-[lo-network-immutable]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/v1alpha1/controlplane_types.go#L87-L90
 [lo-names-ca]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/v1alpha1/names.go#L23-L31
 [lo-names-kubeconfig]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/v1alpha1/names.go#L59-L71
 [lo-upgrade-target]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L10-L17
-[lo-upgrade-patch]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L37-L41
-[lo-upgrade-when]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L87-L96
 [lo-upgrade-fleet]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L106
 [lo-upgrade-request]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L113-L115
-[lo-ref-patch]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/api/controlplane.md?plain=1#L55
 [lo-labels]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/v1alpha1/labels.go#L17-L20
-[lo-ref-ready]: https://github.com/lodia-io/lodia/blob/4bb6047b2c8222d7566f8fd64e96214a4ce2c838/docs/api/controlplane.md?plain=1#L133
 [lo-readme-health]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/README.md?plain=1#L460
-[lo-readme-config]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/README.md?plain=1#L540
 [lo-kubeadm]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/nodes-join-with-kubeadm.md?plain=1#L10
 [lo-shortlived]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/short-lived-kubeconfigs.md?plain=1#L21-L23
 [lo-roadmap-cutover]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/roadmap.md?plain=1#L15-L18
@@ -704,27 +702,39 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
 [lo-bootstrap-rbac]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/internal/controller/tenant/manifests/bootstrap.yaml#L36-L47
 
 <!-- Lodia at 4bb6047 -->
-[lo-host-network]: https://github.com/lodia-io/lodia/blob/4bb6047b2c8222d7566f8fd64e96214a4ce2c838/api/v1alpha1/controlplane_types.go#L52-L53
-[lo-exposure]: https://github.com/lodia-io/lodia/blob/4bb6047b2c8222d7566f8fd64e96214a4ce2c838/docs/decisions/api-exposure.md?plain=1#L11-L15
 [lo-upgrade-steps]: https://github.com/lodia-io/lodia/blob/4bb6047b2c8222d7566f8fd64e96214a4ce2c838/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L18-L36
 [lo-rehearsal]: https://github.com/lodia-io/lodia/blob/4bb6047b2c8222d7566f8fd64e96214a4ce2c838/docs/decisions/rehearse-a-minor-step.md?plain=1#L8-L12
 
-<!-- Lodia at a4904b3, v0.1.0-alpha.2 -->
-[lo-ref-host]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/api/controlplane.md?plain=1#L28-L31
-[lo-ref-endpoint]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/api/controlplane.md?plain=1#L91-L93
-[lo-endpoint]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/api/v1alpha1/controlplane_types.go#L172-L177
-[lo-konnectivity-rules]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/api/v1alpha1/controlplane_types.go#L57-L59
-[lo-cidr]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/api/v1alpha1/common_types.go#L11-L15
-[lo-ref-pod-ranges]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/api/controlplane.md?plain=1#L45
-[lo-ref-progressing]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/api/controlplane.md?plain=1#L144
-[lo-advertise-immutable]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/api/v1alpha1/controlplane_types.go#L54
-[lo-awaited]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/api/v1alpha1/conditions.go#L28-L31
-[lo-no-address]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/internal/controller/workloads/workloads.go#L1391-L1392
-[lo-ops-sources]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/operations.md?plain=1#L551-L554
-[lo-readme-netpol]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/README.md?plain=1#L221-L222
-[lo-deletion]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/README.md?plain=1#L459-L471
-[lo-ref-paused]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/api/controlplane.md?plain=1#L64
-[lo-delete]: https://github.com/lodia-io/lodia/blob/a4904b322877df319be14321fca6efb0f32c97c3/docs/operations.md?plain=1#L94-L122
-
 <!-- Lodia at 2ab640f -->
 [lo-confirmed]: https://github.com/lodia-io/lodia/blob/2ab640f60e9148515823748adf5fdb28690fe286/api/v1alpha1/labels.go#L83-L88
+
+<!-- Lodia at acd22a7, v0.1.0-alpha.3 -->
+[lo-ref-conditions]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L145-L147
+[lo-network]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/api/v1alpha1/controlplane_types.go#L295-L316
+[lo-network-immutable]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/api/v1alpha1/controlplane_types.go#L101-L104
+[lo-upgrade-patch]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L41-L45
+[lo-upgrade-when]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L121-L132
+[lo-ref-patch]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L56
+[lo-ref-ready]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L152
+[lo-readme-config]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/README.md?plain=1#L645
+[lo-host-network]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/api/v1alpha1/controlplane_types.go#L56-L57
+[lo-exposure]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/api-exposure.md?plain=1#L11-L15
+[lo-ref-host]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L27-L30
+[lo-ref-endpoint]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L93-L95
+[lo-endpoint]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/api/v1alpha1/controlplane_types.go#L166-L171
+[lo-konnectivity-rules]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/api/v1alpha1/controlplane_types.go#L58-L60
+[lo-cidr]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/api/v1alpha1/common_types.go#L11-L15
+[lo-ref-pod-ranges]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L46
+[lo-ref-progressing]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L148
+[lo-advertise-immutable]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/api/v1alpha1/controlplane_types.go#L54
+[lo-awaited]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/api/v1alpha1/conditions.go#L28-L31
+[lo-no-address]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/internal/controller/workloads/workloads.go#L1595-L1596
+[lo-ops-sources]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/operations.md?plain=1#L796-L799
+[lo-readme-netpol]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/README.md?plain=1#L230-L231
+[lo-deletion]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/README.md?plain=1#L468-L480
+[lo-ref-paused]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L65
+[lo-delete]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/operations.md?plain=1#L95-L124
+[lo-ref-discovery]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L40
+[lo-discovery]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/api/v1alpha1/controlplane_types.go#L764-L771
+[lo-ops-approver]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/operations.md?plain=1#L281-L303
+[lo-ops-stopped]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/operations.md?plain=1#L339-L342

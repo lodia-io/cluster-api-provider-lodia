@@ -50,7 +50,7 @@ func TestTheSpecPassesLodiasSchemaThrough(t *testing.T) {
 	lodias := specOf(crd(t, lodiacrds.FS, "lodia.io_controlplanes.yaml"))
 
 	for name, want := range lodias.Properties {
-		if name == "network" || name == "paused" {
+		if name == "networking" || name == "paused" {
 			continue
 		}
 		if diff := cmp.Diff(want, ours.Properties[name], ignore...); diff != "" {
@@ -62,23 +62,23 @@ func TestTheSpecPassesLodiasSchemaThrough(t *testing.T) {
 			t.Errorf("spec.%s is not Lodia's", name)
 		}
 	}
-	required := slices.DeleteFunc(slices.Clone(lodias.Required), func(name string) bool { return name == "network" })
+	required := slices.DeleteFunc(slices.Clone(lodias.Required), func(name string) bool { return name == "networking" })
 	if diff := cmp.Diff(required, ours.Required, ignore...); diff != "" {
 		t.Errorf("spec required (-Lodia +ours):\n%s", diff)
 	}
 	shared := slices.DeleteFunc(slices.Clone(lodias.XValidations), func(rule apiextensionsv1.ValidationRule) bool {
-		return strings.Contains(rule.Rule, "self.network")
+		return strings.Contains(rule.Rule, "self.networking")
 	})
 	if diff := cmp.Diff(shared, ours.XValidations, ignore...); diff != "" {
 		t.Errorf("spec rules (-Lodia +ours):\n%s", diff)
 	}
 }
 
-func TestTheSpecHasNeitherTheNetworkNorLodiasPause(t *testing.T) {
+func TestTheSpecHasNeitherTheNetworkingNorLodiasPause(t *testing.T) {
 	ours := specOf(crd(t, crds.FS, "controlplane.lodia.io_lodiacontrolplanes.yaml"))
-	for _, name := range []string{"network", "paused"} {
+	for _, name := range []string{"networking", "paused"} {
 		if _, ok := ours.Properties[name]; ok {
-			t.Errorf("spec.%s is in the CRD: the network comes from the Cluster, and Lodia's pause stays an operator's break-glass switch", name)
+			t.Errorf("spec.%s is in the CRD: the networking comes from the Cluster, and Lodia's pause stays an operator's break-glass switch", name)
 		}
 	}
 }

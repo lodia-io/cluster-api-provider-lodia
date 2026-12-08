@@ -30,7 +30,7 @@ Every release but `v0.1.0-alpha.1` is signed and attested.
 - A refused tag must not reach the remote, and the release job builds and publishes nothing that it could have done before the tag, so that the window in which a tag is listed without its release stays the run of one job ([the window](../../CONTRIBUTING.md#release-a-version)).
 - The repository is public for anonymous installs, the Go proxy and, later, a place in clusterctl's built-in list ([`todo.md`](../../todo.md)).
 - Signatures are keyless and the releases carry GitHub artifact attestations, from the release workflow's OIDC identity, as Lodia's ([releases-and-support](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/releases-and-support.md)).
-- The provider builds on Cluster API v1.15.0-beta.0 until v1.15.0 is released, and on Lodia's pre-release v0.1.0-alpha.2.
+- The provider builds on Cluster API v1.15.0-beta.0 until v1.15.0 is released, and on Lodia's pre-release v0.1.0-alpha.3.
 - The types change only with the provider, so one version answers which release serves which API.
 - The Go proxy keeps the first content it served for a version ([the proxy's FAQ](https://proxy.golang.org/)) and the checksum database its hash, so a moved `api/` tag fails every fetch that is not cached ([checksum database](https://go.dev/ref/mod#checksum-database)).
   A deleted tag is no better: a version tag "should not be deleted or changed to a different revision", and its content may remain available on module proxies after it is deleted ([version tags](https://go.dev/ref/mod#vcs-version)).
