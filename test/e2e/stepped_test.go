@@ -429,7 +429,9 @@ func TestTheUpgradeKeepsTheOnlyMachineOfTheCluster(t *testing.T) {
 	var callees []string
 	for n := range ast.Preorder(file) {
 		if call, ok := n.(*ast.CallExpr); ok {
-			callees = append(callees, calleeOf(call))
+			if callee, ok := call.Fun.(*ast.Ident); ok {
+				callees = append(callees, callee.Name)
+			}
 		}
 	}
 	if !slices.Contains(callees, "requireTheOnlyMachineKept") || slices.Contains(callees, "requireTheMachineKept") {

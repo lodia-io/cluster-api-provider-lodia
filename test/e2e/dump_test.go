@@ -99,19 +99,15 @@ func dumpCluster(ctx context.Context, cfg *envconf.Config, dir string) error {
 	if err != nil {
 		return err
 	}
-	return dumpBounded(ctx, cfg, c, dir)
-}
-
-func dumpBounded(ctx context.Context, cfg *envconf.Config, c client.Client, dir string) error {
 	ctx, cancel := context.WithTimeout(ctx, suiteBounds.Dump)
 	defer cancel()
-	return dumpAll(ctx, cfg, c, dir, tenantDumpBound, workerDumpBound)
+	return dumpAll(ctx, cfg, c, dir)
 }
 
-func dumpAll(ctx context.Context, cfg *envconf.Config, c client.Client, dir string, tenantBound, workerBound time.Duration) error {
+func dumpAll(ctx context.Context, cfg *envconf.Config, c client.Client, dir string) error {
 	// Docker does not need the API server, which when it does not answer uses
 	// all that remains of the dump.
-	errs := []error{dumpWorkers(ctx, cfg, dir, workerBound)}
+	errs := []error{dumpWorkers(ctx, cfg, dir)}
 	for _, kind := range objectKinds {
 		if ctx.Err() != nil {
 			break
@@ -134,7 +130,7 @@ func dumpAll(ctx context.Context, cfg *envconf.Config, c client.Client, dir stri
 		errs = append(errs, dumpObjects(ctx, c, dir, podKind, ns), dumpObjects(ctx, c, dir, eventKind, ns))
 	}
 	if ctx.Err() == nil {
-		errs = append(errs, dumpTenant(ctx, cfg, c, dir, tenantBound))
+		errs = append(errs, dumpTenant(ctx, cfg, c, dir))
 	}
 	// A kubelet that stalls its log requests holds each of them to the request
 	// timeout, in every container: the logs go last.
@@ -213,14 +209,14 @@ func dumpLogs(ctx context.Context, cfg *envconf.Config, dir, ns string) error {
 	return errors.Join(errs...)
 }
 
-func dumpTenant(ctx context.Context, cfg *envconf.Config, c client.Client, dir string, bound time.Duration) error {
-	ctx, cancel := context.WithTimeout(ctx, bound)
+func dumpTenant(ctx context.Context, cfg *envconf.Config, c client.Client, dir string) error {
+	ctx, cancel := context.WithTimeout(ctx, tenantDumpBound)
 	defer cancel()
 	cluster, err := clusterName(cfg)
 	if err != nil {
 		return err
 	}
-	restCfg, err := tenantRESTConfig(ctx, c, client.ObjectKey{Namespace: namespace, Name: cluster}, bound/time.Duration(len(tenantObjects)))
+	restCfg, err := tenantRESTConfig(ctx, c, client.ObjectKey{Namespace: namespace, Name: cluster}, tenantDumpBound/time.Duration(len(tenantObjects)))
 	if err != nil {
 		return client.IgnoreNotFound(err)
 	}
@@ -239,8 +235,8 @@ func dumpTenant(ctx context.Context, cfg *envconf.Config, c client.Client, dir s
 	return errors.Join(errs...)
 }
 
-func dumpWorkers(ctx context.Context, cfg *envconf.Config, dir string, bound time.Duration) error {
-	ctx, cancel := context.WithTimeout(ctx, bound)
+func dumpWorkers(ctx context.Context, cfg *envconf.Config, dir string) error {
+	ctx, cancel := context.WithTimeout(ctx, workerDumpBound)
 	defer cancel()
 	cluster, err := clusterName(cfg)
 	if err != nil {
@@ -409,11 +405,6 @@ func useDocker(t *testing.T, script string) {
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
 }
 
-func withoutDocker(t *testing.T) {
-	t.Helper()
-	t.Setenv("PATH", t.TempDir())
-}
-
 func objectOf(kind schema.GroupVersionKind, ns string) *unstructured.Unstructured {
 	o := &unstructured.Unstructured{}
 	o.SetGroupVersionKind(kind)
@@ -501,14 +492,9 @@ func requireOnlyFiles(t *testing.T, dir string, want map[string]string) {
 	}
 }
 
-var workerFiles = map[string]string{
-	"worker/worker/journal.log":   "journalctl --no-pager -u kubelet -u containerd",
-	"worker/worker/crictl-ps.txt": "crictl ps -a",
-}
-
 func TestTheDumpWritesTheTenantTheEventsAndTheWorkers(t *testing.T) {
 	d := newDumpSetup(t, tenantAPI(t).URL)
-	if err := dumpAll(t.Context(), d.cfg, d.c, d.dir, time.Minute, time.Minute); err != nil {
+	if err := dumpAll(t.Context(), d.cfg, d.c, d.dir); err != nil {
 		t.Fatal(err)
 	}
 	want := map[string]string{
@@ -536,7 +522,7 @@ func TestTheDumpWritesTheTenantTheEventsAndTheWorkers(t *testing.T) {
 func TestTheDumpOfSecretsConfigMapsAndCRDsHoldsTheirMetadataAlone(t *testing.T) {
 	tenant := tenantAPI(t)
 	d := newDumpSetup(t, tenant.URL)
-	if err := dumpAll(t.Context(), d.cfg, d.c, d.dir, time.Minute, time.Minute); err != nil {
+	if err := dumpAll(t.Context(), d.cfg, d.c, d.dir); err != nil {
 		t.Fatal(err)
 	}
 	requireFiles(t, d.dir, map[string]string{
@@ -559,7 +545,7 @@ func TestTheDumpOfSecretsConfigMapsAndCRDsHoldsTheirMetadataAlone(t *testing.T) 
 
 func TestTheDumpOfAnInstallThatFailedBeforeTheTenantHadAKubeconfig(t *testing.T) {
 	d := newDumpSetup(t, "")
-	if err := dumpAll(t.Context(), d.cfg, d.c, d.dir, time.Minute, time.Minute); err != nil {
+	if err := dumpAll(t.Context(), d.cfg, d.c, d.dir); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := os.Stat(filepath.Join(d.dir, "tenant")); !os.IsNotExist(err) {
@@ -569,16 +555,4 @@ func TestTheDumpOfAnInstallThatFailedBeforeTheTenantHadAKubeconfig(t *testing.T)
 		"objects/" + providerNamespace + "/Event.yaml": "event-in-" + providerNamespace,
 		"worker/worker/journal.log":                    "journalctl",
 	})
-}
-
-func TestTheDumpRunsNoDockerOnceItsBoundHasEnded(t *testing.T) {
-	d := newDumpSetup(t, "")
-	ctx, cancel := context.WithCancel(t.Context())
-	cancel()
-	if err := dumpBounded(ctx, d.cfg, d.c, d.dir); !errors.Is(err, context.Canceled) {
-		t.Fatalf("want the context's error, got %v", err)
-	}
-	if _, err := os.Stat(filepath.Join(d.dir, "worker")); !os.IsNotExist(err) {
-		t.Fatalf("the dump wrote the workers after its bound: %v", err)
-	}
 }

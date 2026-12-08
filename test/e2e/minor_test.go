@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"context"
 	"testing"
+	"time"
 
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -16,6 +17,24 @@ import (
 	"sigs.k8s.io/e2e-framework/pkg/envconf"
 	"sigs.k8s.io/e2e-framework/pkg/features"
 )
+
+type minorBoundSet struct {
+	Apply, Initialized, Kindnet, Running, Ready, Available, Stepped, NextRunning, NextReady, Kept, Deleted time.Duration
+}
+
+var minorBounds = minorBoundSet{
+	Apply:       time.Minute,
+	Initialized: 4 * time.Minute,
+	Kindnet:     time.Minute,
+	Running:     3 * time.Minute,
+	Ready:       3 * time.Minute,
+	Available:   time.Minute,
+	Stepped:     5 * time.Minute,
+	NextRunning: 3 * time.Minute,
+	NextReady:   3 * time.Minute,
+	Kept:        time.Minute,
+	Deleted:     3 * time.Minute,
+}
 
 func TestAMinorStepHoldsNewWorkersUntilLodiaRunsIt(t *testing.T) {
 	var (

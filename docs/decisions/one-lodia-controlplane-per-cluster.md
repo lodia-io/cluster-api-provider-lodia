@@ -25,7 +25,6 @@ Decided 2026-10-26.
 
 - Naming the `ControlPlane` after the `LodiaControlPlane` — a `Cluster` has one `controlPlaneRef`, ClusterClass names that object `<cluster>-<random>`, and the name stays when the object is replaced.
 - Writing to the InfraCluster, which Kamaji's provider does by default ([Kamaji][kp-patchcluster], [its feature gate][kp-gate]) and k0smotron's as an opt-in ([k0smotron][k0-infra]) — the field is the infrastructure manager's.
-  Whether an opt-in returns is an [open question](../README.md#deliberately-not-offered--and-owed).
 
 ## Consequences
 

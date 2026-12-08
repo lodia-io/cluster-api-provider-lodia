@@ -36,9 +36,8 @@ Decided 2026-10-26.
 ## Consequences
 
 - The repository carries `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` and `MAINTAINERS.md`.
-- `make lint`, `make test` and `make verify` run both modules, and `make verify` holds both tidy; `go test ./...` from the root no longer reaches `api/`.
+- `make lint`, `make test` and `make verify` run both modules, and `make verify` holds both tidy; `go test ./...` from the root does not reach `api/`.
 - The API's tags are cut with the release's ([releases-through-clusterctl](releases-through-clusterctl.md)).
-- `v0.1.0-alpha.1` holds `api/v1alpha1` in the manager's module, so a build that requires it together with the API module finds the package in two modules and fails with an ambiguous import ([ambiguous imports](https://go.dev/ref/mod#resolve-pkg-mod)): a platform requires the API module alone.
 - With a `replace` in its `go.mod`, the manager cannot be built by `go install` or `go run` at a version ([cmd/go][go-replace]), as with Lodia and Cluster API; it ships as an image.
 - A group other than Cluster API's needs the aggregated ClusterRole that gives Cluster API's core controllers access to the kinds ([group][cp-group]), which `config/rbac/aggregated_role.yaml` is.
 - A name other than `lodia`, if clusterctl's built-in list asks for another, needs the label in `config/default/kustomization.yaml` changed with it ([`todo.md`](../../todo.md)).
