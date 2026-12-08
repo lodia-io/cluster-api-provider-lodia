@@ -1,4 +1,3 @@
-version: v0.1.0-alpha.4
-components: 8f6cf009a9e72fc50277dc81c6ad2e63872015c15648dadfc7f18cf99f611a20
+version: v0.1.0-alpha.5
+components: a9ebd359f8eea3160dfef62f44bb7381dd4425c760e5e579ca03b6db36330804
 metadata: acd502a025bd5dd6427c4a5184c36a27661f1ef18f95e6521e042aca8dea12d6
-upgrade: false
