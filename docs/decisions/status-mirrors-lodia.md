@@ -11,6 +11,7 @@ Decided 2026-10-26; `Ready` names what Lodia's `Progressing` gives the owner to 
 - `status.initialization.controlPlaneInitialized` is set the first time Lodia's `Ready` is `True`, at any generation, on a pass that has copied both Secrets, and is never cleared.
 - `status.versions` and `status.version` come from Lodia's `status.kubernetes.version`, once Lodia reports one; `versions` holds that one entry.
 - There is no `spec.replicas`, no scale subresource, no `status.selector` and none of the counters.
+- While the `LodiaControlPlane` itself is being deleted, unless paused, `Ready` and `Available` are `False`, `Deleting` with one fixed message and mirror nothing, and `Deleting` says what holds the deletion ([deleting-says-what-holds-the-deletion](deleting-says-what-holds-the-deletion.md)).
 - The provider's own reasons, the verdicts it writes where it cannot write, are in [the condition table](../README.md#lodiacontrolplane).
 
 ## Why

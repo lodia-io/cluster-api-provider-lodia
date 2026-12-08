@@ -9,9 +9,9 @@ Decided 2026-11-23.
   - once that `Cluster` is gone, before the provider removes its finalizer and leaves the `ControlPlane` to the garbage collector.
 - The confirmation is a merge patch that carries the UID the pass read, so a `ControlPlane` created since under the same name refuses it as a change of its UID ([objectmeta.go][k8s-uid]); a `ControlPlane` of another controller is never confirmed.
 - A `LodiaControlPlane` deleted while its `Cluster` lives and is not being deleted gets no confirmation, and Lodia refuses the provider's delete.
-  The provider keeps its finalizer and sets `Ready` and `Available` to `False`, `Deleting`, with a message that names the refusal, the remedies (delete the `Cluster`, or confirm the `ControlPlane` by hand) and the API server's answer, which holds the `kubectl annotate` that confirms it.
+  The provider keeps its finalizer and sets `Deleting` to `True`, `DeletionNotConfirmed`, with a message that names the refusal, the remedies (delete the `Cluster`, or confirm the `ControlPlane` by hand) and the API server's answer, which holds the `kubectl annotate` that confirms it; `Ready` and `Available` read `Deleting` and point to it ([deleting-says-what-holds-the-deletion](deleting-says-what-holds-the-deletion.md)).
   The pass ends without an error, and the next one comes with an event of the `Cluster` or of the `ControlPlane`, or with the resync.
-- A `LodiaControlPlane` without the owner reference waits for it, deleting or not, and confirms nothing.
+- A `LodiaControlPlane` without the owner reference waits for it, deleting or not, and confirms nothing; a deleting one says so in `Deleting`, `WaitingForOwnerReference`.
 - A paused `LodiaControlPlane` or `Cluster` holds the confirmation as it holds the rest of the deletion; once the `Cluster` is gone, only the `cluster.x-k8s.io/paused` annotation does.
 
 ## Why
@@ -36,15 +36,15 @@ Decided 2026-11-23.
 ## Consequences
 
 - The deletion of a `Cluster` passes the gate, as Lodia's decision has the provider confirm it ([who-is-trusted][lo-trusted]): a prune that takes the `Cluster` takes its tenant.
-- A `LodiaControlPlane` deleted alone does not go while its `Cluster` lives: it waits with `Deleting` and the remedy in its message ([what breaks](../README.md#what-breaks-and-how-it-shows)).
+- A `LodiaControlPlane` deleted alone does not go while its `Cluster` lives: it waits with `Deleting` `DeletionNotConfirmed` and the remedy in its message ([what breaks](../README.md#what-breaks-and-how-it-shows)).
   Deleted with foreground propagation, it loses `<cluster>-kubeconfig` and `<cluster>-ca` meanwhile, which nothing writes again until the `Cluster` is deleted too ([what breaks](../README.md#what-breaks-and-how-it-shows)).
-- A deleting `LodiaControlPlane` with neither the owner reference nor a `Cluster` waits for a person, who confirms the `ControlPlane` and removes the finalizer by hand.
+- A deleting `LodiaControlPlane` with neither the owner reference nor a `Cluster` waits for a person, who confirms the `ControlPlane` and removes the finalizer by hand, as the message of `Deleting` says.
 - A live `clusterctl move` with `block-move` removed by hand leaves Lodia's `ControlPlane` in the source management cluster ([hosted-control-planes-do-not-move](hosted-control-planes-do-not-move.md#why)).
 - Lodia admits a delete while the `ControlPlane`'s namespace is being deleted ([who-is-trusted][lo-trusted]), so deleting a `Cluster`'s namespace deletes its `ControlPlane` whatever the provider confirms.
 
 ## Code
 
-- `internal/controller/lodiacontrolplane.go` — `reconcileDelete` confirms and deletes, or reports the refusal; `confirmTheGoneClustersControlPlane` and `confirm`; `Reconcile` waits for the owner reference.
+- `internal/controller/lodiacontrolplane.go` — `reconcileDelete` confirms and deletes, or reports the refusal; `reconcileDeleteWithoutCluster` waits for the owner reference, or confirms once the `Cluster` is gone; `confirmTheGoneClustersControlPlane` and `confirm`.
 - `internal/controller/suite_test.go` — the envtest installs Lodia's policies from `go.lodia.io/lodia/api/policies` beside its CRDs.
 - `internal/controller/deletion_test.go` — `TestDeletingTheClusterConfirmsAndDeletesTheControlPlaneAndWaitsUntilItIsGone`, `TestALodiaControlPlaneDeletedAloneLeavesTheControlPlaneAndReportsTheRefusal`, `TestARefusedDeleteGoesOnOnceTheClusterIsDeletedOrTheControlPlaneConfirmed`, `TestTheControlPlaneIsConfirmedBeforeTheFinalizerGoesOnceTheClusterIsGone`, `TestAFailedConfirmationKeepsTheFinalizerOnceTheClusterIsGone` and `TestADeletedLodiaControlPlaneWithoutTheOwnerReferenceWaitsForIt`; `races_test.go` — `TestAControlPlaneReplacedBeforeTheConfirmationIsLeftAlone`; `pause_test.go` — `TestThePausedAnnotationHoldsDeletionOnceTheClusterIsGone`.
 - `test/e2e` — the deletion of a `Cluster` against Lodia's chart, which refuses an unconfirmed delete ([the test](../../test/e2e/README.md#the-test)).

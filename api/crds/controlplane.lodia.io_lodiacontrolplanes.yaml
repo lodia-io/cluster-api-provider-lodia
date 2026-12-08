@@ -1853,7 +1853,9 @@ spec:
                   ControlPlane's Ready while it is False at its current generation with a
                   reason that does not start with WaitingFor, else its Progressing while it
                   names what the owner has to fix, else its Ready at its current generation,
-                  unless the provider cannot write its objects; and Paused.
+                  unless the provider cannot write its objects; Deleting, which says what
+                  holds the deletion of the LodiaControlPlane, while Ready and Available
+                  point to it; and Paused.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
