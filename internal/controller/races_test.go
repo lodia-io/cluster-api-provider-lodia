@@ -213,10 +213,10 @@ func TestAStaleCacheDoesNotHideALeftoverControlPlane(t *testing.T) {
 	leftover := &lodiav1alpha1.ControlPlane{
 		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "stale"},
 		Spec: lodiav1alpha1.ControlPlaneSpec{
-			Version:   "v1.35.0",
-			Datastore: spec().Datastore,
-			Endpoint:  spec().Endpoint,
-			Network: lodiav1alpha1.Network{
+			Version:            "v1.35.0",
+			DatastoreClassName: spec().DatastoreClassName,
+			Endpoint:           spec().Endpoint,
+			Networking: lodiav1alpha1.Networking{
 				ServiceCIDRs:  []lodiav1alpha1.CIDR{"10.128.0.0/12"},
 				PodCIDRs:      []lodiav1alpha1.CIDR{"192.168.0.0/16"},
 				ClusterDomain: "tenant.local",

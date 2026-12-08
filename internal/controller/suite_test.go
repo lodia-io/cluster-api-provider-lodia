@@ -168,10 +168,10 @@ func installLodiasPolicies() error {
 	probe := &lodiav1alpha1.ControlPlane{
 		ObjectMeta: metav1.ObjectMeta{Namespace: ns.Name, Name: "probe"},
 		Spec: lodiav1alpha1.ControlPlaneSpec{
-			Version:   "v1.35.0",
-			Datastore: lodiav1alpha1.DatastoreSettings{ClassName: "probe"},
-			Endpoint:  lodiav1alpha1.Endpoint{NodePort: &lodiav1alpha1.NodePortEndpoint{}},
-			Network:   lodiav1alpha1.Network{ServiceCIDRs: []lodiav1alpha1.CIDR{"10.96.0.0/12"}, PodCIDRs: []lodiav1alpha1.CIDR{"10.244.0.0/16"}},
+			Version:            "v1.35.0",
+			DatastoreClassName: "probe",
+			Endpoint:           lodiav1alpha1.Endpoint{NodePort: &lodiav1alpha1.NodePortEndpoint{}},
+			Networking:         lodiav1alpha1.Networking{ServiceCIDRs: []lodiav1alpha1.CIDR{"10.96.0.0/12"}, PodCIDRs: []lodiav1alpha1.CIDR{"10.244.0.0/16"}},
 		},
 	}
 	if err := k8s.Create(ctx, probe); err != nil {
@@ -305,14 +305,12 @@ func spec() v1alpha1.LodiaControlPlaneSpec {
 	return v1alpha1.LodiaControlPlaneSpec{
 		Version: "v1.35.8",
 		LodiaControlPlaneTemplateResourceSpec: v1alpha1.LodiaControlPlaneTemplateResourceSpec{
-			Datastore: lodiav1alpha1.DatastoreSettings{ClassName: "fast"},
-			Endpoint: lodiav1alpha1.Endpoint{
-				NodePort: &lodiav1alpha1.NodePortEndpoint{},
-				CertSANs: []lodiav1alpha1.Hostname{"api.alpha.example.com"},
-			},
-			Placement:   &lodiav1alpha1.Placement{PriorityClassName: "tenant-control-planes"},
-			Maintenance: &lodiav1alpha1.Maintenance{Window: lodiav1alpha1.MaintenanceWindow{Begin: "01:00", End: "03:00"}},
-			Health:      &lodiav1alpha1.Health{HoldControllerManager: new(false)},
+			DatastoreClassName: "fast",
+			Endpoint:           lodiav1alpha1.Endpoint{NodePort: &lodiav1alpha1.NodePortEndpoint{}},
+			APIServer:          &lodiav1alpha1.APIServer{CertSANs: []lodiav1alpha1.Hostname{"api.alpha.example.com"}},
+			Placement:          &lodiav1alpha1.Placement{PriorityClassName: "tenant-control-planes"},
+			Maintenance:        &lodiav1alpha1.Maintenance{TimeWindow: lodiav1alpha1.MaintenanceWindow{Begin: "01:00", End: "03:00"}},
+			Health:             &lodiav1alpha1.Health{HoldControllerManager: new(false)},
 		},
 	}
 }
@@ -321,14 +319,23 @@ var everyOptionalField = map[string]func(*v1alpha1.LodiaControlPlaneTemplateReso
 	"with high availability": func(s *v1alpha1.LodiaControlPlaneTemplateResourceSpec) {
 		optionalFields(s)
 		s.HighAvailability = lodiav1alpha1.HighAvailability{FailureTolerance: "Node"}
-		s.APIServer = &lodiav1alpha1.APIServer{Replicas: 2}
+		s.APIServer.Replicas = 2
 	},
 	"without high availability": optionalFields,
+	"with public discovery": func(s *v1alpha1.LodiaControlPlaneTemplateResourceSpec) {
+		optionalFields(s)
+		s.ServiceAccount = &lodiav1alpha1.ServiceAccount{Discovery: lodiav1alpha1.ServiceAccountDiscoveryPublic}
+	},
 }
 
 func optionalFields(s *v1alpha1.LodiaControlPlaneTemplateResourceSpec) {
-	s.ControllerManager = &lodiav1alpha1.Component{ExtraArgs: map[string]lodiav1alpha1.FlagValue{"concurrent-deployment-syncs": "3"}}
-	s.Scheduler = &lodiav1alpha1.Scheduler{ExtraArgs: map[string]lodiav1alpha1.FlagValue{"kube-api-qps": "100"}}
+	s.APIServer.ExtraArgs = []lodiav1alpha1.Arg{{Name: "max-requests-inflight", Value: new(lodiav1alpha1.FlagValue("800"))}, {Name: "default-watch-cache-size", Value: new(lodiav1alpha1.FlagValue("200"))}}
+	s.APIServer.Audit = lodiav1alpha1.Audit{Policy: lodiav1alpha1.AuditPolicy{Rules: []lodiav1alpha1.AuditPolicyRule{
+		{Level: "Metadata", Namespaces: []string{"", "kube-system"}},
+		{Level: "None", Verbs: []string{"get", "list"}, OmitManagedFields: new(false)},
+	}}}
+	s.ControllerManager = &lodiav1alpha1.Component{ExtraArgs: []lodiav1alpha1.Arg{{Name: "concurrent-deployment-syncs", Value: new(lodiav1alpha1.FlagValue("3"))}}}
+	s.Scheduler = &lodiav1alpha1.Scheduler{ExtraArgs: []lodiav1alpha1.Arg{{Name: "kube-api-qps", Value: new(lodiav1alpha1.FlagValue("100"))}}}
 	s.Addons = &lodiav1alpha1.Addons{CoreDNS: &lodiav1alpha1.CoreDNS{Enabled: new(false), Replicas: 3}}
 	s.ServiceAccount = &lodiav1alpha1.ServiceAccount{Issuer: "https://issuer.example.com"}
 }

@@ -76,7 +76,7 @@ type LodiaControlPlaneList struct {
 	Items           []LodiaControlPlane `json:"items"`
 }
 
-// LodiaControlPlaneSpec is the ControlPlane's spec but its network, which
+// LodiaControlPlaneSpec is the ControlPlane's spec but its networking, which
 // comes from the Cluster, and its pause, which stays the ControlPlane's.
 // +kubebuilder:validation:XValidation:rule="has(self.restoreFrom) == has(oldSelf.restoreFrom)",message="restoreFrom can be set only when the ControlPlane is created, and never removed"
 type LodiaControlPlaneSpec struct {

@@ -64,7 +64,7 @@ spec:
             type: object
           spec:
             description: |-
-              LodiaControlPlaneSpec is the ControlPlane's spec but its network, which
+              LodiaControlPlaneSpec is the ControlPlane's spec but its networking, which
               comes from the Cluster, and its pause, which stays the ControlPlane's.
             properties:
               addons:
@@ -145,14 +145,20 @@ spec:
                         type: boolean
                       healthzBindAddress:
                         description: |-
-                          healthzBindAddress is the IP address kube-proxy serves its health port,
-                          10256, on: beyond loopback for cloud load balancers; loopback by default.
-                        maxLength: 45
+                          healthzBindAddress is the IP address and the port kube-proxy serves its
+                          health check on, as kube-proxy takes them, an IPv6 address in brackets:
+                          beyond loopback for cloud load balancers; 127.0.0.1:10256 by default.
+                        maxLength: 53
                         minLength: 1
                         type: string
                         x-kubernetes-validations:
-                        - message: must be an IP address
-                          rule: isIP(self)
+                        - message: 'must be an IP address and a port, an IPv6 address
+                            in brackets, as kube-proxy takes them: 0.0.0.0:10256 or
+                            [::]:10256'
+                          rule: 'self.matches(''^([^][:]+|[[][^][]+[]]):[1-9][0-9]{0,4}$'')
+                            && isIP(self.startsWith(''['') ? self.substring(1, self.lastIndexOf('']''))
+                            : self.substring(0, self.lastIndexOf('':''))) && int(self.substring(self.lastIndexOf('':'')
+                            + 1)) <= 65535'
                       mode:
                         default: iptables
                         description: mode is iptables, nftables or ipvs.
@@ -180,6 +186,212 @@ spec:
                     - message: must be a unicast IP address in canonical form, neither
                         loopback nor link-local
                       rule: isIP(self) && ip.isCanonical(self) && ip(self).isGlobalUnicast()
+                  audit:
+                    description: |-
+                      audit records the API server's requests by its policy to the log of the
+                      container audit of each of its pods; absent, nothing is recorded.
+                    properties:
+                      policy:
+                        description: |-
+                          policy is the audit policy the API server records requests by:
+                          kube-apiserver's audit.k8s.io/v1 Policy field for field, without its
+                          object metadata.
+                        properties:
+                          omitManagedFields:
+                            description: |-
+                              omitManagedFields leaves the managed fields out of the request and
+                              response bodies an event records, unless a rule says otherwise.
+                            type: boolean
+                          omitStages:
+                            description: |-
+                              omitStages are the stages no event is recorded at, beside each rule's
+                              own.
+                            items:
+                              description: AuditStage is a stage of a request an event
+                                is recorded at.
+                              enum:
+                              - RequestReceived
+                              - ResponseStarted
+                              - ResponseComplete
+                              - Panic
+                              type: string
+                            maxItems: 32
+                            type: array
+                            x-kubernetes-list-type: atomic
+                          rules:
+                            description: |-
+                              rules give a request the level of the first that matches it, None when
+                              none does.
+                            items:
+                              description: AuditPolicyRule gives the requests it matches
+                                a level.
+                              properties:
+                                level:
+                                  description: level is what an event of a request
+                                    the rule matches records.
+                                  enum:
+                                  - None
+                                  - Metadata
+                                  - Request
+                                  - RequestResponse
+                                  type: string
+                                namespaces:
+                                  description: |-
+                                    namespaces the rule matches, "" matching resources outside any
+                                    namespace, and every namespace when empty.
+                                  items:
+                                    maxLength: 253
+                                    type: string
+                                  maxItems: 32
+                                  type: array
+                                  x-kubernetes-list-type: atomic
+                                nonResourceURLs:
+                                  description: |-
+                                    nonResourceURLs are the paths outside the API the rule matches, each
+                                    * or a path that starts with / and may end with *.
+                                  items:
+                                    maxLength: 512
+                                    type: string
+                                    x-kubernetes-validations:
+                                    - message: must be * or a path that starts with
+                                        /, with * at most as its last character
+                                      rule: self == '*' || self.matches('^/[^*]*[*]?$')
+                                  maxItems: 32
+                                  type: array
+                                  x-kubernetes-list-type: atomic
+                                omitManagedFields:
+                                  description: |-
+                                    omitManagedFields says for the requests the rule matches, when set,
+                                    what the policy's omitManagedFields says for the others.
+                                  type: boolean
+                                omitStages:
+                                  description: |-
+                                    omitStages are the stages no event of a request the rule matches is
+                                    recorded at, beside the policy's.
+                                  items:
+                                    description: AuditStage is a stage of a request
+                                      an event is recorded at.
+                                    enum:
+                                    - RequestReceived
+                                    - ResponseStarted
+                                    - ResponseComplete
+                                    - Panic
+                                    type: string
+                                  maxItems: 32
+                                  type: array
+                                  x-kubernetes-list-type: atomic
+                                resources:
+                                  description: resources the rule matches, every resource
+                                    of every group when empty.
+                                  items:
+                                    description: AuditGroupResources are resources
+                                      of one API group.
+                                    properties:
+                                      group:
+                                        description: group is the resources' API group,
+                                          empty for the core group.
+                                        maxLength: 253
+                                        type: string
+                                        x-kubernetes-validations:
+                                        - message: must be empty, for the core group,
+                                            or a lowercase DNS subdomain
+                                          rule: self == '' || self == '*' || self.matches('^[a-z0-9]([-a-z0-9]*[a-z0-9])?([.][a-z0-9]([-a-z0-9]*[a-z0-9])?)*$')
+                                        - message: '* matches every group only from
+                                            Kubernetes 1.36, and kube-apiserver 1.35
+                                            refuses it: name each group'
+                                          rule: self != '*'
+                                      resourceNames:
+                                        description: |-
+                                          resourceNames are the names of the objects the rule matches, which
+                                          need resources, every object when empty.
+                                        items:
+                                          maxLength: 253
+                                          type: string
+                                        maxItems: 32
+                                        type: array
+                                        x-kubernetes-list-type: atomic
+                                      resources:
+                                        description: |-
+                                          resources the rule matches in the group: pods, pods/log for a
+                                          subresource, * for every resource and subresource, pods/* for every
+                                          subresource of pods and */scale for every scale subresource; every
+                                          resource of the group when empty.
+                                        items:
+                                          maxLength: 253
+                                          type: string
+                                        maxItems: 32
+                                        type: array
+                                        x-kubernetes-list-type: atomic
+                                    type: object
+                                    x-kubernetes-validations:
+                                    - message: resourceNames needs resources
+                                      rule: '!has(self.resourceNames) || size(self.resourceNames)
+                                        == 0 || has(self.resources) && size(self.resources)
+                                        > 0'
+                                  maxItems: 32
+                                  type: array
+                                  x-kubernetes-list-type: atomic
+                                userGroups:
+                                  description: |-
+                                    userGroups are the groups whose members the rule matches, every group
+                                    when empty.
+                                  items:
+                                    maxLength: 1024
+                                    type: string
+                                  maxItems: 32
+                                  type: array
+                                  x-kubernetes-list-type: atomic
+                                users:
+                                  description: |-
+                                    users are the names of the users the rule matches, every user when
+                                    empty.
+                                  items:
+                                    maxLength: 1024
+                                    type: string
+                                  maxItems: 32
+                                  type: array
+                                  x-kubernetes-list-type: atomic
+                                verbs:
+                                  description: verbs the rule matches, every verb
+                                    when empty.
+                                  items:
+                                    maxLength: 63
+                                    type: string
+                                  maxItems: 32
+                                  type: array
+                                  x-kubernetes-list-type: atomic
+                              required:
+                              - level
+                              type: object
+                              x-kubernetes-validations:
+                              - message: a rule matches non-resource URLs or resources
+                                  and namespaces, not both
+                                rule: '!has(self.nonResourceURLs) || size(self.nonResourceURLs)
+                                  == 0 || (!has(self.resources) || size(self.resources)
+                                  == 0) && (!has(self.namespaces) || size(self.namespaces)
+                                  == 0)'
+                            maxItems: 64
+                            minItems: 1
+                            type: array
+                            x-kubernetes-list-type: atomic
+                        required:
+                        - rules
+                        type: object
+                        x-kubernetes-validations:
+                        - message: the rules hold at most 160 entries in all, each
+                            user, user group, verb, namespace, non-resource URL, group
+                            of resources, resource and resource name counting one,
+                            so that the policy's file fits a ConfigMap
+                          rule: 'self.rules.map(r, (has(r.users) ? size(r.users) :
+                            0) + (has(r.userGroups) ? size(r.userGroups) : 0) + (has(r.verbs)
+                            ? size(r.verbs) : 0) + (has(r.namespaces) ? size(r.namespaces)
+                            : 0) + (has(r.nonResourceURLs) ? size(r.nonResourceURLs)
+                            : 0) + (has(r.resources) ? r.resources.map(g, 1 + (has(g.resources)
+                            ? size(g.resources) : 0) + (has(g.resourceNames) ? size(g.resourceNames)
+                            : 0)).sum() : 0)).sum() <= 160'
+                    required:
+                    - policy
+                    type: object
                   authentication:
                     description: |-
                       authentication configures structured authentication; the anonymous
@@ -476,6 +688,23 @@ spec:
                             == 0 || self.exists_one(b, has(b.issuer.discoveryURL)
                             && b.issuer.discoveryURL == a.issuer.discoveryURL))
                     type: object
+                  certSANs:
+                    description: certSANs are extra names on the API server's serving
+                      certificate.
+                    items:
+                      description: |-
+                        Hostname is a lowercase DNS name: labels of at most 63 characters, and not
+                        digits and dots alone, which read as an IP address.
+                      maxLength: 253
+                      minLength: 1
+                      type: string
+                      x-kubernetes-validations:
+                      - message: must be a lowercase DNS name
+                        rule: self.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?([.][a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$')
+                          && !self.matches('^[0-9.]+$')
+                    maxItems: 16
+                    type: array
+                    x-kubernetes-list-type: set
                   encryption:
                     description: |-
                       encryption configures encryption of Secrets at rest; its provider
@@ -483,131 +712,160 @@ spec:
                     properties:
                       provider:
                         default: secretbox
-                        description: provider is None, secretbox or aescbc.
+                        description: provider is identity, secretbox or aescbc.
                         enum:
-                        - None
+                        - identity
                         - secretbox
                         - aescbc
                         type: string
                     type: object
                   extraArgs:
-                    additionalProperties:
-                      description: FlagValue is a flag's value as a component reads
-                        it.
-                      maxLength: 4096
-                      type: string
                     description: |-
                       extraArgs are flags passed to kube-apiserver, each under its name as
                       kube-apiserver spells it. The schema refuses the flags Lodia sets; those
                       whose defaults it relies on; the flags that conflict with one Lodia
                       sets; those that name a file, which no tenant can put in the pod, or act
-                      only with one; debug-socket-path, which writes to the pod's filesystem,
+                      only with one; every audit flag, since Lodia renders audit from audit
+                      above; debug-socket-path, which writes to the pod's filesystem,
                       whose root is read-only; the mixed-version proxy's, which would reach every
                       replica at the one address Lodia advertises for all of them; help, which
                       ends the process; and version, which ends it or, given as vX.Y.Z, sets
                       the version it reports while it runs on. It checks the values of
-                      disable-admission-plugins, service-account-max-token-expiration,
-                      event-ttl and runtime-config. Every other flag and value is passed as
+                      api-audiences, disable-admission-plugins,
+                      service-account-max-token-expiration, event-ttl and runtime-config.
+                      Every other flag and value is passed as
                       written, and a flag or a value kube-apiserver refuses makes it exit,
-                      which APIServerReady names. enable-admission-plugins merges: its entries follow Lodia's.
+                      which APIServerReady names by its code and reason, the error in the
+                      container's log. enable-admission-plugins and api-audiences merge: their
+                      entries follow Lodia's, NodeRestriction and
+                      https://kubernetes.default.svc.<networking.clusterDomain>, and each entry of
+                      api-audiences becomes an audience of every token asked for without
+                      audiences.
                       featureGates sets feature-gates.
-                    maxProperties: 64
-                    type: object
+                    items:
+                      description: Arg is a flag of a component and its value.
+                      properties:
+                        name:
+                          description: name is the flag's name as the component spells
+                            it, without its dashes.
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                        value:
+                          description: value is the flag's value, passed as written.
+                          maxLength: 2048
+                          type: string
+                      required:
+                      - name
+                      - value
+                      type: object
+                    maxItems: 64
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
                     x-kubernetes-validations:
-                    - message: 'a key must be a flag''s name as the component spells
+                    - message: 'a name must be a flag''s name as the component spells
                         it: lowercase letters and digits in words joined by single
                         dashes'
-                      rule: self.all(k, k.matches('^[a-z0-9]+(-[a-z0-9]+)*$'))
+                      rule: self.all(a, a.name.matches('^[a-z0-9]+(-[a-z0-9]+)*$'))
                     - message: Lodia sets this flag
-                      rule: '!self.exists(k, k in [''advertise-address'', ''allow-privileged'',
+                      rule: '!self.exists(a, a.name in [''advertise-address'', ''allow-privileged'',
                         ''authentication-config'', ''authorization-mode'', ''client-ca-file'',
                         ''egress-selector-config-file'', ''enable-bootstrap-token-auth'',
                         ''encryption-provider-config'', ''encryption-provider-config-automatic-reload'',
                         ''endpoint-reconciler-type'', ''etcd-cafile'', ''etcd-certfile'',
                         ''etcd-keyfile'', ''etcd-servers'', ''feature-gates'', ''goaway-chance'',
                         ''kubelet-client-certificate'', ''kubelet-client-key'', ''kubelet-preferred-address-types'',
-                        ''proxy-client-cert-file'', ''proxy-client-key-file'', ''requestheader-allowed-names'',
-                        ''requestheader-client-ca-file'', ''requestheader-extra-headers-prefix'',
-                        ''requestheader-group-headers'', ''requestheader-username-headers'',
-                        ''secure-port'', ''service-account-issuer'', ''service-account-jwks-uri'',
-                        ''service-account-signing-endpoint'', ''service-cluster-ip-range'',
-                        ''shutdown-delay-duration'', ''shutdown-watch-termination-grace-period'',
-                        ''tls-cert-file'', ''tls-private-key-file''])'
+                        ''profiling'', ''proxy-client-cert-file'', ''proxy-client-key-file'',
+                        ''requestheader-allowed-names'', ''requestheader-client-ca-file'',
+                        ''requestheader-extra-headers-prefix'', ''requestheader-group-headers'',
+                        ''requestheader-username-headers'', ''secure-port'', ''service-account-issuer'',
+                        ''service-account-jwks-uri'', ''service-account-signing-endpoint'',
+                        ''service-cluster-ip-range'', ''shutdown-delay-duration'',
+                        ''shutdown-watch-termination-grace-period'', ''tls-cert-file'',
+                        ''tls-private-key-file''])'
                     - message: Lodia relies on this flag's default
-                      rule: '!self.exists(k, k in [''bind-address'', ''emulated-version'',
-                        ''emulation-forward-compatible'', ''etcd-prefix'', ''etcd-servers-overrides'',
-                        ''min-compatibility-version'', ''request-timeout'', ''runtime-config-emulation-forward-compatible'',
+                      rule: '!self.exists(a, a.name in [''bind-address'', ''emulated-version'',
+                        ''emulation-forward-compatible'', ''enable-logs-handler'',
+                        ''etcd-prefix'', ''etcd-servers-overrides'', ''min-compatibility-version'',
+                        ''request-timeout'', ''runtime-config-emulation-forward-compatible'',
                         ''shutdown-send-retry-after''])'
                     - message: this flag conflicts with one Lodia sets
-                      rule: '!self.exists(k, k in [''admission-control'', ''anonymous-auth'',
+                      rule: '!self.exists(a, a.name in [''admission-control'', ''anonymous-auth'',
                         ''apiserver-count'', ''authorization-config'', ''authorization-policy-file'',
                         ''authorization-webhook-cache-authorized-ttl'', ''authorization-webhook-cache-unauthorized-ttl'',
                         ''authorization-webhook-config-file'', ''authorization-webhook-version'',
-                        ''cert-dir'', ''service-account-key-file'', ''service-account-signing-key-file'']
-                        || k.startsWith(''oidc-''))'
+                        ''cert-dir'', ''contention-profiling'', ''service-account-key-file'',
+                        ''service-account-signing-key-file''] || a.name.startsWith(''oidc-''))'
                     - message: this flag has the component write to its filesystem,
                         whose root is read-only, and the pod holds no volume for it
-                      rule: '!(''debug-socket-path'' in self)'
+                      rule: '!self.exists(a, a.name == ''debug-socket-path'')'
                     - message: this flag names a file, or acts only with one, and
                         the pod holds no file a tenant chooses
-                      rule: '!self.exists(k, k in [''admission-control-config-file'',
+                      rule: '!self.exists(a, a.name in [''admission-control-config-file'',
                         ''allow-metric-labels-manifest'', ''kubelet-certificate-authority'',
                         ''tls-sni-cert-key'', ''token-auth-file'', ''tracing-config-file'']
-                        || k.startsWith(''audit-'') || k.startsWith(''authentication-token-webhook-''))'
+                        || a.name.startsWith(''authentication-token-webhook-''))'
+                    - message: Lodia renders audit from spec.apiServer.audit, and
+                        offers no other audit flag
+                      rule: '!self.exists(a, a.name.startsWith(''audit-''))'
                     - message: the mixed-version proxy would reach every replica of
                         the API server at the one address Lodia advertises for all
                         of them
-                      rule: '!self.exists(k, k in [''peer-advertise-ip'', ''peer-advertise-port'',
+                      rule: '!self.exists(a, a.name in [''peer-advertise-ip'', ''peer-advertise-port'',
                         ''peer-ca-file''])'
                     - message: this flag makes the component exit, or report another
                         version than the one it runs
-                      rule: '!self.exists(k, k in [''help'', ''version''])'
+                      rule: '!self.exists(a, a.name in [''help'', ''version''])'
                     - message: disable-admission-plugins is plugin names of letters
                         and digits joined by commas, and nothing else, since kube-apiserver
                         reads it as CSV
-                      rule: '!(''disable-admission-plugins'' in self) || self[''disable-admission-plugins''].matches(''^[A-Za-z0-9]+(,[A-Za-z0-9]+)*$'')'
+                      rule: self.all(a, a.name != 'disable-admission-plugins' || a.value.matches('^[A-Za-z0-9]+(,[A-Za-z0-9]+)*$'))
                     - message: disable-admission-plugins cannot name NodeRestriction,
                         which Lodia enables
-                      rule: '!(''disable-admission-plugins'' in self) || !self[''disable-admission-plugins''].matches(''(^|,)NodeRestriction(,|$)'')'
+                      rule: self.all(a, a.name != 'disable-admission-plugins' || !a.value.matches('(^|,)NodeRestriction(,|$)'))
+                    - message: api-audiences is audiences joined by commas, none empty
+                        and none holding a quote or a blank, since kube-apiserver
+                        reads it as CSV
+                      rule: self.all(a, a.name != 'api-audiences' || a.value.matches(r'^[^,\x22\s]+(,[^,\x22\s]+)*$'))
                     - message: 'service-account-max-token-expiration is a duration
                         as Go prints it, without its zero units: hours, then minutes
                         and seconds under 60, as 720h or 1h30m'
-                      rule: '!(''service-account-max-token-expiration'' in self) ||
-                        size(self[''service-account-max-token-expiration'']) > 0 &&
-                        self[''service-account-max-token-expiration''].matches(''^([1-9][0-9]*h)?([1-9]m|[1-5][0-9]m)?([1-9]s|[1-5][0-9]s)?$'')'
+                      rule: self.all(a, a.name != 'service-account-max-token-expiration'
+                        || size(a.value) > 0 && a.value.matches('^([1-9][0-9]*h)?([1-9]m|[1-5][0-9]m)?([1-9]s|[1-5][0-9]s)?$'))
                     - message: kube-apiserver refuses a service-account-max-token-expiration
                         other than 0 under 1h, and one above 8760h, the longest token
                         lodia-signer signs; 0 means 8760h, so leave the flag out instead
-                      rule: '!(''service-account-max-token-expiration'' in self) ||
-                        duration(self[''service-account-max-token-expiration'']) >=
-                        duration(''1h'') && duration(self[''service-account-max-token-expiration''])
-                        <= duration(''8760h'')'
+                      rule: self.all(a, a.name != 'service-account-max-token-expiration'
+                        || duration(a.value) >= duration('1h') && duration(a.value)
+                        <= duration('8760h'))
                     - message: event-ttl is a duration as Go's time.ParseDuration
                         reads it, such as 1h30m0s or 3600s
-                      rule: '!(''event-ttl'' in self) || self[''event-ttl''].matches(''^[-+]?(0|(([0-9]+([.][0-9]*)?|[.][0-9]+)(ns|us|µs|μs|ms|s|m|h))+)$'')'
+                      rule: self.all(a, a.name != 'event-ttl' || a.value.matches('^[-+]?(0|(([0-9]+([.][0-9]*)?|[.][0-9]+)(ns|us|µs|μs|ms|s|m|h))+)$'))
                     - message: 'event-ttl is at least 1h, kube-apiserver''s default:
                         with 0 Events never expire and fill the tenant''s etcd to
                         its quota, and an Event''s lease that expires during a restore
                         through deltas aborts it or drops a write (etcd-backup-restore#1045,
                         #1046)'
-                      rule: '!(''event-ttl'' in self) || duration(self[''event-ttl''])
-                        >= duration(''1h'')'
+                      rule: self.all(a, a.name != 'event-ttl' || duration(a.value)
+                        >= duration('1h'))
                     - message: runtime-config is pairs of an API or api/all, api/ga,
                         api/beta or api/alpha and true or false, joined by commas,
                         and nothing else, since kube-apiserver trims spaces and reads
                         an empty value, 1 and t as true
-                      rule: '!(''runtime-config'' in self) || self[''runtime-config''].matches(''^[a-z0-9]([-a-z0-9.]*[a-z0-9])?(/[a-z0-9]([-a-z0-9.]*[a-z0-9])?){0,2}=(true|false)(,[a-z0-9]([-a-z0-9.]*[a-z0-9])?(/[a-z0-9]([-a-z0-9.]*[a-z0-9])?){0,2}=(true|false))*$'')'
+                      rule: self.all(a, a.name != 'runtime-config' || a.value.matches('^[a-z0-9]([-a-z0-9.]*[a-z0-9])?(/[a-z0-9]([-a-z0-9.]*[a-z0-9])?){0,2}=(true|false)(,[a-z0-9]([-a-z0-9.]*[a-z0-9])?(/[a-z0-9]([-a-z0-9.]*[a-z0-9])?){0,2}=(true|false))*$'))
                     - message: 'runtime-config cannot turn off api/all, api/ga, or
                         a group version Lodia''s controllers use or a resource of
                         one: v1, apps/v1, rbac.authorization.k8s.io/v1, discovery.k8s.io/v1,
                         coordination.k8s.io/v1, certificates.k8s.io/v1, authentication.k8s.io/v1,
                         authorization.k8s.io/v1 and apiregistration.k8s.io/v1'
-                      rule: '!(''runtime-config'' in self) || !self[''runtime-config''].matches(''(^|,)(api/(all|ga)|((api/)?v1|(apps|rbac[.]authorization[.]k8s[.]io|discovery[.]k8s[.]io|coordination[.]k8s[.]io|certificates[.]k8s[.]io|authentication[.]k8s[.]io|authorization[.]k8s[.]io|apiregistration[.]k8s[.]io)/v1)(/[^,=]+)?)=false(,|$)'')'
+                      rule: self.all(a, a.name != 'runtime-config' || !a.value.matches('(^|,)(api/(all|ga)|((api/)?v1|(apps|rbac[.]authorization[.]k8s[.]io|discovery[.]k8s[.]io|coordination[.]k8s[.]io|certificates[.]k8s[.]io|authentication[.]k8s[.]io|authorization[.]k8s[.]io|apiregistration[.]k8s[.]io)/v1)(/[^,=]+)?)=false(,|$)'))
                     - message: 'runtime-config cannot turn off a group version kube-apiserver
                         needs to become ready, or a resource of one: admissionregistration.k8s.io/v1,
                         apiextensions.k8s.io/v1, networking.k8s.io/v1, node.k8s.io/v1,
                         resource.k8s.io/v1, scheduling.k8s.io/v1 and storage.k8s.io/v1'
-                      rule: '!(''runtime-config'' in self) || !self[''runtime-config''].matches(''(^|,)(admissionregistration[.]k8s[.]io|apiextensions[.]k8s[.]io|networking[.]k8s[.]io|node[.]k8s[.]io|resource[.]k8s[.]io|scheduling[.]k8s[.]io|storage[.]k8s[.]io)/v1(/[^,=]+)?=false(,|$)'')'
+                      rule: self.all(a, a.name != 'runtime-config' || !a.value.matches('(^|,)(admissionregistration[.]k8s[.]io|apiextensions[.]k8s[.]io|networking[.]k8s[.]io|node[.]k8s[.]io|resource[.]k8s[.]io|scheduling[.]k8s[.]io|storage[.]k8s[.]io)/v1(/[^,=]+)?=false(,|$)'))
                   featureGates:
                     additionalProperties:
                       type: boolean
@@ -718,11 +976,6 @@ spec:
                 description: ControllerManager configures kube-controller-manager.
                 properties:
                   extraArgs:
-                    additionalProperties:
-                      description: FlagValue is a flag's value as a component reads
-                        it.
-                      maxLength: 4096
-                      type: string
                     description: |-
                       extraArgs are flags passed to the component, each under its name as the
                       component spells it. The schema refuses the flags Lodia sets; those
@@ -731,39 +984,67 @@ spec:
                       cert-dir and enable-hostpath-provisioner, which write to the pod's
                       filesystem, whose root is read-only; help, which ends the process; and
                       version, which ends it or, given as vX.Y.Z, sets the version it reports
-                      while it runs on. It checks the values of the node mask sizes and of
-                      controllers. Every other flag and value is
+                      while it runs on. It checks the values of the node mask sizes, of
+                      controllers and of cluster-signing-duration. Every other flag and value is
                       passed as written, and a flag or a value the component refuses makes it
-                      exit, which APIServerReady names. controllers merges: its entries follow Lodia's. featureGates sets
-                      feature-gates.
-                    maxProperties: 64
-                    type: object
+                      exit, which APIServerReady names by its code and reason, the error in
+                      the container's log. controllers merges: its entries follow Lodia's, and
+                      may turn off csrapproving, the approver of kubelet client certificates:
+                      with it off, a kubelet client certificate, a new node's or a renewal, is
+                      approved only by a subject the tenant's RBAC lets approve one, the
+                      platform's approver or a cluster-admin of the tenant, and the controller
+                      manager signs what either approves. cluster-signing-duration is how long
+                      the controller manager signs kubelet client certificates for, 720h
+                      without it, and a platform may only shorten it, to 10m at the least.
+                      featureGates sets feature-gates.
+                    items:
+                      description: Arg is a flag of a component and its value.
+                      properties:
+                        name:
+                          description: name is the flag's name as the component spells
+                            it, without its dashes.
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                        value:
+                          description: value is the flag's value, passed as written.
+                          maxLength: 2048
+                          type: string
+                      required:
+                      - name
+                      - value
+                      type: object
+                    maxItems: 64
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
                     x-kubernetes-validations:
-                    - message: 'a key must be a flag''s name as the component spells
+                    - message: 'a name must be a flag''s name as the component spells
                         it: lowercase letters and digits in words joined by single
                         dashes'
-                      rule: self.all(k, k.matches('^[a-z0-9]+(-[a-z0-9]+)*$'))
+                      rule: self.all(a, a.name.matches('^[a-z0-9]+(-[a-z0-9]+)*$'))
                     - message: Lodia sets this flag
-                      rule: '!self.exists(k, k in [''allocate-node-cidrs'', ''authentication-kubeconfig'',
+                      rule: '!self.exists(a, a.name in [''allocate-node-cidrs'', ''authentication-kubeconfig'',
                         ''authorization-kubeconfig'', ''bind-address'', ''client-ca-file'',
-                        ''cluster-cidr'', ''cluster-name'', ''cluster-signing-duration'',
-                        ''cluster-signing-kubelet-client-cert-file'', ''cluster-signing-kubelet-client-key-file'',
-                        ''feature-gates'', ''kubeconfig'', ''leader-elect'', ''leader-elect-lease-duration'',
+                        ''cluster-cidr'', ''cluster-name'', ''cluster-signing-kubelet-client-cert-file'',
+                        ''cluster-signing-kubelet-client-key-file'', ''feature-gates'',
+                        ''kubeconfig'', ''leader-elect'', ''leader-elect-lease-duration'',
                         ''leader-elect-renew-deadline'', ''leader-elect-resource-lock'',
                         ''leader-elect-resource-name'', ''leader-elect-resource-namespace'',
                         ''leader-elect-retry-period'', ''node-monitor-grace-period'',
                         ''node-monitor-period'', ''requestheader-client-ca-file'',
                         ''root-ca-file'', ''service-cluster-ip-range'', ''use-service-account-credentials''])'
                     - message: Lodia relies on this flag's default
-                      rule: '!self.exists(k, k in [''authorization-always-allow-paths'',
+                      rule: '!self.exists(a, a.name in [''authorization-always-allow-paths'',
                         ''cidr-allocator-type'', ''emulated-version'', ''min-compatibility-version'',
                         ''secure-port''])'
                     - message: this flag conflicts with one Lodia sets
-                      rule: '!self.exists(k, k in [''cluster-signing-cert-file'',
+                      rule: '!self.exists(a, a.name in [''cluster-signing-cert-file'',
                         ''cluster-signing-key-file'', ''master'', ''service-account-private-key-file''])'
                     - message: this flag names a file, and the pod holds no file a
                         tenant chooses
-                      rule: '!self.exists(k, k in [''allow-metric-labels-manifest'',
+                      rule: '!self.exists(a, a.name in [''allow-metric-labels-manifest'',
                         ''cloud-config'', ''cluster-signing-kube-apiserver-client-cert-file'',
                         ''cluster-signing-kube-apiserver-client-key-file'', ''cluster-signing-kubelet-serving-cert-file'',
                         ''cluster-signing-kubelet-serving-key-file'', ''cluster-signing-legacy-unknown-cert-file'',
@@ -772,33 +1053,40 @@ spec:
                         ''tls-cert-file'', ''tls-private-key-file'', ''tls-sni-cert-key''])'
                     - message: this flag has the component write to its filesystem,
                         whose root is read-only, and the pod holds no volume for it
-                      rule: '!self.exists(k, k in [''cert-dir'', ''enable-hostpath-provisioner''])'
+                      rule: '!self.exists(a, a.name in [''cert-dir'', ''enable-hostpath-provisioner''])'
                     - message: a node mask size is a positive decimal number without
                         a sign or a leading zero, since kube-controller-manager reads
                         024 as octal and 0 as unset
-                      rule: '[''node-cidr-mask-size'', ''node-cidr-mask-size-ipv4'',
-                        ''node-cidr-mask-size-ipv6''].all(k, !(k in self) || self[k].matches(''^[1-9][0-9]*$''))'
+                      rule: self.all(a, !(a.name in ['node-cidr-mask-size', 'node-cidr-mask-size-ipv4',
+                        'node-cidr-mask-size-ipv6']) || a.value.matches('^[1-9][0-9]*$'))
                     - message: 'node-cidr-mask-size-ipv4 is at most 32, the length
                         of an IPv4 address: kube-controller-manager allocates no node
                         range from a longer mask, and says nothing'
-                      rule: '!(''node-cidr-mask-size-ipv4'' in self) || int(self[''node-cidr-mask-size-ipv4''])
-                        <= 32'
+                      rule: self.all(a, a.name != 'node-cidr-mask-size-ipv4' || int(a.value)
+                        <= 32)
                     - message: 'a node mask size is at most 128, the length of an
                         IPv6 address: kube-controller-manager allocates no node range
                         from a longer mask, and says nothing'
-                      rule: '[''node-cidr-mask-size'', ''node-cidr-mask-size-ipv6''].all(k,
-                        !(k in self) || int(self[k]) <= 128)'
+                      rule: self.all(a, !(a.name in ['node-cidr-mask-size', 'node-cidr-mask-size-ipv6'])
+                        || int(a.value) <= 128)
                     - message: this flag makes the component exit, or report another
                         version than the one it runs
-                      rule: '!self.exists(k, k in [''help'', ''version''])'
+                      rule: '!self.exists(a, a.name in [''help'', ''version''])'
                     - message: controllers is names of controllers, each perhaps after
                         a dash, or *, joined by commas, and nothing else, since kube-controller-manager
                         reads it as CSV
-                      rule: '!(''controllers'' in self) || self[''controllers''].matches(''^([*]|-?[a-z0-9]+(-[a-z0-9]+)*)(,([*]|-?[a-z0-9]+(-[a-z0-9]+)*))*$'')'
+                      rule: self.all(a, a.name != 'controllers' || a.value.matches('^([*]|-?[a-z0-9]+(-[a-z0-9]+)*)(,([*]|-?[a-z0-9]+(-[a-z0-9]+)*))*$'))
                     - message: 'controllers cannot turn off a controller nodes join
-                        by: the CSR signer and approver, the bootstrap signer, the
-                        token cleaner and the root CA publisher'
-                      rule: '!(''controllers'' in self) || !self[''controllers''].matches(''(^|,)-(certificatesigningrequest-signing-controller|csrsigning|certificatesigningrequest-approving-controller|csrapproving|bootstrap-signer-controller|bootstrapsigner|token-cleaner-controller|tokencleaner|root-ca-certificate-publisher-controller|root-ca-cert-publisher)(,|$)'')'
+                        by: the CSR signer, the bootstrap signer, the token cleaner
+                        and the root CA publisher'
+                      rule: self.all(a, a.name != 'controllers' || !a.value.matches('(^|,)-(certificatesigningrequest-signing-controller|csrsigning|bootstrap-signer-controller|bootstrapsigner|token-cleaner-controller|tokencleaner|root-ca-certificate-publisher-controller|root-ca-cert-publisher)(,|$)'))
+                    - message: cluster-signing-duration is a duration as Go's time.ParseDuration
+                        reads it, at least 10m, the least certificates.k8s.io/v1 takes
+                        for a CSR's expirationSeconds, and at most 720h, the 30 days
+                        Lodia signs kubelet client certificates for without it
+                      rule: self.all(a, a.name != 'cluster-signing-duration' || a.value.matches('^[-+]?(0|(([0-9]+([.][0-9]*)?|[.][0-9]+)(ns|us|µs|μs|ms|s|m|h))+)$')
+                        && duration(a.value) >= duration('10m') && duration(a.value)
+                        <= duration('720h'))
                   featureGates:
                     additionalProperties:
                       type: boolean
@@ -873,41 +1161,18 @@ spec:
                       rule: '!has(self.limits) || !(''ephemeral-storage'' in self.limits)
                         || quantity(string(self.limits[''ephemeral-storage''])).isGreaterThan(quantity(''0''))'
                 type: object
-              datastore:
+              datastoreClassName:
                 description: |-
-                  Datastore is where the cluster's data lives: an etcd of the tenant's
-                  own.
-                minProperties: 1
-                properties:
-                  className:
-                    description: className names the DatastoreClass the etcd is built
-                      from.
-                    maxLength: 253
-                    minLength: 1
-                    type: string
-                type: object
+                  DatastoreClassName names the DatastoreClass the tenant's own etcd is
+                  built from; absent, the default class.
+                maxLength: 253
+                minLength: 1
+                type: string
               endpoint:
                 description: Endpoint is how nodes, people and pods reach the API
                   server.
                 minProperties: 1
                 properties:
-                  certSANs:
-                    description: certSANs are extra names on the API server's serving
-                      certificate.
-                    items:
-                      description: |-
-                        Hostname is a lowercase DNS name: labels of at most 63 characters, and not
-                        digits and dots alone, which read as an IP address.
-                      maxLength: 253
-                      minLength: 1
-                      type: string
-                      x-kubernetes-validations:
-                      - message: must be a lowercase DNS name
-                        rule: self.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?([.][a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$')
-                          && !self.matches('^[0-9.]+$')
-                    maxItems: 16
-                    type: array
-                    x-kubernetes-list-type: set
                   gateway:
                     description: gateway attaches routes to a shared Gateway that
                       routes by SNI.
@@ -999,11 +1264,6 @@ spec:
                           to konnectivity's.
                         maxProperties: 32
                         type: object
-                      class:
-                        description: class is the Service's loadBalancerClass.
-                        maxLength: 253
-                        minLength: 1
-                        type: string
                       host:
                         description: |-
                           host is the address this tenant is reached at, which the platform owns
@@ -1022,8 +1282,8 @@ spec:
                       konnectivity:
                         description: |-
                           konnectivity configures the load balancer of konnectivity's own
-                          Service, <ControlPlane>-konnectivity, which the agents dial; its class
-                          and sourceRanges are the ones above.
+                          Service, <ControlPlane>-konnectivity, which the agents dial; its
+                          loadBalancerClass and loadBalancerSourceRanges are the ones above.
                         properties:
                           annotations:
                             additionalProperties:
@@ -1048,8 +1308,13 @@ spec:
                                 || self.matches('^[a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?([.][a-z0-9]([-a-z0-9]{0,61}[a-z0-9])?)*$')
                                 && !self.matches('^[0-9.]+$')
                         type: object
-                      sourceRanges:
-                        description: sourceRanges limit who may connect.
+                      loadBalancerClass:
+                        description: loadBalancerClass is the Service's loadBalancerClass.
+                        maxLength: 253
+                        minLength: 1
+                        type: string
+                      loadBalancerSourceRanges:
+                        description: loadBalancerSourceRanges limit who may connect.
                         items:
                           description: |-
                             CIDR is an IPv4 or IPv6 network in CIDR notation, with no bits set beyond
@@ -1074,21 +1339,19 @@ spec:
                   rule: '[has(self.gateway), has(self.loadBalancer), has(self.nodePort)].filter(x,
                     x).size() == 1'
                 - message: endpoint is immutable in v1alpha1 but for loadBalancer.annotations,
-                    loadBalancer.sourceRanges and loadBalancer.konnectivity.annotations
-                  rule: '[has(self.gateway), has(self.loadBalancer), has(self.nodePort),
-                    has(self.certSANs)] == [has(oldSelf.gateway), has(oldSelf.loadBalancer),
-                    has(oldSelf.nodePort), has(oldSelf.certSANs)] && (!has(self.gateway)
-                    || self.gateway == oldSelf.gateway) && (!has(self.loadBalancer)
-                    || [has(self.loadBalancer.host), has(self.loadBalancer.class),
+                    loadBalancer.loadBalancerSourceRanges and loadBalancer.konnectivity.annotations
+                  rule: '[has(self.gateway), has(self.loadBalancer), has(self.nodePort)]
+                    == [has(oldSelf.gateway), has(oldSelf.loadBalancer), has(oldSelf.nodePort)]
+                    && (!has(self.gateway) || self.gateway == oldSelf.gateway) &&
+                    (!has(self.loadBalancer) || [has(self.loadBalancer.host), has(self.loadBalancer.loadBalancerClass),
                     has(self.loadBalancer.konnectivity) && has(self.loadBalancer.konnectivity.host)]
-                    == [has(oldSelf.loadBalancer.host), has(oldSelf.loadBalancer.class),
+                    == [has(oldSelf.loadBalancer.host), has(oldSelf.loadBalancer.loadBalancerClass),
                     has(oldSelf.loadBalancer.konnectivity) && has(oldSelf.loadBalancer.konnectivity.host)]
                     && (!has(self.loadBalancer.host) || self.loadBalancer.host ==
-                    oldSelf.loadBalancer.host) && (!has(self.loadBalancer.class) ||
-                    self.loadBalancer.class == oldSelf.loadBalancer.class) && (!has(self.loadBalancer.konnectivity)
-                    || !has(self.loadBalancer.konnectivity.host) || self.loadBalancer.konnectivity.host
-                    == oldSelf.loadBalancer.konnectivity.host)) && (!has(self.certSANs)
-                    || self.certSANs == oldSelf.certSANs)'
+                    oldSelf.loadBalancer.host) && (!has(self.loadBalancer.loadBalancerClass)
+                    || self.loadBalancer.loadBalancerClass == oldSelf.loadBalancer.loadBalancerClass)
+                    && (!has(self.loadBalancer.konnectivity) || !has(self.loadBalancer.konnectivity.host)
+                    || self.loadBalancer.konnectivity.host == oldSelf.loadBalancer.konnectivity.host))'
               health:
                 description: Health configures how Lodia protects the tenant's workloads.
                 properties:
@@ -1128,15 +1391,15 @@ spec:
                     description: autoUpdate opts into updates Lodia applies in the
                       window.
                     properties:
-                      kubernetesPatch:
+                      kubernetesVersion:
                         description: |-
-                          kubernetesPatch moves to the newest patch of the running minor that
+                          kubernetesVersion moves to the newest patch of the running minor that
                           the operator's version table names, in the window.
                         type: boolean
                     type: object
-                  window:
-                    description: window is the daily maintenance window; without one,
-                      any time.
+                  timeWindow:
+                    description: timeWindow is the daily maintenance window; without
+                      one, any time.
                     properties:
                       begin:
                         description: begin is HH:MM.
@@ -1309,11 +1572,6 @@ spec:
                 description: Scheduler configures kube-scheduler.
                 properties:
                   extraArgs:
-                    additionalProperties:
-                      description: FlagValue is a flag's value as a component reads
-                        it.
-                      maxLength: 4096
-                      type: string
                     description: |-
                       extraArgs are flags passed to kube-scheduler, each under its name as
                       kube-scheduler spells it. The schema refuses the flags Lodia sets; those
@@ -1325,34 +1583,54 @@ spec:
                       other flag and value is passed as written, and a flag or a value
                       kube-scheduler refuses makes it exit, which APIServerReady names.
                       featureGates sets feature-gates.
-                    maxProperties: 64
-                    type: object
+                    items:
+                      description: Arg is a flag of a component and its value.
+                      properties:
+                        name:
+                          description: name is the flag's name as the component spells
+                            it, without its dashes.
+                          maxLength: 256
+                          minLength: 1
+                          type: string
+                        value:
+                          description: value is the flag's value, passed as written.
+                          maxLength: 2048
+                          type: string
+                      required:
+                      - name
+                      - value
+                      type: object
+                    maxItems: 64
+                    type: array
+                    x-kubernetes-list-map-keys:
+                    - name
+                    x-kubernetes-list-type: map
                     x-kubernetes-validations:
-                    - message: 'a key must be a flag''s name as the component spells
+                    - message: 'a name must be a flag''s name as the component spells
                         it: lowercase letters and digits in words joined by single
                         dashes'
-                      rule: self.all(k, k.matches('^[a-z0-9]+(-[a-z0-9]+)*$'))
+                      rule: self.all(a, a.name.matches('^[a-z0-9]+(-[a-z0-9]+)*$'))
                     - message: Lodia sets this flag
-                      rule: '!self.exists(k, k in [''authentication-kubeconfig'',
+                      rule: '!self.exists(a, a.name in [''authentication-kubeconfig'',
                         ''authorization-kubeconfig'', ''bind-address'', ''feature-gates'',
                         ''kubeconfig'', ''leader-elect'', ''leader-elect-resource-lock'',
                         ''leader-elect-resource-name'', ''leader-elect-resource-namespace''])'
                     - message: Lodia relies on this flag's default
-                      rule: '!self.exists(k, k in [''authorization-always-allow-paths'',
+                      rule: '!self.exists(a, a.name in [''authorization-always-allow-paths'',
                         ''emulated-version'', ''min-compatibility-version'', ''secure-port''])'
                     - message: this flag conflicts with one Lodia sets
-                      rule: '!self.exists(k, k in [''config'', ''master''])'
+                      rule: '!self.exists(a, a.name in [''config'', ''master''])'
                     - message: this flag names a file, and the pod holds no file a
                         tenant chooses
-                      rule: '!self.exists(k, k in [''allow-metric-labels-manifest'',
+                      rule: '!self.exists(a, a.name in [''allow-metric-labels-manifest'',
                         ''client-ca-file'', ''requestheader-client-ca-file'', ''tls-cert-file'',
                         ''tls-private-key-file'', ''tls-sni-cert-key''])'
                     - message: this flag has the component write to its filesystem,
                         whose root is read-only, and the pod holds no volume for it
-                      rule: '!(''cert-dir'' in self)'
+                      rule: '!self.exists(a, a.name == ''cert-dir'')'
                     - message: this flag makes the component exit, or report another
                         version than the one it runs
-                      rule: '!self.exists(k, k in [''help'', ''version'', ''write-config-to''])'
+                      rule: '!self.exists(a, a.name in [''help'', ''version'', ''write-config-to''])'
                   featureGates:
                     additionalProperties:
                       type: boolean
@@ -1430,17 +1708,41 @@ spec:
               serviceAccount:
                 description: ServiceAccount configures the tokens the API server issues.
                 properties:
+                  discovery:
+                    description: |-
+                      discovery Public makes the issuer the operator's discovery URL with this
+                      ControlPlane's UID as its last segment, <discovery.url>/<metadata.uid>,
+                      whose discovery document and key set the operator publishes to anyone.
+                      While the operator has no discovery URL, the API server keeps signing
+                      with the issuer it has, and APIServerReady says why
+                      (DiscoveryUnsupported).
+                    enum:
+                    - Public
+                    type: string
                   issuer:
                     description: |-
-                      issuer is the tokens' issuer and the OIDC discovery URL; the public API
-                      URL by default.
+                      issuer is the tokens' issuer and the OIDC discovery URL, for a platform
+                      that serves the discovery documents itself;
+                      https://kubernetes.default.svc.<networking.clusterDomain> by default. A
+                      change takes two rollouts of the API server, and the issuer it replaces
+                      stays accepted for 8784 hours (status.serviceAccount.issuers). It is an
+                      https URL with a host that Go's url package parses, without a user, a
+                      query or a fragment: kube-apiserver exits on an issuer that does not
+                      parse, its discovery refuses a query or a fragment, and a URL that
+                      carries credentials is no identity to register.
                     maxLength: 512
                     minLength: 1
                     type: string
                     x-kubernetes-validations:
-                    - message: must be an https URL
-                      rule: self.startsWith('https://')
+                    - message: must be an https URL without a user, a query or a fragment
+                      rule: self.matches('^https://([^]/?#@:[]+|[[][^][/?#@]+[]])(:[0-9]*)?(/[^?#]*)?$')
+                        && isURL(self)
                 type: object
+                x-kubernetes-validations:
+                - message: 'set at most one of issuer and discovery: discovery: Public
+                    makes the issuer the operator''s discovery URL with this ControlPlane''s
+                    UID'
+                  rule: '!has(self.issuer) || !has(self.discovery)'
               version:
                 description: |-
                   Version is the Kubernetes version, vMAJOR.MINOR.PATCH. The minor never
@@ -1476,6 +1778,10 @@ spec:
                 has(oldSelf.apiServer) && has(oldSelf.apiServer.advertiseAddress)
                 && oldSelf.apiServer.advertiseAddress == self.apiServer.advertiseAddress
                 : !has(oldSelf.apiServer) || !has(oldSelf.apiServer.advertiseAddress))'
+            - message: apiServer.certSANs is immutable in v1alpha1
+              rule: 'has(self.apiServer) && has(self.apiServer.certSANs) ? has(oldSelf.apiServer)
+                && has(oldSelf.apiServer.certSANs) && oldSelf.apiServer.certSANs ==
+                self.apiServer.certSANs : !has(oldSelf.apiServer) || !has(oldSelf.apiServer.certSANs)'
             - message: endpoint.loadBalancer.konnectivity.host cannot be the advertise
                 address, apiServer.advertiseAddress or 240.0.0.1 where apiserver-proxy
                 runs, where the agents' own node answers on 6443 alone
@@ -1485,9 +1791,9 @@ spec:
                 self.endpoint.loadBalancer.konnectivity.host == self.apiServer.advertiseAddress
                 : (!has(self.endpoint.loadBalancer.host) || !isIP(self.endpoint.loadBalancer.host))
                 && self.endpoint.loadBalancer.konnectivity.host == ''240.0.0.1'')'
-            - message: datastore.className is immutable in v1alpha1
-              rule: has(self.datastore) == has(oldSelf.datastore) && (!has(self.datastore)
-                || self.datastore.className == oldSelf.datastore.className)
+            - message: datastoreClassName is immutable in v1alpha1
+              rule: has(self.datastoreClassName) == has(oldSelf.datastoreClassName)
+                && (!has(self.datastoreClassName) || self.datastoreClassName == oldSelf.datastoreClassName)
             - message: 'apiServer.encryption.provider is immutable, an absent one
                 counting as secretbox: with another provider first, an API server
                 that has not reloaded the configuration cannot read what one that
@@ -1534,9 +1840,9 @@ spec:
                 is never ready without it'
               rule: '!(has(self.apiServer) && has(self.apiServer.featureGates) &&
                 ''CoordinatedLeaderElection'' in self.apiServer.featureGates && self.apiServer.featureGates[''CoordinatedLeaderElection''])
-                || has(self.apiServer.extraArgs) && ''runtime-config'' in self.apiServer.extraArgs
-                && self.apiServer.extraArgs[''runtime-config''].matches(''(^|,)coordination[.]k8s[.]io/v1beta1=true(,|$)'')
-                && !self.apiServer.extraArgs[''runtime-config''].matches(''(^|,)coordination[.]k8s[.]io/v1beta1(/leasecandidates)?=false(,|$)'')'
+                || has(self.apiServer.extraArgs) && self.apiServer.extraArgs.exists(a,
+                a.name == ''runtime-config'' && a.value.matches(''(^|,)coordination[.]k8s[.]io/v1beta1=true(,|$)'')
+                && !a.value.matches(''(^|,)coordination[.]k8s[.]io/v1beta1(/leasecandidates)?=false(,|$)''))'
           status:
             description: LodiaControlPlaneStatus is what the provider reports to Cluster
               API.

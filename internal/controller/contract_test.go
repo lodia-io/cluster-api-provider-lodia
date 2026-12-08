@@ -41,13 +41,14 @@ func TestAClusterGetsItsControlPlaneAndTheContract(t *testing.T) {
 		t.Errorf("ControlPlane owners %v, labels %v", cp.OwnerReferences, cp.Labels)
 	}
 	want := lodiav1alpha1.ControlPlaneSpec{
-		Version:     "v1.35.8",
-		Datastore:   lcp.Spec.Datastore,
-		Endpoint:    lcp.Spec.Endpoint,
-		Placement:   lcp.Spec.Placement,
-		Maintenance: lcp.Spec.Maintenance,
-		Health:      lcp.Spec.Health,
-		Network: lodiav1alpha1.Network{
+		Version:            "v1.35.8",
+		DatastoreClassName: lcp.Spec.DatastoreClassName,
+		Endpoint:           lcp.Spec.Endpoint,
+		APIServer:          lcp.Spec.APIServer,
+		Placement:          lcp.Spec.Placement,
+		Maintenance:        lcp.Spec.Maintenance,
+		Health:             lcp.Spec.Health,
+		Networking: lodiav1alpha1.Networking{
 			ServiceCIDRs:  []lodiav1alpha1.CIDR{"10.128.0.0/12"},
 			PodCIDRs:      []lodiav1alpha1.CIDR{"192.168.0.0/16"},
 			ClusterDomain: "tenant.local",
@@ -146,20 +147,20 @@ func TestEveryOptionalFieldReachesTheControlPlane(t *testing.T) {
 			cp := controlPlaneOf(cluster)
 			get(t, cp)
 			want := lodiav1alpha1.ControlPlaneSpec{
-				Version:           lcp.Spec.Version,
-				HighAvailability:  lcp.Spec.HighAvailability,
-				Datastore:         lcp.Spec.Datastore,
-				Endpoint:          lcp.Spec.Endpoint,
-				APIServer:         lcp.Spec.APIServer,
-				ControllerManager: lcp.Spec.ControllerManager,
-				Scheduler:         lcp.Spec.Scheduler,
-				Addons:            lcp.Spec.Addons,
-				Placement:         lcp.Spec.Placement,
-				Maintenance:       lcp.Spec.Maintenance,
-				Health:            lcp.Spec.Health,
-				ServiceAccount:    lcp.Spec.ServiceAccount,
-				RestoreFrom:       lcp.Spec.RestoreFrom,
-				Network: lodiav1alpha1.Network{
+				Version:            lcp.Spec.Version,
+				HighAvailability:   lcp.Spec.HighAvailability,
+				DatastoreClassName: lcp.Spec.DatastoreClassName,
+				Endpoint:           lcp.Spec.Endpoint,
+				APIServer:          lcp.Spec.APIServer,
+				ControllerManager:  lcp.Spec.ControllerManager,
+				Scheduler:          lcp.Spec.Scheduler,
+				Addons:             lcp.Spec.Addons,
+				Placement:          lcp.Spec.Placement,
+				Maintenance:        lcp.Spec.Maintenance,
+				Health:             lcp.Spec.Health,
+				ServiceAccount:     lcp.Spec.ServiceAccount,
+				RestoreFrom:        lcp.Spec.RestoreFrom,
+				Networking: lodiav1alpha1.Networking{
 					ServiceCIDRs:  []lodiav1alpha1.CIDR{"10.128.0.0/12"},
 					PodCIDRs:      []lodiav1alpha1.CIDR{"192.168.0.0/16"},
 					ClusterDomain: "tenant.local",
@@ -223,7 +224,7 @@ func TestAnUnsetHighAvailabilityDatastoreOrRestoreFromStaysOutOfTheControlPlane(
 	if !ok {
 		t.Fatalf("no ControlPlane was applied: %v", err)
 	}
-	for _, name := range []string{"highAvailability", "datastore", "restoreFrom"} {
+	for _, name := range []string{"highAvailability", "datastoreClassName", "restoreFrom"} {
 		if value, ok := spec[name]; ok {
 			t.Errorf("the ControlPlane's spec.%s is %v, which Lodia's has() reads as set", name, value)
 		}
@@ -236,10 +237,10 @@ func TestAnUnsetHighAvailabilityDatastoreOrRestoreFromStaysOutOfTheControlPlane(
 func TestALoadBalancersAnnotationsSourceRangesAndKonnectivitysAnnotationsChangeOnALivingControlPlane(t *testing.T) {
 	cluster, lcp := create(t, namespace(t), "balanced", func(_ *clusterv1.Cluster, l *v1alpha1.LodiaControlPlane) {
 		l.Spec.Endpoint = lodiav1alpha1.Endpoint{LoadBalancer: &lodiav1alpha1.LoadBalancerEndpoint{
-			Host:         "203.0.113.20",
-			Class:        "example.com/balancer",
-			SourceRanges: []lodiav1alpha1.CIDR{"198.51.100.0/24", "192.0.2.0/24"},
-			Annotations:  map[string]string{"example.com/address": "203.0.113.21", "example.com/dropped": "yes"},
+			Host:                     "203.0.113.20",
+			LoadBalancerClass:        "example.com/balancer",
+			LoadBalancerSourceRanges: []lodiav1alpha1.CIDR{"198.51.100.0/24", "192.0.2.0/24"},
+			Annotations:              map[string]string{"example.com/address": "203.0.113.21", "example.com/dropped": "yes"},
 			Konnectivity: &lodiav1alpha1.KonnectivityLoadBalancer{
 				Host:        "203.0.113.22",
 				Annotations: map[string]string{"example.com/address": "203.0.113.23", "example.com/dropped": "yes"},
@@ -251,7 +252,7 @@ func TestALoadBalancersAnnotationsSourceRangesAndKonnectivitysAnnotationsChangeO
 	passes(t, r, lcp)
 
 	updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) {
-		l.Spec.Endpoint.LoadBalancer.SourceRanges = []lodiav1alpha1.CIDR{"198.51.100.0/25"}
+		l.Spec.Endpoint.LoadBalancer.LoadBalancerSourceRanges = []lodiav1alpha1.CIDR{"198.51.100.0/25"}
 		l.Spec.Endpoint.LoadBalancer.Annotations = map[string]string{"example.com/address": "203.0.113.20"}
 		l.Spec.Endpoint.LoadBalancer.Konnectivity.Annotations = map[string]string{"example.com/address": "203.0.113.22"}
 	})
@@ -262,7 +263,7 @@ func TestALoadBalancersAnnotationsSourceRangesAndKonnectivitysAnnotationsChangeO
 		t.Errorf("ControlPlane endpoint (-LodiaControlPlane +ControlPlane):\n%s", diff)
 	}
 
-	const immutable = "endpoint is immutable in v1alpha1 but for loadBalancer.annotations, loadBalancer.sourceRanges and loadBalancer.konnectivity.annotations"
+	const immutable = "endpoint is immutable in v1alpha1 but for loadBalancer.annotations, loadBalancer.loadBalancerSourceRanges and loadBalancer.konnectivity.annotations"
 	for name, move := range map[string]func(*v1alpha1.LodiaControlPlane){
 		"endpoint.loadBalancer.host":              func(l *v1alpha1.LodiaControlPlane) { l.Spec.Endpoint.LoadBalancer.Host = "203.0.113.30" },
 		"endpoint.loadBalancer.konnectivity.host": func(l *v1alpha1.LodiaControlPlane) { l.Spec.Endpoint.LoadBalancer.Konnectivity.Host = "203.0.113.31" },

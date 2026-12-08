@@ -365,7 +365,7 @@ func (r *Reconciler) applyControlPlane(ctx context.Context, cluster *clusterv1.C
 	}
 	delete(spec, "controlPlaneEndpoint")
 	network := cluster.Spec.ClusterNetwork
-	spec["network"], err = runtime.DefaultUnstructuredConverter.ToUnstructured(&lodiav1alpha1.Network{
+	spec["networking"], err = runtime.DefaultUnstructuredConverter.ToUnstructured(&lodiav1alpha1.Networking{
 		ServiceCIDRs:  cidrs(network.Services.CIDRBlocks),
 		PodCIDRs:      cidrs(network.Pods.CIDRBlocks),
 		ClusterDomain: lodiav1alpha1.Hostname(network.ServiceDomain),

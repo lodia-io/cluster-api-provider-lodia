@@ -32,5 +32,5 @@ Decided 2026-10-26.
 <!-- Cluster API v1.15.0-beta.0 -->
 [cabpk-cache]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0-beta.0/bootstrap/kubeadm/setup/setup.go#L48-L75
 
-<!-- Lodia at f91168b -->
-[lo-readme-secrets]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/README.md?plain=1#L116-L117
+<!-- Lodia at acd22a7, v0.1.0-alpha.3 -->
+[lo-readme-secrets]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/README.md?plain=1#L121-L122

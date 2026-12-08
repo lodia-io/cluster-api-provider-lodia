@@ -47,7 +47,7 @@ Decided 2026-11-09; the second job, `e2e-upgrade`, and the third, `e2e-minor`, a
 
 - Cluster API's `test/framework` with Ginkgo — its top-level helpers assume a `KubeadmControlPlane`, it forces Ginkgo, and it costs 42 new modules against 8 for `sigs.k8s.io/e2e-framework`, which Lodia's suite uses too ([Lodia's decision](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/e2e-on-a-named-cluster.md)).
 - Waits that end by cancelling a context, with `endAfter`, `cutShort` and their checks, beside clients that keep client-go's rate limiter (decided 2026-11-09, replaced 2026-11-15): `QPS` at -1 removes what they routed around, at one line for each config.
-- A patch step inside the join test, `spec.version` from v1.37.0 to v1.37.2 before the scale to 2 — the same gate of the MachineSet holds it with no second minor, but a patch step has no preflight and no `Backup` ([the steps](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L32)) and the worker is of the same minor, so it holds none of what only a minor brings.
+- A patch step inside the join test, `spec.version` from v1.37.0 to v1.37.2 before the scale to 2 — the same gate of the MachineSet holds it with no second minor, but a patch step has no preflight, no rehearsal and no `Backup` ([the steps](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L36)) and the worker is of the same minor, so it holds none of what only a minor brings.
 
 ## Consequences
 

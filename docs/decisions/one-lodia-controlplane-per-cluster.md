@@ -35,7 +35,7 @@ Decided 2026-10-26.
 
 - `internal/controller/lodiacontrolplane.go` — `applyControlPlane` builds the `ControlPlane` from the spec and the `Cluster`'s network; `report` copies the status.
 - `api/v1alpha1/lodiacontrolplane_types.go` and `lodiacontrolplanetemplate_types.go` — the two kinds.
-- `api/v1alpha1/crd_test.go` — `TestTheSpecPassesLodiasSchemaThrough`, `TestTheSpecHasNeitherTheNetworkNorLodiasPause` and `TestTheTemplateIsTheSpecWithoutWhatTheClusterSets`.
+- `api/v1alpha1/crd_test.go` — `TestTheSpecPassesLodiasSchemaThrough`, `TestTheSpecHasNeitherTheNetworkingNorLodiasPause` and `TestTheTemplateIsTheSpecWithoutWhatTheClusterSets`.
 - `internal/controller/contract_test.go` — `TestAClusterGetsItsControlPlaneAndTheContract`, `TestEveryOptionalFieldReachesTheControlPlane` and `TestTheProviderLeavesLodiasBreakGlassPauseAlone`; `internal/controller/template_test.go` for the template.
 
 <!-- Cluster API v1.15.0-beta.0 -->

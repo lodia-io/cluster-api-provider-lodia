@@ -316,7 +316,7 @@ func TestARefusedChangeStillCopiesAndReports(t *testing.T) {
 		t.Fatalf("the pass returned %v, want the refusal", err)
 	}
 	get(t, lcp)
-	if err := ready(lcp, metav1.ConditionFalse, v1alpha1.RefusedReason, "network is immutable"); err != nil {
+	if err := ready(lcp, metav1.ConditionFalse, v1alpha1.RefusedReason, "networking is immutable"); err != nil {
 		t.Error(err)
 	}
 	available(t, lcp, metav1.ConditionFalse, lodiav1alpha1.ReasonExternalProbeFailed)

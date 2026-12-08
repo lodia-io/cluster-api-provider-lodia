@@ -50,10 +50,10 @@ func leftoverOfAnotherOwner(t *testing.T, ns, name string) (*corev1.ConfigMap, *
 			OwnerReferences: []metav1.OwnerReference{*metav1.NewControllerRef(previous, corev1.SchemeGroupVersion.WithKind("ConfigMap"))},
 		},
 		Spec: lodiav1alpha1.ControlPlaneSpec{
-			Version:   "v1.35.0",
-			Datastore: lodiav1alpha1.DatastoreSettings{ClassName: "another"},
-			Endpoint:  lodiav1alpha1.Endpoint{LoadBalancer: &lodiav1alpha1.LoadBalancerEndpoint{}},
-			Network:   lodiav1alpha1.Network{ServiceCIDRs: []lodiav1alpha1.CIDR{"10.96.0.0/12"}, PodCIDRs: []lodiav1alpha1.CIDR{"10.244.0.0/16"}},
+			Version:            "v1.35.0",
+			DatastoreClassName: "another",
+			Endpoint:           lodiav1alpha1.Endpoint{LoadBalancer: &lodiav1alpha1.LoadBalancerEndpoint{}},
+			Networking:         lodiav1alpha1.Networking{ServiceCIDRs: []lodiav1alpha1.CIDR{"10.96.0.0/12"}, PodCIDRs: []lodiav1alpha1.CIDR{"10.244.0.0/16"}},
 		},
 	}
 	if err := k8s.Create(t.Context(), leftover); err != nil {
