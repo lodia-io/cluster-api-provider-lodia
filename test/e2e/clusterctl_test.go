@@ -449,7 +449,7 @@ func TestTheClusterctlClientEndsItsCallsAtTheSuitesTimeouts(t *testing.T) {
 		for call, run := range calls {
 			t.Run(name+"/"+call, func(t *testing.T) {
 				clusterctlproxy.TrapTheDefaultKubeconfig(t)
-				url, _ := stalled(t)
+				url := stalled(t)
 				c, err := newClusterctl(t.Context(), configFor(t, url), empty)
 				if err != nil {
 					t.Fatal(err)

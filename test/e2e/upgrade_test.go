@@ -27,6 +27,25 @@ import (
 	"go.lodia.io/cluster-api-provider-lodia/test/pin"
 )
 
+type upgradeBoundSet struct {
+	Apply, Initialized, Kindnet, Running, Ready, Available, Upgrade, Leader, Paused, Settled, Stable, Deleted time.Duration
+}
+
+var upgradeBounds = upgradeBoundSet{
+	Apply:       time.Minute,
+	Initialized: 4 * time.Minute,
+	Kindnet:     time.Minute,
+	Running:     3 * time.Minute,
+	Ready:       3 * time.Minute,
+	Available:   time.Minute,
+	Upgrade:     4 * time.Minute,
+	Leader:      2 * time.Minute,
+	Paused:      30 * time.Second,
+	Settled:     2 * time.Minute,
+	Stable:      2 * time.Minute,
+	Deleted:     3 * time.Minute,
+}
+
 func upgradeProvider(ctx context.Context, cfg *envconf.Config, version string) error {
 	c, err := newClusterctl(ctx, cfg, filepath.Join(repositoryDir(cfg), clusterctlConfigFile))
 	if err != nil {

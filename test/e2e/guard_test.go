@@ -6,6 +6,7 @@ package e2e
 import (
 	"fmt"
 	"maps"
+	"os"
 	"os/exec"
 	"path/filepath"
 	"regexp"
@@ -119,6 +120,19 @@ func TestMakeAcceptsOnlyNamesWhoseClusterLodiaAccepts(t *testing.T) {
 	}
 }
 
+var jobs = []struct{ name, tags string }{
+	{"e2e", "e2e"},
+	{"e2e-upgrade", "e2e,upgrade"},
+	{"e2e-minor", "e2e,minor"},
+}
+
+func targetRecipe(t *testing.T, target string) string {
+	t.Helper()
+	cmd := exec.CommandContext(t.Context(), "make", "--no-print-directory", target)
+	cmd.Dir = root
+	return recipeOf(t, cmd)
+}
+
 func requireClustersOfTheirOwn(clusters map[string]string) error {
 	made := make(map[string]string)
 	for _, target := range slices.Sorted(maps.Keys(clusters)) {
@@ -195,5 +209,70 @@ func TestEachTargetThatRunsTheSuiteCreatesAClusterOfItsOwnThatTheGuardAccepts(t 
 	}
 	if err := requireClustersOfTheirOwn(clusters); err != nil {
 		t.Error(err)
+	}
+}
+
+func TestATargetThatRunsOneTestRunsATestThatItsBuildTagsCompile(t *testing.T) {
+	runsOne := regexp.MustCompile(` -run '\^(\w+)\$' `)
+	files, err := filepath.Glob("*_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, j := range jobs {
+		recipe := targetRecipe(t, j.name)
+		if !strings.Contains(recipe, "-run") {
+			continue
+		}
+		t.Run(j.name, func(t *testing.T) {
+			found := runsOne.FindStringSubmatch(recipe)
+			if found == nil {
+				t.Fatalf("the recipe runs a selection of tests that is not one test written -run '^TestName$':\n%s", recipe)
+			}
+			var declaring []string
+			var constraint string
+			for _, name := range files {
+				src, err := os.ReadFile(name)
+				if err != nil {
+					t.Fatal(err)
+				}
+				if !strings.Contains(string(src), "\nfunc "+found[1]+"(") {
+					continue
+				}
+				declaring = append(declaring, name)
+				constraint = ""
+				for line := range strings.Lines(string(src)) {
+					if strings.HasPrefix(line, "//go:build ") {
+						constraint = strings.TrimSpace(line)
+						break
+					}
+				}
+			}
+			if len(declaring) != 1 {
+				t.Fatalf("%d files declare %s, which the target runs: %v, want one, since go test would run nothing and pass", len(declaring), found[1], declaring)
+			}
+			if want := "//go:build " + strings.ReplaceAll(j.tags, ",", " && "); constraint != want {
+				t.Errorf("%s declares %s under %q, want %q, the tags that the target runs it with: go test could run nothing and pass", declaring[0], found[1], constraint, want)
+			}
+		})
+	}
+}
+
+func TestNoFileMakesAnEnvconfThatLoadsTheDefaultKubeconfig(t *testing.T) {
+	files, err := filepath.Glob("*_test.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	makes := regexp.MustCompile(`\b(envconf\.New\w*|env\.New\w*|klient\.NewWithKubeConfigFile)\(`)
+	allowed := map[string]string{"client_test.go": "envconf.NewWithKubeConfig", "suite_test.go": "env.NewWithConfig"}
+	for _, name := range files {
+		src, err := os.ReadFile(name)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, found := range makes.FindAllStringSubmatch(string(src), -1) {
+			if found[1] != allowed[name] {
+				t.Errorf("%s calls %s, which can fall back to the current context's kubeconfig: make an envconf with newEnvconf", name, found[1])
+			}
+		}
 	}
 }

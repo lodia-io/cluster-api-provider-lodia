@@ -137,7 +137,7 @@ func TestTheClientsDiscoveryEndsAtTheDiscoveryTimeoutWhenTheClusterDoesNotAnswer
 	for name, stalled := range stalledTenants {
 		t.Run(name, func(t *testing.T) {
 			shortenTheDiscovery(t, timeout)
-			url, _ := stalled(t)
+			url := stalled(t)
 			c, err := newClient(configFor(t, url))
 			if err != nil {
 				t.Fatal(err)
@@ -169,7 +169,7 @@ func TestTheClientsRequestsAskForTheirOwnTimeouts(t *testing.T) {
 func TestTheClientsDiscoveryAcceptsAnAnswerWithinTheDiscoveryTimeout(t *testing.T) {
 	const timeout = time.Second
 	shortenTheDiscovery(t, timeout)
-	url, _ := gatedTenant(t, func(string) (time.Duration, bool) { return 2 * timeout / 5, true })
+	url := gatedTenant(t, func(string) (time.Duration, bool) { return 2 * timeout / 5, true })
 	c, err := newClient(configFor(t, url))
 	if err != nil {
 		t.Fatal(err)

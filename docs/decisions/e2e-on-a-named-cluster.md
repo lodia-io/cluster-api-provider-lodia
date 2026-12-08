@@ -13,10 +13,10 @@ Decided 2026-11-09; the second job, `e2e-upgrade`, and the third, `e2e-minor`, a
 - A worker joins through Cluster API's kubeadm bootstrap provider with the bootstrap objects that Lodia's Tenant controller writes, and a pod runs on it, read through the `<cluster>-kubeconfig` that the provider wrote.
 - A test outside the suite's tagged files that drives clusterctl, or loads the kubeconfig that `KUBECONFIG` names, first points `KUBECONFIG` at a kubeconfig of a cluster that never answers, and fails if that cluster is asked anything.
   The suite's tagged files, those with the build tag `e2e`, do not, and rely on the guard and on `E2E_KUBECONFIG`.
-- Every wait has a bound in the suite's model, the bounds of each job add up to less than its `go test`'s `-timeout`, and `-timeout` to less than the job's `timeout-minutes`.
+- Every wait has a bound, the bounds of each job add up to less than its `go test`'s `-timeout`, and `-timeout` to less than the job's `timeout-minutes`.
   A wait that takes its bound from the context it runs on runs on a context that `within` makes from a field of the bounds with `context.WithTimeoutCause`, and a failure that the end of the bound cuts short names the bound with `context.Cause`.
-  No client of the suite has a client-side rate limiter: every `rest.Config` that it builds has its `QPS` set to -1, as controller-runtime's default is, and a test holds that each constructor of one does and that no function of the suite makes one that does not, an envconf's client, an e2e-framework environment's, a client of a kubeconfig file and a `rest.Config` literal outside a Test function of a file with no build tag included.
-  A docker call, the dump, the unpause of `pauseCycle`, helm's `--wait --timeout 5m` inside `installLodia` and clusterctl's wait for the providers inside the install and the upgrade end at a bound of their own, which the model holds elsewhere ([`test/e2e/README.md`](../../test/e2e/README.md)).
+  No client of the suite has a client-side rate limiter: every `rest.Config` that it builds has its `QPS` set to -1, as controller-runtime's default is, and the Proxy's tests hold that a client of each of its constructors' configs has none.
+  A docker call, the dump, the unpause of `pauseCycle`, helm's `--wait --timeout 5m` inside `installLodia` and clusterctl's wait for the providers inside the install and the upgrade end at a bound of their own, which [`test/e2e/README.md`](../../test/e2e/README.md) gives.
 - CI runs `make e2e` as the job `e2e`, `make e2e-upgrade` as the job `e2e-upgrade` and `make e2e-minor` as the job `e2e-minor`, on every pull request and every push to `main`, each on a kind cluster of its own, `capl-e2e`, `capl-e2e-upgrade` and `capl-e2e-minor`.
 - `e2e-upgrade` installs through clusterctl the release that `test/pin/previous-release.yaml` names, pinned by the sha256 of its two files, joins a worker, and upgrades the provider to the tree's build with `clusterctl upgrade apply`: the new manager has to lead, and to leave what the release made as it was, the objects and the copied Secrets, the `Machine` and its Node, and the times of last transition of `Available`.
 - `e2e-minor` starts a Cluster at v1.36.4 with a worker that joined, raises `spec.version` to v1.37.0, and creates a second MachineDeployment at v1.37.0.
@@ -51,20 +51,20 @@ Decided 2026-11-09; the second job, `e2e-upgrade`, and the third, `e2e-minor`, a
 
 - The suite needs Docker and helm, and runs where the Docker network `kind` is routable, as on GitHub's Linux runners.
   Docker Desktop does not route it, so the suite does not run on macOS.
-- A new bound joins the model of the job whose test waits, `boundSet` for `e2e`, `upgradeBoundSet` for `e2e-upgrade` and `minorBoundSet` for `e2e-minor`, in `TestTheBoundsFitUnderTheTimeouts`, and a new wait is checked by `TestEveryWaitOfEveryJobsFileIsBoundedByAFieldOfItsOwnBoundsThatNoOtherWaitTakes`, whose subtest for each job also fails a wait on a context that `context.WithTimeout` made.
+- A new bound is a field of the set of the job whose test waits, `boundSet` for `e2e`, `upgradeBoundSet` for `e2e-upgrade` and `minorBoundSet` for `e2e-minor`, and raises the target's `E2E_TIMEOUT` and the job's `timeout` in `ci.yml` by hand; a bound that outgrows them shows as a cut-off run.
   The install's and the dump's bounds are `suiteBounds`, which every job adds.
-- A new `rest.Config` of the suite has its `QPS` set to `clusterctlproxy.NoRateLimit`, or goes to the Proxy's `New` or `NewClient`, and an envconf is made by `newEnvconf` alone, which gives it a client of such a config; `TestNoRESTConfigOfTheSuiteKeepsClientGosRateLimiter` fails one that does neither, an envconf or an e2e-framework environment that makes one elsewhere, a client of a kubeconfig file, and a `rest.Config` literal in a file with a build tag.
+- A new `rest.Config` of the suite has its `QPS` set to `clusterctlproxy.NoRateLimit`, or goes to the Proxy's `New` or `NewClient`, and an envconf is made by `newEnvconf` alone, which gives it a client of such a config.
 - The upgrade job reaches ghcr.io for the release's image and GitHub for its two files, and the pin moves by hand after each release ([CONTRIBUTING](../../CONTRIBUTING.md#release-a-version)); nothing in it holds the clusterctl variables, which equal the manifest's defaults there, and `test/components` does, with explicit values.
 
 ## Code
 
-- `test/e2e/guard.go` — `RequireNamedCluster`; `test/e2e/guard_test.go` — `TestRequireNamedCluster`, `TestMakeAndTheGuardAgreeOnTheClusterName` and `TestMakeAcceptsOnlyNamesWhoseClusterLodiaAccepts`.
+- `test/e2e/guard.go` — `RequireNamedCluster`; `test/e2e/guard_test.go` — `TestRequireNamedCluster`, `TestMakeAndTheGuardAgreeOnTheClusterName`, `TestMakeAcceptsOnlyNamesWhoseClusterLodiaAccepts` and `TestATargetThatRunsOneTestRunsATestThatItsBuildTagsCompile`.
 - `test/e2e/helm_test.go` — `refuseHelmKubeEnv` and `TestHelmKubeVariablesAreRefused`; `test/e2e/suite_test.go` calls it with the guard.
 - `Makefile` — `e2e`, `e2e-upgrade`, `e2e-minor`, `e2e-cluster`, `e2e-lodia` and `upgrade-components`; `.github/workflows/ci.yml` — the jobs `e2e`, `e2e-upgrade` and `e2e-minor`.
 - `test/e2e/join_test.go` — `TestAWorkerJoinsAClusterOfLodiasControlPlane`; `test/e2e/install_test.go` and `test/e2e/clusterctl_test.go` — the install; `test/e2e/README.md` — the steps and the failure modes.
 - `test/clusterctlproxy/trap.go` — `TrapTheDefaultKubeconfig`; `test/clusterctlproxy/proxy_test.go` — `TestEveryCallAgainstAClusterThatDoesNotAnswerEndsWithinItsBoundAndOneDiscoveryTimeout` and `TestEveryClusterctlClientIsBuiltThroughTheFactory`.
-- `test/e2e/bounds_test.go` — `TestTheBoundsFitUnderTheTimeouts`; `test/e2e/stable_test.go` — `within`.
-- `test/clusterctlproxy/proxy.go` — `NoRateLimit`; `test/clusterctlproxy/proxy_test.go` and `test/e2e/ratelimit_test.go` — the tests that a client of each config has no rate limiter.
+- `test/e2e/bounds_test.go`, `test/e2e/upgrade_test.go` and `test/e2e/minor_test.go` — the sets of bounds; `test/e2e/stable_test.go` — `within`.
+- `test/clusterctlproxy/proxy.go` — `NoRateLimit`; `test/clusterctlproxy/proxy_test.go` — the tests that a client of each of its configs has no rate limiter.
 - `test/e2e/upgrade_test.go` — `TestTheProviderUpgradesFromThePreviousRelease`; `test/e2e/upgraded_test.go` — its checks; `test/e2e/lodia_upgrade_test.go` — the install of the release; `test/pin` — the pin and the download by sha256.
 - `test/components/upgrade.go` — the comparison of `make verify`; `hack/releasecheck/check.go` — `requireUpgradePin`.
 - `test/e2e/minor_test.go` — `TestAMinorStepHoldsNewWorkersUntilLodiaRunsIt`; `test/e2e/stepped_test.go` — its checks and the unit tests of them; `test/e2e/testdata/workers-next.yaml` — the second MachineDeployment.
