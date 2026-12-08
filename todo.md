@@ -20,7 +20,6 @@
   The issue is the owner's to open, and the name the list takes is settled there; installations under `lodia` keep working through their `providers:` entry, and `clusterctl delete` and `init` align them with the list.
   A name other than `lodia` also needs the label in `config/default/kustomization.yaml` changed.
   Then the `providers:` entry and the operator's `fetchConfig.url` in `docs/README.md` go.
-- The open question in `docs/README.md` on the cut-over from Kamaji cites Lodia's roadmap at f91168b (`lo-roadmap-cutover`), whose lines on the cut-over Lodia's roadmap no longer has at 6706d74 or later: source the question elsewhere or drop it.
 - Publish `control-plane-components.yaml` and `metadata.yaml` as an OCI artifact for the operator's `fetchConfig.oci` once clusterctl reads OCI ([kubernetes-sigs/cluster-api#13729](https://github.com/kubernetes-sigs/cluster-api/issues/13729), open) or a user needs it.
   Operator users take `fetchConfig.url` to the GitHub release until then.
 - Add an e2e that installs the provider through cluster-api-operator, the one test of `spec.manager` as users meet it, when a user reports an install through the operator or when the operator releases a customizer that differs from the copy of v0.30.0's in `cmd/cluster-api-provider-lodia/main_test.go`.

@@ -547,10 +547,8 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
 - No several instances of the provider from the released YAML ([the manager](#the-manager)).
 - No `lodia.io/maintain-requested-at` through the `LodiaControlPlane`: the provider copies no annotation of the `LodiaControlPlane` onto Lodia's `ControlPlane`, which is where Lodia reads the one that grants a tenant's pending maintenance now ([maintenance on request][lo-upgrade-request]).
 - Open questions:
-  - InfraClusters: who marks a `KubevirtCluster` provisioned for Segla's KubeVirt pools: Segla's `cluster` service, or an opt-in in the provider, as k0smotron does ([k0smotron][k0-infra]); Kamaji does it by default ([Kamaji][kp-patchcluster], [its feature gate][kp-gate])?
   - A dedicated CAPI identity (*One credential for two uses*, above): a second standing kubeconfig from PKI, or accept the shared one?
   - Hibernation and MHC (*MachineHealthCheck against the controller manager hold* and *Hibernation*, above): document, or have the provider surface the state to CAPI, which has no contract for pausing remediation?
-  - The cut-over from Kamaji ([roadmap][lo-roadmap-cutover]) is more than a `controlPlaneRef` swap, which CAPI allows ([webhook][wh-cpref]): the Cluster keeps its endpoint; the old object owns `<cluster>-kubeconfig` and `<cluster>-ca` ([Kamaji][kp-ca]), which this provider then reports as `ObjectsControlledElsewhere` until they go; and Lodia's cluster CA is not the one the nodes trust.
 - What is owed: [`todo.md`](../todo.md).
 
 ## Decisions
@@ -633,7 +631,6 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
 [api-consts]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/api/core/v1beta2/common_types.go#L153-L167
 [mhc]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/api/core/v1beta2/machinehealthcheck_types.go#L154-L176
 [wh-topology-version]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/webhooks/admission/cluster.go#L391-L410
-[wh-cpref]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/webhooks/admission/cluster.go#L200-L208
 [capi-sync]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/main.go#L247-L248
 [move-ann]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/api/v1alpha3/annotations.go#L35-L43
 [topo-cp]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/exp/topology/desiredstate/desired_state.go#L440-L531
@@ -673,12 +670,6 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
 [kubeadm-jws]: https://github.com/kubernetes/kubernetes/blob/v1.37.3/cmd/kubeadm/app/discovery/token/token.go#L211-L259
 [k8s-generation]: https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/registry/generic/registry/store.go#L1083-L1093
 
-<!-- the reference providers -->
-[kp-patchcluster]: https://github.com/clastix/cluster-api-control-plane-provider-kamaji/blob/v0.21.0/controllers/kamajicontrolplane_controller_cluster_patch.go#L104-L151
-[kp-gate]: https://github.com/clastix/cluster-api-control-plane-provider-kamaji/blob/v0.21.0/controllers/kamajicontrolplane_controller.go#L231-L233
-[kp-ca]: https://github.com/clastix/cluster-api-control-plane-provider-kamaji/blob/v0.21.0/controllers/kamajicontrolplane_controller_resources.go#L61-L124
-[k0-infra]: https://github.com/k0sproject/k0smotron/blob/v2.3.0/internal/controller/controlplane/k0smotron_controlplane_controller.go#L888-L959
-
 <!-- Lodia at f91168b -->
 [lo-name-cap]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/v1alpha1/controlplane_types.go#L18
 [lo-ref-name]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/api/controlplane.md?plain=1#L8-L9
@@ -694,7 +685,6 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
 [lo-readme-health]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/README.md?plain=1#L460
 [lo-kubeadm]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/nodes-join-with-kubeadm.md?plain=1#L10
 [lo-shortlived]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/short-lived-kubeconfigs.md?plain=1#L21-L23
-[lo-roadmap-cutover]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/roadmap.md?plain=1#L15-L18
 [lo-admin]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/internal/controller/pki/secrets.go#L426-L427
 [lo-bootstrap-rbac]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/internal/controller/tenant/manifests/bootstrap.yaml#L36-L47
 
