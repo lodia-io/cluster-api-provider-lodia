@@ -30,6 +30,10 @@ jobs:
         with:
           version: v2.15.0
           install-only: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 26.13.0
+      - run: npx --yes --package renovate@44.257.9 -- renovate-config-validator --strict
       - run: make verify
       - name: Check that make verify fails when setup-envtest does
         run: |

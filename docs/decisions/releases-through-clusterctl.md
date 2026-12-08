@@ -20,6 +20,10 @@ Decided 2026-11-11.
   Right after it signs it runs what a user runs, `cosign verify` of the index and of each image the index lists and `cosign verify-blob` of both files, and right after it attests, `gh attestation verify` of the image and of both files, each pinned to the tag of the run, so that a signature or an attestation that a user's command would refuse stops the release before it is published ([verifying a release](../README.md#verifying-a-release)).
   `v0.1.0-alpha.1` is the one release without them.
 - The requirement on Lodia is the version of `go.lodia.io/lodia/api` in `go.mod`: a release of Lodia, or, while no release holds the API the provider is built against, a commit; the `LODIA_COMMIT` of the `Makefile`, which a release is built and tested against, is that release's or that commit ([installation](../README.md#installation)).
+- Renovate keeps current the Go modules, GitHub Actions by digest and the base image of `.ko.yaml` by digest, as Lodia's does ([releases-and-support](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/releases-and-support.md)).
+  It opens its pull requests once a week, with every minor, patch and digest update in one, and the Go toolchain and each major in one of their own.
+  Lodia's API module, Cluster API, controller-runtime and the `k8s.io/*` modules that Cluster API pins move by hand, and a major of go-github with clusterctl's.
+  A fix for a GitHub security alert comes at any time, for those modules and for an indirect one too.
 - The repository is public.
 
 ## Why
@@ -36,6 +40,9 @@ Decided 2026-11-11.
 - An `api/` tag starts no run, since `release.yml` runs on tags `v*`, and `release-check` skips it, as it skips any tag that `version.ParseSemantic` refuses, so the API's tags need no series in `metadata.yaml`.
   clusterctl lists the provider's versions from the Go proxy, which for the provider's own module lists no `api/` tag ([list](https://github.com/golang/go/blob/go1.26.10/src/cmd/go/internal/modfetch/coderepo.go#L163-L197), [clusterctl](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/internal/goproxy/goproxy.go#L123-L131)).
 
+- A move of Lodia's API or of Cluster API also moves `LODIA_COMMIT`, the releases that the e2e installs and the links of the docs, which Renovate cannot do, and Cluster API's `go.mod` sets the floor of controller-runtime and of `k8s.io/*`.
+  `vulnerabilityAlerts.enabled` lets a security fix past a rule that disables a module ([the alert's rule](https://github.com/renovatebot/renovate/blob/44.257.9/lib/workers/repository/init/vulnerability.ts#L155-L167), [how a forced option wins](https://github.com/renovatebot/renovate/blob/44.257.9/lib/util/package-rules/index.ts#L64-L103)).
+
 ## Rejected
 
 - A Helm chart, as Lodia's ([releases-and-support](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/releases-and-support.md)) — what clusterctl reads is a components YAML, which Cluster API's kubeadm bootstrap provider renders with kustomize ([contract][cc-components], [kustomization](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/config/default/kustomization.yaml#L1-L4)).
@@ -50,6 +57,7 @@ Decided 2026-11-11.
 
 - `Makefile` — `release-components`, `release-image`, `release-login`, `release-sign`, `release-verify-signatures`, `release-verify-attestations`, `release-check` and `metadata`; `make verify` runs the release's render without a push, `release-image` and `metadata`.
 - `.github/workflows/release.yml` — the release and the cleanup job; `.ko.yaml` — the base image.
+- `.github/renovate.json5` — Renovate's configuration, which the `verify` job of `ci.yml` validates.
 - `metadata.yaml` — the series; `hack/releasecheck` — the tag check, which includes both tags at the commit, and the metadata check.
 - `hack/releasecheck/check_test.go` — `TestTheTagCheckRefuses` and `TestTheMetadataCheck`; `hack/releasecheck/release_test.go` — `TestTheReleaseWorkflowStartsOnEveryTagAndCleansUpUnlessTheReleaseSucceeds`, `TestTheReleaseWorkflowGrantsOnlyWhatItUses`, `TestTheReleaseWorkflowPullsTheImageThatTheMakefileChecks`, `TestTheReleaseWorkflowPinsEveryActionToACommitWithItsVersion`, `TestTheMakefileSignsAndVerifiesTheImageAndTheFilesOfTheRelease`; `test/build/makefile_test.go` — `TestVerifyChecksTheImageItRenders`.
 
