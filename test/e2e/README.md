@@ -27,7 +27,7 @@ In this order:
 | component | source | installed by |
 |---|---|---|
 | cert-manager v1.21.3 | its release YAML | the suite, each Deployment waited on until `Available` |
-| Lodia and etcd-druid | the chart of [Lodia v0.1.0-alpha.3](https://github.com/lodia-io/lodia/tree/acd22a74f49f3c0a898deee8d1a960ca78ccc746), the version `go.mod` pins, at its tag's commit, fetched by `make e2e-lodia` into `work/lodia`, with images built by ko into the kind cluster | helm, with `--wait` |
+| Lodia and etcd-druid | the chart of [Lodia v0.1.0-alpha.4](https://github.com/lodia-io/lodia/tree/323b9bfd7f24f051b3fd284b9cbc62962e5ff967), the version `go.mod` pins, at its tag's commit, fetched by `make e2e-lodia` into `work/lodia`, with images built by ko into the kind cluster | helm, with `--wait` |
 | Cluster API and its kubeadm bootstrap provider v1.15.0 | their release YAMLs | clusterctl's `Init` |
 | Cluster API provider Docker v1.15.0 | the release's `infrastructure-components-development.yaml`, whose image is built for the [staging registry](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/Makefile#L1086-L1089) | clusterctl's `Init` |
 | this provider | `make release-components`, the target that renders the release's components YAML, with the image repository `kind.local/cluster-api-provider-lodia` and the host's one platform, so that ko loads the image into the kind cluster, and the render of `config/default` in the target's own directory, which two targets on one host do not share | clusterctl's `Init` |

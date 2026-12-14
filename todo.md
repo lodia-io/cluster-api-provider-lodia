@@ -4,7 +4,7 @@
   After `v0.1.0`, restate the pre-releases where they are stated:
   - the status line of `README.md`;
   - `docs/decisions/releases-through-clusterctl.md`, including its line on a pushed tag, which names the next pre-release;
-  - `docs/README.md`: the index line for that decision, the sentence on `latest` while every release is a pre-release, and `v0.1.0-alpha.5` as the pinned version of the `--control-plane` example and as `spec.version` of the operator's provider;
+  - `docs/README.md`: the index line for that decision, the sentence on `latest` while every release is a pre-release, and `v0.1.0-alpha.6` as the pinned version of the `--control-plane` example and as `spec.version` of the operator's provider;
   - `CONTRIBUTING.md`'s "When a run fails": its bullet on a cause inside the commit, which names the next pre-release while the line has only pre-releases, and its bullet on a refused tag, whose answer is the next version of the same line, `v0.1.0-alpha.2` after `v0.1.0-alpha.1`, and never a stable release before `v0.1.0` is due.
 - Compare `.golangci.yml` with Lodia's copy at `LODIA_COMMIT` in `verify` and fail on any difference, once Lodia's file is the canonical one again.
   Lodia's copy differs by `modernize`'s `disable: [embedlit]`, and by the first lines of its header, which the provider words for itself.

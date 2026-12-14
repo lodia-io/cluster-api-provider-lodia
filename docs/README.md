@@ -8,7 +8,8 @@ Workers join through Cluster API's kubeadm bootstrap provider (CABPK) with the b
 `LodiaControlPlaneTemplate` holds the same spec, but the version, `controlPlaneEndpoint` and `restoreFrom`, for ClusterClasses.
 
 Go, controller-runtime; the manager runs as a Deployment of one replica (`cluster-api-provider-lodia-system`, leader election) on a management cluster that runs Lodia and Cluster API.
-Pinned sources: Cluster API [v1.15.0] (ae53028); kubeadm and Kubernetes v1.37.3, as `k8s.io/*` v0.37.3 in `go.mod`; and Lodia's API module at its release [v0.1.0-alpha.3](https://github.com/lodia-io/lodia/releases/tag/v0.1.0-alpha.3) (acd22a7).
+Pinned sources: Cluster API [v1.15.0] (ae53028); kubeadm and Kubernetes v1.37.3, as `k8s.io/*` v0.37.3 in `go.mod`; and Lodia's API module at its release [v0.1.0-alpha.4](https://github.com/lodia-io/lodia/releases/tag/v0.1.0-alpha.4) (323b9bf).
+A link into Lodia's repository names the commit at which it was read, which may be an earlier one.
 
 ## What it owns
 
@@ -320,7 +321,7 @@ It never copies the key ([decision](decisions/the-ca-secret-holds-no-key.md)).
 
 What a release holds and how releases are numbered: [releases-through-clusterctl](decisions/releases-through-clusterctl.md); how to verify one: [Verifying a release](#verifying-a-release).
 The provider's watches need Lodia's CRDs, so install Lodia before the provider.
-A release of the provider is built and tested against [Lodia v0.1.0-alpha.3](https://github.com/lodia-io/lodia/releases/tag/v0.1.0-alpha.3), the version of `go.lodia.io/lodia/api` in [`go.mod`](../go.mod) and in [`api/go.mod`](../api/go.mod), whose tag names `acd22a7`, the `LODIA_COMMIT` of the [`Makefile`](../Makefile), so that release is the requirement of the provider's release cut from this commit.
+A release of the provider is built and tested against [Lodia v0.1.0-alpha.4](https://github.com/lodia-io/lodia/releases/tag/v0.1.0-alpha.4), the version of `go.lodia.io/lodia/api` in [`go.mod`](../go.mod) and in [`api/go.mod`](../api/go.mod), whose tag names `323b9bf`, the `LODIA_COMMIT` of the [`Makefile`](../Makefile), so that release is the requirement of the provider's release cut from this commit.
 
 ### The Cluster API version
 
@@ -346,7 +347,7 @@ Install Cluster API and the provider with it:
 clusterctl init --control-plane lodia --infrastructure <yours>
 ```
 
-`--control-plane lodia` installs the newest release of the provider, and `--control-plane lodia:v0.1.0-alpha.5` pins a version.
+`--control-plane lodia` installs the newest release of the provider, and `--control-plane lodia:v0.1.0-alpha.6` pins a version.
 On its first run `init` adds Cluster API's core provider and the kubeadm bootstrap provider, and a named control plane provider replaces the kubeadm one that it adds otherwise ([defaults](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/init.go#L275-L297)).
 While every release is a pre-release, `latest` is the newest one; once a stable release exists, `latest` skips pre-releases ([selection](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/repository_versions.go#L86-L153)).
 
@@ -398,7 +399,7 @@ metadata:
   name: lodia
   namespace: cluster-api-provider-lodia-system
 spec:
-  version: v0.1.0-alpha.5
+  version: v0.1.0-alpha.6
   fetchConfig:
     url: https://github.com/lodia-io/cluster-api-provider-lodia/releases/latest/control-plane-components.yaml
   configSecret:
@@ -467,7 +468,7 @@ For any release tag, drop `--source-ref`: the commands then accept `release.yml`
 
 ## Upgrade
 
-`clusterctl upgrade plan` never proposes a pre-release ([next version](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader_info.go#L166-L196)), so between pre-releases name the version: `clusterctl upgrade apply --control-plane lodia:v0.1.0-alpha.5` ([the `provider:version` form](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/upgrade.go#L283-L312)).
+`clusterctl upgrade plan` never proposes a pre-release ([next version](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader_info.go#L166-L196)), so between pre-releases name the version: `clusterctl upgrade apply --control-plane lodia:v0.1.0-alpha.6` ([the `provider:version` form](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/upgrade.go#L283-L312)).
 A management cluster that runs Cluster API v1.12 to v1.14 takes [the version the provider needs](#the-cluster-api-version) with `clusterctl upgrade apply --core cluster-api:v1.15.0 --bootstrap kubeadm:v1.15.0` ([flags](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/cmd/upgrade_apply.go#L78-L85), [skip upgrades](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/reference/versions.md?plain=1#L70-L78)).
 Where the kubeadm control plane provider runs too, add `--control-plane kubeadm:v1.15.0`: it requires the kubeadm bootstrap provider of its own version ([support](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/reference/versions.md?plain=1#L328-L330)).
 With cluster-api-operator, set `spec.version`, of the provider and of Cluster API's core and kubeadm bootstrap providers, and of its kubeadm control plane provider where it runs.
@@ -523,6 +524,7 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
   In `loadBalancer` mode `endpoint.loadBalancer.loadBalancerSourceRanges`, which a living tenant takes, must hold the management cluster's pod range and its egress address, as Lodia's guide says for Health's probes of the same endpoint and of konnectivity's load balancer, or Cluster API's controllers cannot reach the tenant ([who may connect][lo-ops-sources]).
 - *One credential for two uses.*
   CAPI's kubeconfig "MUST not be shared with other users or applications" ([kubeconfig][cp-kubeconfig]); Lodia's admin kubeconfig is also the platform's automation credential ([short-lived-kubeconfigs][lo-shortlived]), so revoking one revokes both.
+  A `CredentialRotation` of the `ControlPlane`'s `ClientCA` does that ([Rotate credentials](https://github.com/lodia-io/lodia/blob/323b9bfd7f24f051b3fd284b9cbc62962e5ff967/docs/guides/rotate-credentials.md)): Lodia writes the new kubeconfig at least [15 minutes](https://github.com/lodia-io/lodia/blob/323b9bfd7f24f051b3fd284b9cbc62962e5ff967/internal/contract/names.go#L101-L105) before it stops trusting the old one, and the provider copies it on that write.
 - *A change of the class reaches every tenant of it.*
   The topology controller builds each `LodiaControlPlane` from the template at its pass over the Cluster ([from the template][topo-cp-template]).
   A ClusterClass change enqueues every Cluster of the class at once ([class to Clusters][topo-class-clusters]), and an edit of a template in place waits for each Cluster's next pass, since the controller watches the ClusterClass and each Cluster's own control plane, not the templates ([watches][topo-watches], [the control plane's][topo-cp-watch]).
@@ -570,12 +572,12 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
 ## Contracts this provider implements
 
 - Cluster API's [control plane contract][contract] v1beta2 at v1.15.0, which [the contract, as built](#the-contract-as-built) answers rule by rule, and its [provider contract for clusterctl](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md), which [Installation](#installation) and [the releases decision](decisions/releases-through-clusterctl.md) follow.
-- Lodia's decisions, at Lodia's release v0.1.0-alpha.3:
-  - [nodes-join-with-kubeadm](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/nodes-join-with-kubeadm.md) — workers join with `kubeadm join`, and Lodia writes the bootstrap objects.
-  - [one-controlplane-per-cluster](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/one-controlplane-per-cluster.md) — a `ControlPlane` is the whole tenant cluster, with one `Ready` to watch.
-  - [api-exposure](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/api-exposure.md) — the endpoint mode owns the API server's port and address.
-  - [short-lived-kubeconfigs](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/short-lived-kubeconfigs.md) — the admin kubeconfig that the provider copies is a standing credential.
-  - [who-is-trusted](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/who-is-trusted.md) — the delete of a `ControlPlane` needs Lodia's confirmation, which the provider writes for the deletion of its `Cluster`.
+- Lodia's decisions, at Lodia's release v0.1.0-alpha.4:
+  - [nodes-join-with-kubeadm](https://github.com/lodia-io/lodia/blob/323b9bfd7f24f051b3fd284b9cbc62962e5ff967/docs/decisions/nodes-join-with-kubeadm.md) — workers join with `kubeadm join`, and Lodia writes the bootstrap objects.
+  - [one-controlplane-per-cluster](https://github.com/lodia-io/lodia/blob/323b9bfd7f24f051b3fd284b9cbc62962e5ff967/docs/decisions/one-controlplane-per-cluster.md) — a `ControlPlane` is the whole tenant cluster, with one `Ready` to watch.
+  - [api-exposure](https://github.com/lodia-io/lodia/blob/323b9bfd7f24f051b3fd284b9cbc62962e5ff967/docs/decisions/api-exposure.md) — the endpoint mode owns the API server's port and address.
+  - [short-lived-kubeconfigs](https://github.com/lodia-io/lodia/blob/323b9bfd7f24f051b3fd284b9cbc62962e5ff967/docs/decisions/short-lived-kubeconfigs.md) — people get kubeconfigs that expire, and the admin kubeconfig that the provider copies is [a standing one](https://github.com/lodia-io/lodia/blob/323b9bfd7f24f051b3fd284b9cbc62962e5ff967/docs/guides/access.md#for-automation).
+  - [who-is-trusted](https://github.com/lodia-io/lodia/blob/323b9bfd7f24f051b3fd284b9cbc62962e5ff967/docs/decisions/who-is-trusted.md) — the delete of a `ControlPlane` needs Lodia's confirmation, which the provider writes for the deletion of its `Cluster`.
 
 <!-- Cluster API v1.15.0 -->
 [v1.15.0]: https://github.com/kubernetes-sigs/cluster-api/tree/v1.15.0

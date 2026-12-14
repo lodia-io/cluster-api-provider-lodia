@@ -335,7 +335,13 @@ func optionalFields(s *v1alpha1.LodiaControlPlaneTemplateResourceSpec) {
 		{Level: "None", Verbs: []string{"get", "list"}, OmitManagedFields: new(false)},
 	}}}
 	s.ControllerManager = &lodiav1alpha1.Component{ExtraArgs: []lodiav1alpha1.Arg{{Name: "concurrent-deployment-syncs", Value: new(lodiav1alpha1.FlagValue("3"))}}}
-	s.Scheduler = &lodiav1alpha1.Scheduler{ExtraArgs: []lodiav1alpha1.Arg{{Name: "kube-api-qps", Value: new(lodiav1alpha1.FlagValue("100"))}}}
+	s.Scheduler = &lodiav1alpha1.Scheduler{
+		ExtraArgs: []lodiav1alpha1.Arg{{Name: "leader-elect-lease-duration", Value: new(lodiav1alpha1.FlagValue("30s"))}},
+		NodeResourcesFit: lodiav1alpha1.NodeResourcesFit{ScoringStrategy: lodiav1alpha1.ScoringStrategy{
+			Type:      "MostAllocated",
+			Resources: []lodiav1alpha1.ScoringResource{{Name: "nvidia.com/gpu", Weight: 100}, {Name: "cpu", Weight: 1}},
+		}},
+	}
 	s.Addons = &lodiav1alpha1.Addons{CoreDNS: &lodiav1alpha1.CoreDNS{Enabled: new(false), Replicas: 3}}
 	s.ServiceAccount = &lodiav1alpha1.ServiceAccount{Issuer: "https://issuer.example.com"}
 }
