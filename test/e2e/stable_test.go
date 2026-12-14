@@ -38,14 +38,18 @@ type stamp struct{ what, value string }
 
 type snapshot map[string]stamp
 
-// snapshotOf stamps the graph by resourceVersion but for two objects.
+// snapshotOf stamps the graph by resourceVersion but for what Lodia and
+// etcd-druid write themselves.
 // etcd-druid rewrites the Etcd's status every 15 seconds with a new
 // lastUpdateTime, which Lodia's own watch filters out for the same reason.
 // Lodia writes the ControlPlane's status itself, so the provider's own entry
 // of managedFields stands for it: an apply that changes something moves the
 // entry, and Lodia's writes do not.
+// What the ControlPlane controls is Lodia's too, and its UID stands for it: PKI
+// adds a time to <cp>-client-ca some minutes after the tenant is up.
 // https://github.com/gardener/etcd-druid/blob/v0.39.0/internal/controller/etcd/reconciler.go#L147
 // https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/internal/controller/datastore/etcd.go#L452-L462
+// https://github.com/lodia-io/lodia/blob/323b9bfd7f24f051b3fd284b9cbc62962e5ff967/internal/controller/pki/trust.go#L52-L79
 func snapshotOf(ctx context.Context, c client.Reader, namespace string) (snapshot, error) {
 	graph, err := listGraph(ctx, c, namespace)
 	if err != nil {
@@ -73,6 +77,10 @@ func snapshotOf(ctx context.Context, c client.Reader, namespace string) (snapsho
 			slices.Sort(entries)
 			stamps[describe(obj)] = stamp{"managedFields entry of " + controller.FieldManager, strings.Join(entries, "\n")}
 		default:
+			if owner := metav1.GetControllerOf(obj); owner != nil && owner.APIVersion == controlPlaneKind.GroupVersion().String() && owner.Kind == controlPlaneKind.Kind {
+				stamps[describe(obj)] = stamp{"UID", string(obj.GetUID())}
+				continue
+			}
 			stamps[describe(obj)] = stamp{"resourceVersion", obj.GetResourceVersion()}
 		}
 	}
@@ -271,6 +279,16 @@ func TestTheStampsHoldWhatTheProviderWritesAndNotWhatLodiaAndEtcdDruidDo(t *test
 				obj.SetResourceVersion("written")
 			}
 		}, "Secret w-kubeconfig: the resourceVersion", ""},
+		{"Lodia writes a Secret of its own", func(kind string, obj *unstructured.Unstructured) {
+			if kind == "Secret" && obj.GetName() == "w-admin-kubeconfig" {
+				obj.SetResourceVersion("written")
+			}
+		}, "", ""},
+		{"a Secret of Lodia's is made again", func(kind string, obj *unstructured.Unstructured) {
+			if kind == "Secret" && obj.GetName() == "w-admin-kubeconfig" {
+				obj.SetUID("another")
+			}
+		}, "Secret w-admin-kubeconfig: the UID changed", ""},
 		{"the LodiaControlPlane is written", func(kind string, obj *unstructured.Unstructured) {
 			if kind == "LodiaControlPlane" {
 				obj.SetResourceVersion("written")
