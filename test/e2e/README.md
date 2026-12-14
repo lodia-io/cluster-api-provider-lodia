@@ -177,10 +177,11 @@ The provider and Cluster API's controllers add their finalizers before they read
 A provider that never adds its finalizer fails step 20, and one that adds it once and never puts it back fails step 21.
 
 Step 22 and step 23 follow [Cluster API's spec](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/resourceversion_helpers.go#L44-L76): four reads that agree with the one before, the first read having none to agree with, and then a window over which nothing changes, with [intervals](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/e2e/config/docker.yaml#L272-L273) of 2 minutes at 15 seconds and 2 minutes at 5 seconds.
-The objects are stamped by their resourceVersion but for two.
+The objects are stamped by their resourceVersion but for those that Lodia and etcd-druid write themselves.
 The `Etcd` is left out: etcd-druid [rewrites](https://github.com/gardener/etcd-druid/blob/v0.39.0/internal/controller/etcd/reconciler.go#L147) its status every 15 seconds with a new `lastUpdateTime`, which Lodia's own [watch](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/internal/controller/datastore/etcd.go#L452-L462) filters out.
 Lodia's `ControlPlane` is stamped by the provider's own entry of `managedFields`, `cluster-api-provider-lodia`, since Lodia writes its status: an apply that changes nothing leaves the entry's time and the resourceVersion as they were, and one that changes something moves the time, which kube-apiserver 1.35.0 under envtest showed for a ConfigMap applied twice and then changed.
 A `ControlPlane` without that entry fails the step, since nothing would show a loop of the provider's.
+What the `ControlPlane` controls is stamped by its UID, since Lodia writes that too: PKI [adds](https://github.com/lodia-io/lodia/blob/323b9bfd7f24f051b3fd284b9cbc62962e5ff967/internal/controller/pki/trust.go#L52-L79) the time of its check of the tenant's trust to `<cluster>-client-ca` some minutes after the tenant is up.
 A provider that changes the `ControlPlane` on every pass is such a loop, since each write comes back through its watch of the `ControlPlane`: step 22 never reads four that agree.
 One that changes it from time to time fails step 23.
 The window takes its whole 2 minutes whenever it passes, and its length is Cluster API's, which `TestTheStabilityChecksReadAsOftenAndAsLongAsClusterAPIsDo` holds, not measured on CI yet.
