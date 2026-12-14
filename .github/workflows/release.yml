@@ -73,9 +73,11 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # Without a start GitHub goes back to a release before the last one.
+          previous="$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[].tagName')"
           flags=()
           if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes "${flags[@]}" out/control-plane-components.yaml metadata.yaml out/control-plane-components.yaml.sigstore.json out/metadata.yaml.sigstore.json
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes --notes-start-tag "$previous" "${flags[@]}" out/control-plane-components.yaml metadata.yaml out/control-plane-components.yaml.sigstore.json out/metadata.yaml.sigstore.json
 
   cleanup:
     needs: release

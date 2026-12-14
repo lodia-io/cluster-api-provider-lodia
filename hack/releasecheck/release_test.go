@@ -179,9 +179,11 @@ func TestTheReleaseWorkflowPullsTheImageThatTheMakefileChecks(t *testing.T) {
 			`echo "name=${image%:*@*}" >> "$GITHUB_OUTPUT"` + "\n" +
 			`echo "digest=${image##*@}" >> "$GITHUB_OUTPUT"` + "\n",
 		verifyAttested: `make release-verify-attestations IMAGE_TAG="$GITHUB_REF_NAME"`,
-		publish: "flags=()\n" +
+		publish: "# Without a start GitHub goes back to a release before the last one.\n" +
+			`previous="$(gh release list --exclude-drafts --limit 1 --json tagName --jq '.[].tagName')"` + "\n" +
+			"flags=()\n" +
 			`if [[ "$GITHUB_REF_NAME" == *-* ]]; then flags+=(--prerelease); fi` + "\n" +
-			`gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes "${flags[@]}" out/control-plane-components.yaml metadata.yaml out/control-plane-components.yaml.sigstore.json out/metadata.yaml.sigstore.json` + "\n",
+			`gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes --notes-start-tag "$previous" "${flags[@]}" out/control-plane-components.yaml metadata.yaml out/control-plane-components.yaml.sigstore.json out/metadata.yaml.sigstore.json` + "\n",
 	} {
 		if runs[name] != want {
 			t.Errorf("the step %q runs %q, want %q", name, runs[name], want)
