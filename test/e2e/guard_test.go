@@ -71,6 +71,17 @@ func TestRequireNamedCluster(t *testing.T) {
 	}
 }
 
+func TestRequireNamedClusterHidesTheCurrentContextFromWhatTheSuiteStarts(t *testing.T) {
+	const kind = "https://127.0.0.1:6443"
+	t.Setenv("KUBECONFIG", kubeconfig(t, kind, "segla-wg", "segla-wg"))
+	if err := RequireNamedCluster(kubeconfig(t, kind, "kind-capl-e2e", "kind-capl-e2e")); err != nil {
+		t.Fatal(err)
+	}
+	if cfg, err := clientcmd.NewDefaultClientConfigLoadingRules().Load(); err != nil || len(cfg.Contexts) != 0 {
+		t.Errorf("a client with no kubeconfig of its own finds %+v, %v; want no context", cfg, err)
+	}
+}
+
 func TestMakeAndTheGuardAgreeOnTheClusterName(t *testing.T) {
 	for _, name := range []string{"capl-e2e", "capl-e2e-2", "capl-dev", "lodia-e2e-local", "lodia-e2e-capi"} {
 		t.Run(name, func(t *testing.T) {
