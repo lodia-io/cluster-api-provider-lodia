@@ -6,6 +6,7 @@ Decided 2026-11-09; the second job, `e2e-upgrade`, and the third, `e2e-minor`, a
 
 - The suite runs only against a kind cluster whose kubeconfig is named in `E2E_KUBECONFIG`, and never reads the current kube context.
   `guard.go` wants a single context whose name starts with `kind-capl-e2e` and whose server is a loopback address, and the suite refuses to start while a `HELM_KUBE*` variable is set (`refuseHelmKubeEnv`).
+  Once it has accepted the cluster the guard points `KUBECONFIG` at no file, so that a command or a client that is not given the cluster's kubeconfig fails, where it would take the current context.
   `make e2e` creates the kind cluster `capl-e2e`, or the one `E2E_CLUSTER` names, and deletes it afterwards; `make e2e-cluster` refuses a name that the guard or Lodia would refuse, before anything is created.
 - The prefix is not Lodia's `lodia-e2e`, so this guard refuses Lodia's own e2e cluster, and Lodia's guard refuses this one.
 - Cluster API, its kubeadm bootstrap provider, Cluster API's Docker provider and this provider are installed through clusterctl's `Init`, on a local repository the suite lays out, with the provider's components YAML rendered by the target that renders the release's.
@@ -58,7 +59,7 @@ Decided 2026-11-09; the second job, `e2e-upgrade`, and the third, `e2e-minor`, a
 
 ## Code
 
-- `test/e2e/guard.go` — `RequireNamedCluster`; `test/e2e/guard_test.go` — `TestRequireNamedCluster`, `TestMakeAndTheGuardAgreeOnTheClusterName`, `TestMakeAcceptsOnlyNamesWhoseClusterLodiaAccepts` and `TestATargetThatRunsOneTestRunsATestThatItsBuildTagsCompile`.
+- `test/e2e/guard.go` — `RequireNamedCluster`; `test/e2e/guard_test.go` — `TestRequireNamedCluster`, `TestRequireNamedClusterHidesTheCurrentContextFromWhatTheSuiteStarts`, `TestMakeAndTheGuardAgreeOnTheClusterName`, `TestMakeAcceptsOnlyNamesWhoseClusterLodiaAccepts` and `TestATargetThatRunsOneTestRunsATestThatItsBuildTagsCompile`.
 - `test/e2e/helm_test.go` — `refuseHelmKubeEnv` and `TestHelmKubeVariablesAreRefused`; `test/e2e/suite_test.go` calls it with the guard.
 - `Makefile` — `e2e`, `e2e-upgrade`, `e2e-minor`, `e2e-cluster`, `e2e-lodia` and `upgrade-components`; `.github/workflows/ci.yml` — the jobs `e2e`, `e2e-upgrade` and `e2e-minor`.
 - `test/e2e/join_test.go` — `TestAWorkerJoinsAClusterOfLodiasControlPlane`; `test/e2e/install_test.go` and `test/e2e/clusterctl_test.go` — the install; `test/e2e/README.md` — the steps and the failure modes.

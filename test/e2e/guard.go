@@ -11,6 +11,7 @@ import (
 	"fmt"
 	"net"
 	"net/url"
+	"os"
 	"strings"
 
 	"k8s.io/client-go/tools/clientcmd"
@@ -22,10 +23,15 @@ import (
 // and neither suite's prefix is the other's.
 const ContextPrefix = "kind-capl-e2e"
 
+// noKubeconfig takes the current context away from whatever the suite starts
+// without the cluster's kubeconfig, which would otherwise load it.
+const noKubeconfig = "/nonexistent"
+
 // RequireNamedCluster refuses any kubeconfig but one with a single context
 // whose name starts with ContextPrefix and whose server is on this host, as
 // kind writes it, so the suite never reaches a cluster through someone's
-// current context, nor one that only carries the name.
+// current context, nor one that only carries the name. Once it has accepted
+// the cluster, it points KUBECONFIG at no file.
 func RequireNamedCluster(path string) error {
 	if path == "" {
 		return errors.New("E2E_KUBECONFIG is not set: the e2e suite runs only against a cluster named on the command line; make e2e creates one")
@@ -50,5 +56,5 @@ func RequireNamedCluster(path string) error {
 	if server, err := url.Parse(cluster.Server); err != nil || !net.ParseIP(server.Hostname()).IsLoopback() {
 		return fmt.Errorf("context %q names the server %q, not a loopback address: the e2e suite runs only against a kind cluster on this host", cfg.CurrentContext, cluster.Server)
 	}
-	return nil
+	return os.Setenv(clientcmd.RecommendedConfigPathEnvVar, noKubeconfig)
 }
