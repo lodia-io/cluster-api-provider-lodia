@@ -1,6 +1,6 @@
 # cluster-api-provider-lodia docs
 
-The [Cluster API](https://cluster-api.sigs.k8s.io/) control plane provider for [Lodia](https://github.com/lodia-io/lodia), which runs Kubernetes control planes as pods on a management cluster, one `ControlPlane` object per tenant cluster.
+The [Cluster API](https://cluster-api.sigs.k8s.io/) control plane provider for [Lodia](https://github.com/lodia-io/lodia): hosted Kubernetes control planes, as pods on a management cluster, one `ControlPlane` object per tenant cluster.
 A `LodiaControlPlane` (`controlplane.lodia.io/v1alpha1`) owns exactly one Lodia `ControlPlane`, named after the `Cluster` and in its namespace.
 The provider passes the `LodiaControlPlane`'s spec through to it, takes the network from `Cluster.spec.clusterNetwork`, and reports Lodia's status back in the form Cluster API's [control plane contract][contract] v1beta2 reads.
 It creates no Machines and never writes to the `Cluster` or the InfraCluster.
@@ -516,7 +516,7 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
 - *The kubelet client certificates of the nodes.*
   With `-csrapproving` in the `controllers` of `controllerManager.extraArgs`, which Lodia accepts, no Machine joins until the platform's approver, or an administrator of the tenant, approves its kubelet client CSR, and each renewal waits for that too ([Approving kubelet client certificates][lo-ops-approver], [what a stopped approver costs][lo-ops-stopped]).
 - *MachineHealthCheck against the controller manager hold.*
-  When nodes are cut off from the control plane, Lodia holds the controller manager so nothing evicts their pods ([README][lo-readme-health]); an MHC sees the same nodes NotReady and replaces the Machines.
+  When most nodes of a cluster of two or more are cut off from the control plane, Lodia holds the controller manager so nothing evicts their pods ([README][lo-readme-health], [one node is never held][lo-hold-one-node]); an MHC sees the same nodes NotReady and replaces the Machines.
   Recommend `remediation.triggerIf.unhealthyLessThanOrEqualTo` below the share of silent nodes that holds the controller manager, `health.nodeLeaseFailureFraction`, 0.6 ([MHC][mhc], [configuration][lo-readme-config]).
 - *Hibernation (Lodia's phase 3).*
   The API is down by design: the ClusterCache probe fails, the Cluster reports unavailable, and an MHC replaces every node.
@@ -684,6 +684,7 @@ To give the copy a new, empty control plane, remove its annotation `controlplane
 [lo-upgrade-request]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L113-L115
 [lo-labels]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/v1alpha1/labels.go#L17-L20
 [lo-readme-health]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/README.md?plain=1#L460
+[lo-hold-one-node]: https://github.com/lodia-io/lodia/blob/323b9bfd7f24f051b3fd284b9cbc62962e5ff967/docs/decisions/controller-manager-hold.md?plain=1#L19
 [lo-kubeadm]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/nodes-join-with-kubeadm.md?plain=1#L10
 [lo-shortlived]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/short-lived-kubeconfigs.md?plain=1#L21-L23
 [lo-admin]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/internal/controller/pki/secrets.go#L426-L427

@@ -42,6 +42,7 @@ The envtest suite starts its own API server and etcd; nothing in it reads a kube
 ## Docs
 
 - Each fact once, in its home, and a link to it elsewhere: what the provider does and how it is installed in [`docs/README.md`](docs/README.md), why in [`docs/decisions/`](docs/decisions/), the end-to-end suite in [`test/e2e/README.md`](test/e2e/README.md).
+  The one exception is [`README.md`](README.md), which is read first: it opens as [`docs/README.md`](docs/README.md) does and repeats the two install blocks of [With clusterctl](docs/README.md#with-clusterctl), and `test/docs` holds the blocks equal.
   No history, and no prose that restates the code.
 - Every claim about Cluster API, Lodia or Kubernetes carries a source at a tag or a commit, Cluster API's at the pin in `go.mod`.
 - Markdown uses one sentence per line.
