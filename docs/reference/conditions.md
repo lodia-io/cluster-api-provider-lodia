@@ -47,7 +47,7 @@ When something is wrong, it takes the first of these that applies:
 |---|---|
 | `NotDeleting` | It is not being deleted. |
 | `WaitingForControlPlaneDeletion` | Lodia is at work, and the message says [at which step](../delete.md#when-the-deletion-hangs). |
-| `DeletionNotConfirmed` | The `LodiaControlPlane` was deleted, but [not its `Cluster`](../delete.md#never-delete-a-lodiacontrolplane-alone). Delete the `Cluster`, or confirm the `ControlPlane` with the command in the message. |
+| `DeletionNotConfirmed` | The `LodiaControlPlane` was deleted, but [not its `Cluster`](../delete.md#never-delete-a-lodiacontrolplane-alone). The cluster still runs, and finishing the delete ends it: if you need it, take a `Backup` first. Then delete the `Cluster`, or confirm the `ControlPlane` with the command in the message. |
 | `Refused` | The API server refuses something else, and the message quotes it. |
 | `WaitingForOwnerReference` | The object does not say which `Cluster` it belongs to. While the `Cluster` exists and is not paused, Cluster API mends that by itself. Without a `Cluster`, do by hand what the message says. |
 | `InternalError` | Something else failed. The manager's log has it. |

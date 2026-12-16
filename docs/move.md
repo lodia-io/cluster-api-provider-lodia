@@ -9,6 +9,9 @@ So the provider [refuses](decisions/hosted-control-planes-do-not-move.md): every
 Never remove that annotation to get a move through.
 Lodia's `ControlPlane` would stay behind without an owner, and the provider on the other side would refuse the copy.
 
+A `Backup` does not take a cluster there either: `restoreFrom` names one in the same namespace.
+A cluster that moves is [on Lodia's roadmap](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.4/docs/roadmap.md).
+
 ## After a move that was refused
 
 A move waits about six minutes and fails.
@@ -56,8 +59,15 @@ Delete the `Cluster` and create it anew, [from a `Backup`](#start-from-a-backup)
 
 Follow [Lodia's guide](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.4/docs/guides/replace.md), with two differences:
 
-- Make and delete clusters by their `Cluster`, and set `restoreFrom` in the `LodiaControlPlane`.
-- Release the new one there, too:
+- Make and delete clusters by their `Cluster`, and name the `Backup` in the new `LodiaControlPlane`:
+
+    ```yaml
+    spec:
+      restoreFrom:
+        backupRef: {name: demo-before-migration}
+    ```
+
+- Release the new one there, too, but only once the guide says that it is safe:
 
     ```sh
     kubectl -n demo patch lodiacontrolplane demo-2 --type merge \
