@@ -1,6 +1,7 @@
 ---
 paths:
   - "docs/**"
+  - "context7.json"
   - "README.md"
   - "CONTRIBUTING.md"
   - "test/docs/**"
@@ -19,6 +20,8 @@ paths:
 - A change replaces text: when a page grows, something in it goes.
 - Links inside the repository are relative, and `test/docs` follows them.
   A link into Lodia names the release that `go.mod` pins, or `LODIA_COMMIT` while that is no release, and no line numbers, so that a new release is one replacement.
+- `context7.json` says which pages [Context7](https://context7.com/docs/library-owners) gives to coding agents, and the rules that they get with them.
+  A rule there repeats what a page says, so change both.
 - Other tests read pages, too:
     - `cmd/cluster-api-provider-lodia/main_test.go` reads the lists of fields in `docs/reference/manager.md`;
     - `test/e2e/crds_test.go` gives the manifests of `README.md`, `docs/create.md` and `docs/cluster-class.md` that start with `apiVersion` to the CRDs;

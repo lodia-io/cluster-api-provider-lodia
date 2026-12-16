@@ -1,0 +1,16 @@
+{
+  "$schema": "https://context7.com/schema/context7.json",
+  "projectTitle": "Cluster API Provider Lodia",
+  "description": "The Cluster API control plane provider for Lodia: hosted Kubernetes control planes, as pods on a management cluster. You write a Cluster and a LodiaControlPlane, the provider makes Lodia's ControlPlane from the two, and workers join through Cluster API's kubeadm bootstrap provider.",
+  "folders": ["docs"],
+  "excludeFolders": ["docs/decisions"],
+  "rules": [
+    "These pages describe the main branch, which can be ahead of the newest release. docs/ at a release's tag describes that release.",
+    "Install Lodia before the provider, at the release that docs/install.md names.",
+    "clusterctl does not know this provider by itself: name lodia under providers in clusterctl's configuration file, as docs/install.md shows.",
+    "Write a Cluster (cluster.x-k8s.io/v1beta2) and a LodiaControlPlane (controlplane.lodia.io/v1alpha1), and do not create Lodia's ControlPlane: the provider makes it. The network goes into the Cluster's clusterNetwork.",
+    "A LodiaControlPlane has no replicas: for a highly available control plane set highAvailability.failureTolerance to Node or Zone.",
+    "To delete a cluster, delete the Cluster and never the LodiaControlPlane alone. There is no last snapshot, so take a Backup first.",
+    "clusterctl move cannot take a cluster to another management cluster. Never remove the annotation clusterctl.cluster.x-k8s.io/block-move to get a move through."
+  ]
+}
