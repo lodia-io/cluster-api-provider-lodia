@@ -33,11 +33,11 @@ kubectl -n demo get lodiacontrolplane demo \
   Or set the annotation from above: the snapshots then stay.
 - **A pod of etcd is stuck on a lost node.**
   Once the node is really gone, delete the pod with `--grace-period=0 --force`.
-- **Lodia's `ControlPlane` is paused.**
-  It is deleted once you take `spec.paused` away.
+- **Something is paused.**
+  Neither a paused `Cluster`, a paused `LodiaControlPlane` nor a paused `ControlPlane` is deleted.
+  The message names only the last one: for the other two it stays as it was.
 
-If it prints an empty line, the control plane's turn has not come.
-Either workers are still being deleted, or the `Cluster` or the `LodiaControlPlane` is paused, and waits until it is not.
+An empty line means that workers are still being deleted, or that the `Cluster` or the `LodiaControlPlane` is paused.
 
 [Conditions](reference/conditions.md#deleting) lists every reason.
 

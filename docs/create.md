@@ -123,9 +123,10 @@ Their minor version has to be the control plane's, or Cluster API makes no machi
 
 ## Replace broken workers
 
-When most nodes of a cluster lose the control plane at once, Lodia takes it for a broken network and [keeps their pods](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.4/docs/concepts/silent-nodes.md).
-A `MachineHealthCheck` sees the same nodes and would replace every machine.
-Stop it below the share at which Lodia steps in, which is 60%:
+When the link to the control plane breaks, every node looks broken at once.
+Lodia [keeps them from being marked](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.4/docs/concepts/silent-nodes.md), but that can be turned off, or come too late.
+A `MachineHealthCheck` without a limit would then replace every machine.
+Give it one below the share at which Lodia steps in, which is 60%:
 
 ```yaml
 apiVersion: cluster.x-k8s.io/v1beta2
@@ -147,3 +148,5 @@ spec:
     triggerIf:
       unhealthyLessThanOrEqualTo: 50%
 ```
+
+The `Cluster` needs an `infrastructureRef` for this: without one, Cluster API [checks no machine](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machinehealthcheck/machinehealthcheck_targets.go#L105-L110).

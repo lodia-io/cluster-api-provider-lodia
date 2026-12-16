@@ -14,7 +14,7 @@ While a `LodiaControlPlane` is being deleted, `Available` and `Ready` are false 
 
 ## Available
 
-It is true while the API of the cluster answers, and copies `Reachable` of Lodia's `ControlPlane`.
+It copies `Reachable` of Lodia's `ControlPlane`: true while the API of the cluster answers, konnectivity too, and behind a Gateway the tunnel.
 Cluster API shows it on the `Cluster` as `ControlPlaneAvailable`.
 
 | Reason | What it means, and what to do |
