@@ -1,0 +1,117 @@
+# Install the provider
+
+The management cluster needs two things:
+
+- **Lodia [v0.1.0-alpha.4](https://github.com/lodia-io/lodia/releases/tag/v0.1.0-alpha.4)**, the release that this one is built and tested with: [install it](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.4/docs/install/README.md) before the provider.
+- **Cluster API v1.15.0 or later**, with its kubeadm bootstrap provider.
+  With an older one [no worker joins](decisions/the-ca-secret-holds-no-key.md).
+  If it is not there yet, the steps below install it.
+
+## With clusterctl
+
+Name the provider in [clusterctl's configuration file](https://cluster-api.sigs.k8s.io/reference/clusterctl/configuration), on every machine that installs or upgrades it:
+
+```yaml
+providers:
+- name: lodia
+  url: https://github.com/lodia-io/cluster-api-provider-lodia/releases/latest/control-plane-components.yaml
+  type: ControlPlaneProvider
+```
+
+Keep the name `lodia`, since the manifests carry it in their labels.
+Then install it, with Cluster API if it is missing, and your infrastructure provider:
+
+```sh
+clusterctl init --control-plane lodia --infrastructure <yours>
+```
+
+This takes the newest release.
+`--control-plane lodia:v0.1.0-alpha.6` takes the one that you name.
+
+Wait until it runs:
+
+```sh
+kubectl -n cluster-api-provider-lodia-system wait deployment --all \
+  --for=condition=Available --timeout=5m
+```
+
+Next, [create a cluster](create.md).
+
+## Variables
+
+clusterctl reads them from the environment, or else from its configuration file:
+
+| Variable | Default | What it sets |
+|---|---|---|
+| `LODIA_KUBEADM_BOOTSTRAP_SA_NAMESPACE` | `capi-kubeadm-bootstrap-system` | the namespace of the kubeadm bootstrap provider's ServiceAccount |
+| `LODIA_KUBEADM_BOOTSTRAP_SA_NAME` | `capi-kubeadm-bootstrap-manager` | the name of that ServiceAccount |
+| `CAPI_DIAGNOSTICS_ADDRESS` | `:8443` | where the manager serves [metrics](reference/manager.md#metrics-and-diagnostics) |
+| `CAPI_INSECURE_DIAGNOSTICS` | `false` | whether it serves them without TLS and authentication |
+
+The first two let the kubeadm bootstrap provider read a `LodiaControlPlane`.
+Set them only if you installed that provider under other names.
+
+clusterctl does not remember the values: an upgrade without them goes back to the defaults.
+So keep them in the configuration file, as keys at its top level.
+
+## From a mirror
+
+The manifest names the image by digest, so the mirror has to hold the very same image.
+In clusterctl's configuration file:
+
+```yaml
+images:
+  control-plane-lodia:
+    repository: registry.example.com/lodia-io
+```
+
+A `tag` there does not change what is pulled, because the digest stays.
+
+## With cluster-api-operator
+
+Create the namespaces of these objects, then install Cluster API first:
+
+```yaml
+apiVersion: operator.cluster.x-k8s.io/v1alpha2
+kind: CoreProvider
+metadata:
+  name: cluster-api
+  namespace: capi-system
+---
+apiVersion: operator.cluster.x-k8s.io/v1alpha2
+kind: BootstrapProvider
+metadata:
+  name: kubeadm
+  namespace: capi-kubeadm-bootstrap-system
+```
+
+Then the provider:
+
+```yaml
+apiVersion: operator.cluster.x-k8s.io/v1alpha2
+kind: ControlPlaneProvider
+metadata:
+  name: lodia
+  namespace: cluster-api-provider-lodia-system
+spec:
+  version: v0.1.0-alpha.6
+  fetchConfig:
+    url: https://github.com/lodia-io/cluster-api-provider-lodia/releases/latest/control-plane-components.yaml
+```
+
+Write the `url` in full, down to the file.
+The shorter form in the operator's own docs [is refused](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/repository_github.go#L212-L225).
+
+To set [variables](#variables), put them in a Secret in the provider's namespace and name it in `spec.configSecret.name`.
+To change them later, make a new Secret and name that one.
+
+Not every field of `spec.manager` works: [see which](reference/manager.md#under-cluster-api-operator).
+
+## With neither
+
+`control-plane-components.yaml` still holds clusterctl's variables, so do not apply it as it is.
+With Cluster API already there, fill them in first:
+
+```sh
+clusterctl generate yaml --from control-plane-components.yaml | kubectl apply -f -
+```

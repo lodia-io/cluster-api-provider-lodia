@@ -17,7 +17,7 @@ import (
 
 func TestTheDocsNameTheAnnotationAndTheReasonUsersActOn(t *testing.T) {
 	for _, doc := range []string{
-		filepath.Join("docs", "README.md"),
+		filepath.Join("docs", "move.md"),
 		filepath.Join("docs", "decisions", "hosted-control-planes-do-not-move.md"),
 	} {
 		raw, err := os.ReadFile(filepath.Join("..", "..", doc))
@@ -34,7 +34,7 @@ func TestTheDocsNameTheAnnotationAndTheReasonUsersActOn(t *testing.T) {
 
 func TestTheDocsNameNoOtherNameOfTheGroupThanTheAPIDefines(t *testing.T) {
 	defined := []string{v1alpha1.UIDAnnotation, v1alpha1.Finalizer, v1alpha1.GroupVersion.String()}
-	names := regexp.MustCompile("`(" + regexp.QuoteMeta(v1alpha1.GroupVersion.Group) + "/[^`]*)`")
+	names := regexp.MustCompile(regexp.QuoteMeta(v1alpha1.GroupVersion.Group) + "/[a-z0-9-]*[a-z0-9]")
 	root := filepath.Join("..", "..")
 	listed := exec.CommandContext(t.Context(), "git", "ls-files", "-z", "*.md")
 	listed.Dir = root
@@ -45,7 +45,7 @@ func TestTheDocsNameNoOtherNameOfTheGroupThanTheAPIDefines(t *testing.T) {
 	docs := strings.FieldsFunc(string(out), func(r rune) bool { return r == 0 })
 	for _, required := range []string{
 		"CLAUDE.md",
-		"docs/README.md",
+		"docs/move.md",
 		"docs/decisions/hosted-control-planes-do-not-move.md",
 		"test/e2e/README.md",
 		".claude/rules/e2e.md",
@@ -59,9 +59,9 @@ func TestTheDocsNameNoOtherNameOfTheGroupThanTheAPIDefines(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, m := range names.FindAllStringSubmatch(string(raw), -1) {
-			if !slices.Contains(defined, m[1]) {
-				t.Errorf("%s names `%s`, which the API does not define", doc, m[1])
+		for _, name := range names.FindAllString(string(raw), -1) {
+			if !slices.Contains(defined, name) {
+				t.Errorf("%s names `%s`, which the API does not define", doc, name)
 			}
 		}
 	}

@@ -1,0 +1,71 @@
+# Conditions
+
+A `LodiaControlPlane` reports in `status.conditions`, with a reason and a message:
+
+```sh
+kubectl -n demo get lodiacontrolplane demo -o jsonpath=\
+'{range .status.conditions[*]}{.type}{"\t"}{.status}{"\t"}{.reason}{"\t"}{.message}{"\n"}{end}'
+```
+
+Most reasons are Lodia's, word for word: [its page](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.4/docs/reference/conditions.md) says what each means and what to do.
+The tables below hold the others.
+
+While a `LodiaControlPlane` is being deleted, `Available` and `Ready` are false with the reason `Deleting`, and `Deleting` says the rest.
+
+## Available
+
+It copies `Reachable` of Lodia's `ControlPlane`: true while the API of the cluster answers, konnectivity too, and behind a Gateway the tunnel.
+Cluster API shows it on the `Cluster` as `ControlPlaneAvailable`.
+
+| Reason | What it means, and what to do |
+|---|---|
+| `NotYetReported` | Lodia has not said anything yet. |
+| `ControlPlaneNotFound`, `CopyOfAnotherObject` | See `Ready`. |
+
+## Ready
+
+It is true while the control plane works with all that you asked for.
+When something is wrong, it takes the first of these that applies:
+
+1. The provider cannot write what it has to: the reasons are below.
+2. A part of the control plane does not work: Lodia's `Ready` says which.
+3. You have something to fix, such as a version that Lodia does not run: Lodia's `Progressing` says what.
+4. Lodia waits for something: its `Ready` says for what.
+
+| Reason | What it means, and what to do |
+|---|---|
+| `NotYetReported` | Lodia has not said anything yet. If this stays, see that Lodia runs. |
+| `LatestGenerationNotObserved` | Lodia is still taking up your last edit. |
+| `Refused` | The API server refuses Lodia's `ControlPlane` or a Secret, and the message quotes its answer. Mend the field that it names. If a running cluster cannot take the change, put the old value back. Only where no `ControlPlane` was ever made, delete the `Cluster` and create it anew. |
+| `ObjectsControlledElsewhere` | The `ControlPlane`, `<cluster>-kubeconfig` or `<cluster>-ca` belongs to something else, or to nobody. The message names it and its owner. Nothing is overwritten: delete it if it is a leftover, and the provider goes on. |
+| `ControlPlaneNotFound` | Lodia's `ControlPlane` of a running cluster [is gone](../move.md#a-controlplane-that-is-gone), and is not made again. |
+| `CopyOfAnotherObject` | This object was [moved or restored](../move.md#a-copy-is-refused), and nothing is built for it. |
+
+## Deleting
+
+| Reason | What it means, and what to do |
+|---|---|
+| `NotDeleting` | It is not being deleted. |
+| `WaitingForControlPlaneDeletion` | Lodia is at work, and the message says [at which step](../delete.md#when-the-deletion-hangs). |
+| `DeletionNotConfirmed` | The `LodiaControlPlane` was deleted, but [not its `Cluster`](../delete.md#never-delete-a-lodiacontrolplane-alone). Delete the `Cluster`, or confirm the `ControlPlane` with the command in the message. |
+| `Refused` | The API server refuses something else, and the message quotes it. |
+| `WaitingForOwnerReference` | The object does not say which `Cluster` it belongs to. While the `Cluster` exists and is not paused, Cluster API mends that by itself. Without a `Cluster`, do by hand what the message says. |
+| `InternalError` | Something else failed. The manager's log has it. |
+| `DeletionCompleted` | The provider is done, and a finalizer of somebody else still holds the object. |
+
+## Paused
+
+True while the `Cluster` has `spec.paused: true`, or the `LodiaControlPlane` has the annotation `cluster.x-k8s.io/paused`.
+The provider then changes and deletes nothing, and the other conditions stay as they were.
+Lodia goes on with its own work.
+
+To stop Lodia as well, set `spec.paused` on its `ControlPlane`.
+The provider leaves that field alone.
+
+## Version and initialization
+
+Two more fields of the status decide whether workers come:
+
+- `status.version` is the oldest Kubernetes version that any part of the control plane runs.
+  Until there is one, or while it is behind `spec.version`, Cluster API makes no machine.
+- `status.initialization.controlPlaneInitialized` turns true once Lodia was ready and both Secrets are copied, and stays so.

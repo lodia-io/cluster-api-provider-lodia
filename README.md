@@ -1,13 +1,14 @@
 # cluster-api-provider-lodia
 
 The [Cluster API](https://cluster-api.sigs.k8s.io/) control plane provider for [Lodia](https://github.com/lodia-io/lodia): hosted Kubernetes control planes, as pods on a management cluster, one `ControlPlane` object per tenant cluster.
-A `LodiaControlPlane` owns exactly one Lodia `ControlPlane`, passes its spec through to it, takes the network from the `Cluster`, and reports Lodia's status back in the form Cluster API's [control plane contract](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md) v1beta2 reads; it creates no Machines, and workers join through Cluster API's kubeadm bootstrap provider.
+You write a `Cluster` and a `LodiaControlPlane`, and the provider makes Lodia's `ControlPlane` from the two and reports its state to Cluster API.
+Workers join through Cluster API's kubeadm bootstrap provider.
 
-**Status: pre-releases, `v0.1.0-alpha.N`, until Lodia has a stable release and the provider's pin has moved to it, and then `v0.1.0`.**
+**Status: pre-releases, `v0.1.0-alpha.N`, until Lodia has a stable release and the provider is built on it, and then `v0.1.0`.**
 
 ## Install
 
-[Install Lodia](https://docs.lodia.io/install/) first, at the release that [Installation](docs/README.md#installation) names.
+[Install Lodia](https://docs.lodia.io/install/) first, at the release that [Install](docs/install.md) names.
 Then name the provider in clusterctl's configuration file:
 
 ```yaml
@@ -21,7 +22,7 @@ providers:
 clusterctl init --control-plane lodia --infrastructure <yours>
 ```
 
-Installation also says which Cluster API the provider needs, how to pin a version, and how to install with cluster-api-operator.
+[Install](docs/install.md) also says which Cluster API the provider needs, how to pin a version, and how to install with cluster-api-operator.
 
 ## A cluster
 
@@ -53,16 +54,13 @@ spec:
     nodePort: {}
 ```
 
-The provider makes Lodia's `ControlPlane` `demo` from the two; [the flow](docs/README.md#the-flow) follows it to a joined worker.
+[Create a cluster](docs/create.md) goes on from here, to workers that have joined.
 
-## In this repository
+## More
 
-- [`docs/README.md`](docs/README.md) — what the provider is and does: the objects, how each rule of the contract is met, a pass, the manager, [installation](docs/README.md#installation), upgrading and `clusterctl move`.
-- [`docs/decisions/`](docs/decisions/) — why it is built this way, one decision per file; [project-home](docs/decisions/project-home.md) has the modules, the API group and the license.
-- [`test/e2e/README.md`](test/e2e/README.md) — the end-to-end suite: what it installs, its steps and what each checks.
-- [`CONTRIBUTING.md`](CONTRIBUTING.md) — building and testing, what CI runs, commits and cutting a release.
-- [`CLAUDE.md`](CLAUDE.md) — how to work on the repository.
-- [`SECURITY.md`](SECURITY.md) — how to report a vulnerability.
-- [`todo.md`](todo.md) — findings and work waiting for triage.
+- [The docs](docs/README.md): install, create, upgrade, delete and repair.
+- [Decisions](docs/decisions/README.md): why it is built this way.
+- [Contributing](CONTRIBUTING.md): how to build, test and release it.
+- [Security](SECURITY.md): how to report a vulnerability.
 
 Licensed under the [Apache License 2.0](LICENSE).

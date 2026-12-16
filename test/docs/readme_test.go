@@ -19,7 +19,7 @@ func TestTheReadmeInstallsAsTheDocsDo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	docs, err := os.ReadFile(filepath.Join(root, "docs", "README.md"))
+	docs, err := os.ReadFile(filepath.Join(root, "docs", "install.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -29,11 +29,11 @@ func TestTheReadmeInstallsAsTheDocsDo(t *testing.T) {
 	if len(blocks) != 2 {
 		t.Fatalf("README.md has %d blocks under Install, want clusterctl's entry and its command", len(blocks))
 	}
-	_, home, _ := strings.Cut(string(docs), "\n### With clusterctl\n")
-	home, _, _ = strings.Cut(home, "\n### ")
+	_, home, _ := strings.Cut(string(docs), "\n## With clusterctl\n")
+	home, _, _ = strings.Cut(home, "\n## ")
 	for _, block := range blocks {
 		if !strings.Contains(home, block) {
-			t.Errorf("README.md installs with a block that docs/README.md does not have under With clusterctl:\n%s", block)
+			t.Errorf("README.md installs with a block that docs/install.md does not have under With clusterctl:\n%s", block)
 		}
 	}
 }
