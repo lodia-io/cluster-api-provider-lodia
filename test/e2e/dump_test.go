@@ -74,10 +74,7 @@ var (
 	}
 )
 
-// Besides objectKinds, the graph of the quick start checks holds Secrets and
-// ConfigMaps, and the CRDs' clusterctl label says which kinds it holds. They
-// are dumped without data, and without annotations, which can hold a copy of
-// the data.
+// The checks of the graph read these, which are dumped without their data, and without annotations, which can hold a copy of it.
 var metadataKinds = []struct {
 	kind      schema.GroupVersionKind
 	namespace string
@@ -105,8 +102,7 @@ func dumpCluster(ctx context.Context, cfg *envconf.Config, dir string) error {
 }
 
 func dumpAll(ctx context.Context, cfg *envconf.Config, c client.Client, dir string) error {
-	// Docker does not need the API server, which when it does not answer uses
-	// all that remains of the dump.
+	// Docker goes first: an API server that does not answer uses up all the time of the dump.
 	errs := []error{dumpWorkers(ctx, cfg, dir)}
 	for _, kind := range objectKinds {
 		if ctx.Err() != nil {
@@ -132,8 +128,7 @@ func dumpAll(ctx context.Context, cfg *envconf.Config, c client.Client, dir stri
 	if ctx.Err() == nil {
 		errs = append(errs, dumpTenant(ctx, cfg, c, dir))
 	}
-	// A kubelet that stalls its log requests holds each of them to the request
-	// timeout, in every container: the logs go last.
+	// The logs go last: a kubelet that stalls holds each request for them to its timeout.
 	for _, ns := range managers {
 		if ctx.Err() != nil {
 			break

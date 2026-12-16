@@ -1,8 +1,7 @@
 // Copyright 2026 The Lodia Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-// Package controller is the LodiaControlPlane controller: it keeps one Lodia
-// ControlPlane for each LodiaControlPlane and reports it to Cluster API.
+// Package controller keeps one Lodia ControlPlane for each LodiaControlPlane, and reports it to Cluster API.
 package controller
 
 import (
@@ -73,21 +72,16 @@ const (
 
 var ownedConditions = patch.WithOwnedConditions{Conditions: []string{clusterv1.ReadyCondition, clusterv1.AvailableCondition, clusterv1.DeletingCondition}}
 
-// deletingMessage is what Ready and Available say during a deletion, so that
-// the cause lives in Deleting alone and the Cluster's ControlPlaneAvailable,
-// which mirrors Available, does not change with each step.
+// The Cluster's ControlPlaneAvailable mirrors Available, and must not change with each step of a deletion: only Deleting says the step.
 const deletingMessage = "the LodiaControlPlane is being deleted: its condition Deleting says what it waits for"
 
 type Reconciler struct {
 	client.Client
 
-	// APIReader reads the ControlPlane, the Secrets and, in initialized, the
-	// LodiaControlPlane from the API server: the cache holds no Secret data, and
-	// a predecessor's object may be outside it.
+	// APIReader reads past the cache, which lags behind, and keeps of Secrets only Lodia's and only their metadata.
 	APIReader client.Reader
 }
 
-// Scheme holds the kinds the controller reads and writes.
 func Scheme() *runtime.Scheme {
 	scheme := runtime.NewScheme()
 	utilruntime.Must(clientgoscheme.AddToScheme(scheme))
@@ -97,12 +91,8 @@ func Scheme() *runtime.Scheme {
 	return scheme
 }
 
-// Config is what the manager's flags set.
 type Config struct {
-	Namespace string
-	// WatchFilterValue is the value of the label cluster.x-k8s.io/watch-filter
-	// that a Cluster and a LodiaControlPlane need to be reconciled; empty
-	// reconciles all.
+	Namespace        string
 	WatchFilterValue string
 	SyncPeriod       time.Duration
 	Concurrency      int
@@ -115,16 +105,11 @@ type Config struct {
 	Diagnostics      flags.ManagerOptions
 }
 
-// ManagerOptions are the manager's: leader-elected on request, with the
-// diagnostics served as Cluster API's util/flags serves them, and a cache
-// limited to Config.Namespace.
 func ManagerOptions(c Config) (ctrl.Options, error) {
 	lodias, err := labels.NewRequirement(lodiav1alpha1.ControlPlaneLabel, selection.Exists, nil)
 	if err != nil {
 		return ctrl.Options{}, err
 	}
-	// The cache keeps of Secrets only Lodia's, and only their metadata, which
-	// is all the controller watches.
 	cacheOptions := cache.Options{ByObject: map[client.Object]cache.ByObject{
 		&corev1.Secret{}: {Label: labels.NewSelector().Add(*lodias)},
 	}}
@@ -151,9 +136,7 @@ func ManagerOptions(c Config) (ctrl.Options, error) {
 	}, nil
 }
 
-// NewManager builds the manager from c, with the given changes to its options,
-// and registers on it the controller, from the same c, and the probes, so that
-// the binary and the tests build it in one way.
+// NewManager builds the manager for the binary and for the tests, so that both run the same one.
 func NewManager(restConfig *rest.Config, c Config, with ...func(*ctrl.Options)) (ctrl.Manager, error) {
 	options, err := ManagerOptions(c)
 	if err != nil {
@@ -178,15 +161,11 @@ func NewManager(restConfig *rest.Config, c Config, with ...func(*ctrl.Options)) 
 	return mgr, nil
 }
 
-// ControllerOptions run Config.Concurrency workers, which keep one tenant's
-// blocked write from holding up the others, and bound a pass.
+// One tenant's blocked write must not hold up the others: hence several workers, and a bound on each pass.
 func ControllerOptions(c Config) controller.Options {
 	return controller.Options{MaxConcurrentReconciles: c.Concurrency, ReconciliationTimeout: time.Minute}
 }
 
-// SetupWithManager filters by Config.WatchFilterValue the events of the
-// LodiaControlPlane and the Cluster; the events of the ControlPlane and the
-// Secrets carry no such label, so their map functions check the Cluster's.
 func (r *Reconciler) SetupWithManager(mgr ctrl.Manager, c Config) error {
 	watched := predicates.ResourceHasFilterLabel(mgr.GetScheme(), mgr.GetLogger().WithValues("controller", Name), c.WatchFilterValue)
 	forCluster := func(ctx context.Context, namespace, name string) []reconcile.Request {
@@ -194,6 +173,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager, c Config) error {
 		if err := r.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, cluster); err != nil {
 			return nil
 		}
+		// A ControlPlane and its Secrets carry no watch-filter label, so the Cluster's counts.
 		if c.WatchFilterValue != "" && !capilabels.HasWatchLabel(cluster, c.WatchFilterValue) {
 			return nil
 		}
@@ -236,9 +216,8 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (_ ctrl.Re
 	if err := r.Get(ctx, req.NamespacedName, lcp); err != nil {
 		return ctrl.Result{}, client.IgnoreNotFound(err)
 	}
-	// A copy that clusterctl's move or a restore left keeps its source's UID
-	// annotation, and is refused before the pass does anything else, block-move
-	// included; a deleting one is not, so that its finalizer can go.
+	// A copy that clusterctl's move or a restore made is refused before the pass does anything else, block-move included.
+	// A deleting copy is not, so that its finalizer can go.
 	if uid, ok := lcp.Annotations[v1alpha1.UIDAnnotation]; ok && uid != string(lcp.UID) && lcp.DeletionTimestamp.IsZero() {
 		return ctrl.Result{}, r.refuseCopy(ctx, lcp, uid)
 	}
@@ -247,7 +226,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (_ ctrl.Re
 	if !lcp.DeletionTimestamp.IsZero() && cluster == nil && (err == nil || clusterIsGone) {
 		return ctrl.Result{}, r.reconcileDeleteWithoutCluster(ctx, lcp, clusterIsGone)
 	}
-	// Without the owner reference the pass waits for the one Cluster API writes.
+	// Without an owner reference, the one that Cluster API writes starts the next pass.
 	if err != nil || cluster == nil {
 		return ctrl.Result{}, err
 	}
@@ -262,9 +241,8 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (_ ctrl.Re
 		return ctrl.Result{}, err
 	}
 	if !lcp.DeletionTimestamp.IsZero() {
-		// Made again after the pause, whose new observedGeneration would
-		// otherwise be a condition to write on the pass that releases the
-		// finalizer.
+		// EnsurePausedCondition may have set a new observedGeneration in memory alone.
+		// The first helper would write that on the pass that releases the finalizer.
 		if patchHelper, err = patch.NewHelper(lcp, r.Client); err != nil {
 			return ctrl.Result{}, err
 		}
@@ -323,18 +301,15 @@ func (r *Reconciler) reconcileNormal(ctx context.Context, cluster *clusterv1.Clu
 	return errors.Join(reportWriteError(lcp, copyErr), reportWriteError(lcp, applyErr))
 }
 
-// annotate writes on a copy, through a patch locked on the resourceVersion that
-// the pass read: a cache that lags behind could hide a UID another object's
-// copy has just been given, and an unlocked patch would replace it with this
-// object's own, which the next pass then trusts. lcp stays as read, so the
-// deferred patch never sends the annotations again.
+// The patch is locked on the resourceVersion that the pass read.
+// From a cache that lags behind, an unlocked one could replace the UID that a copy carries with the copy's own, and the next pass would trust it.
+// lcp stays as it was read, so that the deferred patch does not send the annotations again.
 func (r *Reconciler) annotate(ctx context.Context, lcp *v1alpha1.LodiaControlPlane, written map[string]string) error {
 	annotated := lcp.DeepCopy()
 	annotations.AddAnnotations(annotated, written)
 	return r.Patch(ctx, annotated, client.MergeFromWithOptions(lcp, client.MergeFromWithOptimisticLock{}))
 }
 
-// currentControlPlane returns nil when the ControlPlane does not exist.
 func (r *Reconciler) currentControlPlane(ctx context.Context, lcp *v1alpha1.LodiaControlPlane, name string) (*unstructured.Unstructured, error) {
 	current := &unstructured.Unstructured{}
 	current.SetGroupVersionKind(lodiav1alpha1.GroupVersion.WithKind("ControlPlane"))
@@ -349,8 +324,7 @@ func (r *Reconciler) currentControlPlane(ctx context.Context, lcp *v1alpha1.Lodi
 	return current, nil
 }
 
-// initialized reads past the cache: a stale LodiaControlPlane would recreate
-// a ControlPlane it has already reported.
+// A stale LodiaControlPlane would make anew a ControlPlane that was already reported, so this reads past the cache.
 func (r *Reconciler) initialized(ctx context.Context, lcp *v1alpha1.LodiaControlPlane) (bool, error) {
 	fresh := &v1alpha1.LodiaControlPlane{}
 	if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(lcp), fresh); err != nil {
@@ -381,8 +355,7 @@ func (r *Reconciler) applyControlPlane(ctx context.Context, cluster *clusterv1.C
 	cp.SetNamespace(cluster.Namespace)
 	cp.SetName(cluster.Name)
 	if current != nil {
-		// A ControlPlane gone since the read fails the apply instead of being
-		// created anew.
+		// With the UID, a ControlPlane gone since the read fails the apply instead of being created anew.
 		cp.SetUID(current.GetUID())
 	}
 	cp.SetLabels(map[string]string{clusterv1.ClusterNameLabel: cluster.Name})
@@ -401,12 +374,6 @@ func cidrs(blocks []string) []lodiav1alpha1.CIDR {
 	return out
 }
 
-// copySecrets copies the CA bundle's certificates alone: the CA's key never
-// leaves Lodia's PKI. Only the Secrets of this ControlPlane are copied: a
-// predecessor's may still await the garbage collector. A source without its key
-// counts as missing: applying it would blank the last good copy. One Secret's
-// failure does not stop the other's copy. It returns whether both sources
-// existed and were applied.
 func (r *Reconciler) copySecrets(ctx context.Context, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, cp *unstructured.Unstructured) (bool, error) {
 	copies := []struct {
 		from    lodiav1alpha1.Secret
@@ -427,6 +394,7 @@ func (r *Reconciler) copySecrets(ctx context.Context, cluster *clusterv1.Cluster
 			errs = append(errs, err)
 			continue
 		}
+		// A predecessor's Secret may still await the garbage collector, and an empty one would blank the last good copy.
 		if !metav1.IsControlledBy(source, cp) || len(source.Data[c.fromKey]) == 0 {
 			continue
 		}
@@ -459,12 +427,10 @@ func (r *Reconciler) applySecret(ctx context.Context, cluster *clusterv1.Cluster
 		client.FieldOwner(FieldManager), client.ForceOwnership)
 }
 
-// ownerFixes are the reasons of Lodia's Progressing for what the owner has to
-// fix, as Lodia's docs/api/controlplane.md lists them.
+// ownerFixes are the reasons of Lodia's Progressing for what the owner has to fix.
 var ownerFixes = []string{lodiav1alpha1.ReasonUnsupported, lodiav1alpha1.ReasonFailed, lodiav1alpha1.ReasonMaintenanceFailed, lodiav1alpha1.ReasonTimeZoneUnsupported}
 
-// awaited starts the reason of an input Lodia awaits, False, as Lodia's
-// api/v1alpha1/conditions.go names it: WaitingFor<X>.
+// awaited starts every reason of Lodia's for an input that it waits for, as its api/v1alpha1/conditions.go names them.
 const awaited = "WaitingFor"
 
 func report(lcp *v1alpha1.LodiaControlPlane, u *unstructured.Unstructured, secretsCopied bool) error {
@@ -516,9 +482,7 @@ func (r *Reconciler) refuseCopy(ctx context.Context, lcp *v1alpha1.LodiaControlP
 	return patchHelper.Patch(ctx, lcp, ownedConditions)
 }
 
-// reportLost keeps the verdict of a ControlPlane deleted behind the provider's
-// back; docs/decisions/objects-of-another-controller-are-left-alone.md says why
-// it is not recreated.
+// docs/decisions/objects-of-another-controller-are-left-alone.md says why a lost ControlPlane is not made again.
 func reportLost(lcp *v1alpha1.LodiaControlPlane, name string) {
 	setDown(lcp, v1alpha1.ControlPlaneNotFoundReason, fmt.Sprintf("ControlPlane %s is gone and is not recreated: delete the Cluster to start over", name))
 }
@@ -529,8 +493,6 @@ func setDown(lcp *v1alpha1.LodiaControlPlane, reason, message string) {
 	}
 }
 
-// reportWriteError sets Ready for a write the API server refuses or another
-// controller's object blocks; the pass is retried with backoff.
 func reportWriteError(lcp *v1alpha1.LodiaControlPlane, err error) error {
 	var elsewhere *controlledElsewhereError
 	switch {
@@ -556,11 +518,6 @@ func (e *controlledElsewhereError) Error() string {
 	return fmt.Sprintf("%s %s exists without a controller", e.kind, e.object.GetName())
 }
 
-// reconcileDelete keeps the finalizer until the ControlPlane is gone, which
-// Lodia's own finalizer decides. Lodia admits the delete only once confirmed,
-// and the provider confirms it only while the Cluster is being deleted; a
-// refusal waits, as the other waits do, for an event of the Cluster or of the
-// ControlPlane. Deleting says what the pass waits for.
 func (r *Reconciler) reconcileDelete(ctx context.Context, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane) error {
 	cp, err := r.currentControlPlane(ctx, lcp, cluster.Name)
 	var elsewhere *controlledElsewhereError
@@ -573,12 +530,14 @@ func (r *Reconciler) reconcileDelete(ctx context.Context, cluster *clusterv1.Clu
 	}
 	if cp.GetDeletionTimestamp().IsZero() {
 		uid := cp.GetUID()
+		// docs/decisions/a-controlplane-is-confirmed-only-for-its-clusters-deletion.md says why.
 		if !cluster.DeletionTimestamp.IsZero() {
 			if err := r.confirm(ctx, cp); err != nil {
 				return reportDeletionError(lcp, err)
 			}
 		}
 		switch err := r.Delete(ctx, cp, client.Preconditions{UID: &uid}); {
+		// No retry: the deletion of the Cluster, or a confirmation by hand, is an event that starts the next pass.
 		case apierrors.IsForbidden(err) && cluster.DeletionTimestamp.IsZero():
 			setDeleting(lcp, v1alpha1.DeletionNotConfirmedReason, fmt.Sprintf(
 				"ControlPlane %s is not deleted, since the provider confirms its delete only while Cluster %s is being deleted: delete the Cluster, or confirm the ControlPlane by hand; the API server answered: %v",
@@ -592,15 +551,8 @@ func (r *Reconciler) reconcileDelete(ctx context.Context, cluster *clusterv1.Clu
 	return nil
 }
 
-// reconcileDeleteWithoutCluster releases the finalizer once the Cluster is
-// gone: the garbage collector then deletes the ControlPlane and the copies,
-// which this object owns. Lodia admits its delete of the ControlPlane only once
-// confirmed, and a confirmation written after the collector's refusal does not
-// wake it. Without the owner reference the pass waits for the one Cluster API
-// writes, and confirms nothing.
 func (r *Reconciler) reconcileDeleteWithoutCluster(ctx context.Context, lcp *v1alpha1.LodiaControlPlane, clusterIsGone bool) (reterr error) {
-	// Without the owner reference the Cluster may still exist, and its pause is
-	// not read here.
+	// Without the owner reference the Cluster may still exist, and whether it is paused is not known here: Paused then stays as it is.
 	if clusterIsGone || annotations.HasPaused(lcp) {
 		if isPaused, requeue, err := paused.EnsurePausedCondition(ctx, r.Client, nil, lcp); err != nil || isPaused || requeue {
 			return err
@@ -622,6 +574,8 @@ func (r *Reconciler) reconcileDeleteWithoutCluster(ctx context.Context, lcp *v1a
 		return nil
 	}
 	if clusterIsGone {
+		// Once this object is gone, the garbage collector deletes the ControlPlane, and Lodia admits that only when confirmed.
+		// A confirmation after the refusal would not wake the collector.
 		if err := r.confirmTheGoneClustersControlPlane(ctx, lcp); err != nil {
 			return reportDeletionError(lcp, err)
 		}
@@ -630,9 +584,8 @@ func (r *Reconciler) reconcileDeleteWithoutCluster(ctx context.Context, lcp *v1a
 	return nil
 }
 
-// completeDeletion writes conditions only to an object that another finalizer
-// keeps: the patch helper sends them before the finalizer's removal, and the
-// event of that write starts a pass that fails on an object already gone.
+// Conditions are written only while another finalizer holds the object.
+// The patch helper sends them before the finalizer's removal, and that write starts a pass that fails on an object already gone.
 func completeDeletion(lcp *v1alpha1.LodiaControlPlane) {
 	controllerutil.RemoveFinalizer(lcp, v1alpha1.Finalizer)
 	if len(lcp.Finalizers) > 0 {
@@ -640,10 +593,8 @@ func completeDeletion(lcp *v1alpha1.LodiaControlPlane) {
 	}
 }
 
-// waitingFor is Lodia's Ready of a ControlPlane that is being deleted, once
-// it says Deleting, which only a deletion writes, at whatever generation: a
-// spec edit during a deletion must not make the message flap. Any other Ready
-// was written before the deletion.
+// Only a Ready that says Deleting tells of the deletion.
+// It counts at any generation, so that an edit meanwhile does not make the message flap.
 func waitingFor(cp *unstructured.Unstructured) string {
 	if !cp.GetDeletionTimestamp().IsZero() {
 		lodia := &lodiav1alpha1.ControlPlane{}
@@ -665,9 +616,7 @@ func setDeleting(lcp *v1alpha1.LodiaControlPlane, reason, message string) {
 	conditions.Set(lcp, metav1.Condition{Type: clusterv1.DeletingCondition, Status: metav1.ConditionTrue, Reason: reason, Message: message})
 }
 
-// reportDeletionError names a refusal of the API server, which the owner can
-// fix, and keeps any other error's text in the log, as KubeadmControlPlane
-// does.
+// The owner can mend what the API server refuses, so the message quotes it; any other error stays in the log.
 func reportDeletionError(lcp *v1alpha1.LodiaControlPlane, err error) error {
 	if apierrors.IsForbidden(err) || apierrors.IsInvalid(err) {
 		setDeleting(lcp, v1alpha1.RefusedReason, err.Error())
@@ -691,8 +640,7 @@ func (r *Reconciler) confirmTheGoneClustersControlPlane(ctx context.Context, lcp
 	return r.confirm(ctx, cp)
 }
 
-// ownerClusterName is the name that util.GetOwnerCluster looks the Cluster up
-// by.
+// util.GetOwnerCluster looks the Cluster up by this reference, and returns no name once the Cluster is gone.
 func ownerClusterName(lcp *v1alpha1.LodiaControlPlane) string {
 	for _, ref := range lcp.OwnerReferences {
 		if gv, err := schema.ParseGroupVersion(ref.APIVersion); err == nil && ref.Kind == "Cluster" && gv.Group == clusterv1.GroupVersion.Group {
@@ -702,9 +650,7 @@ func ownerClusterName(lcp *v1alpha1.LodiaControlPlane) string {
 	return ""
 }
 
-// confirm writes Lodia's lodia.io/deletion-confirmed on the ControlPlane in a
-// patch that carries the UID the pass read, which a ControlPlane created since
-// under the same name refuses as a change of its UID.
+// The patch carries the UID that the pass read: a ControlPlane created since under the same name refuses it as a change of its UID.
 func (r *Reconciler) confirm(ctx context.Context, cp *unstructured.Unstructured) error {
 	confirmation, err := json.Marshal(map[string]any{"metadata": map[string]any{
 		"uid":         cp.GetUID(),

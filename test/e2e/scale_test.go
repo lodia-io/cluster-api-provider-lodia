@@ -36,8 +36,7 @@ const (
 	agnhostStarted = "Started HTTP server on port 8080"
 )
 
-// The reasons of the events that the Machine controller records on a Machine
-// that it deletes:
+// The reasons of the events on a Machine that its controller deletes:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L550-L565
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L668
 const (

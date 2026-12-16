@@ -5,8 +5,6 @@ package e2e
 
 import "time"
 
-// suiteBounds holds what every job spends on the install and on the dump, which
-// no step waits on.
 type suiteBoundSet struct{ Install, Dump time.Duration }
 
 var suiteBounds = suiteBoundSet{Install: 15 * time.Minute, Dump: 2 * time.Minute}
@@ -17,8 +15,7 @@ type boundSet struct {
 	Owners, OwnersPaused, OwnersRestored, Finalizers, FinalizersPaused, FinalizersRestored, Settled, Stable      time.Duration
 }
 
-// bounds holds every wait of the join test. A step's own bound has to fail
-// before go test gives up, since only the step's failure writes the artifacts.
+// The bound of a step has to fail before go test gives up, since only a step that fails writes the artifacts.
 var bounds = boundSet{
 	Apply:        time.Minute,
 	Initialized:  4 * time.Minute,
@@ -53,15 +50,11 @@ const tenantRequestTimeout = 30 * time.Second
 
 const dumpRequestTimeout = 10 * time.Second
 
-// kube-apiserver ends a request that is not long-running at its own
-// --request-timeout, 60 seconds by default, and ignores a longer timeout query.
-// The install's and the steps' client times out every request above that, so
-// that it never cuts a call the server would answer, a create that waits for
-// webhooks among them.
+// kube-apiserver ends a request that is not long-running after 60 seconds, its default --request-timeout.
+// A client that waits longer never cuts short a call that the server would answer, such as a create that waits for webhooks.
 var clientRequestTimeout = 75 * time.Second
 
-// Controller-runtime's REST mapper discovers without the request's context, so
-// only this timeout ends a discovery request.
+// controller-runtime's REST mapper discovers without the request's context, so only this ends a discovery.
 var discoveryTimeout = 10 * time.Second
 
 const tenantDumpBound = 30 * time.Second

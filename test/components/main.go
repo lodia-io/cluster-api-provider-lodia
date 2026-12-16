@@ -1,56 +1,8 @@
 // Copyright 2026 The Lodia Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-// Command components reads the rendered config/default on its standard input
-// and fails unless:
-//   - every variable it references has a non-empty default, no default
-//     references a variable, and a later reference of a variable has the same
-//     default as its first;
-//   - it holds one Namespace, and every object of a namespaced kind is in it;
-//   - every object has the label cluster.x-k8s.io/provider;
-//   - a Deployment has a container named manager;
-//   - the roles that reach the manager's ServiceAccount are one Role, in the
-//     manager's namespace, and one ClusterRole, and every binding to either
-//     names the ServiceAccount alone;
-//   - the Role holds the rules of leader election and no other: create and
-//     patch on events, create on leases, and get and update on the Lease that
-//     the manager's LeaderElectionID names;
-//   - a ClusterRoleBinding gives the manager's ServiceAccount a ClusterRole
-//     that the render holds and that has no aggregationRule and no rule on
-//     leases or events;
-//   - a ClusterRoleBinding gives the User of the kubeadm bootstrap provider's
-//     ServiceAccount, as the variables LODIA_KUBEADM_BOOTSTRAP_SA_NAMESPACE
-//     and LODIA_KUBEADM_BOOTSTRAP_SA_NAME name it, a ClusterRole that grants
-//     get on lodiacontrolplanes and nothing else;
-//   - no binding names a subject but the manager's ServiceAccount, by name and
-//     namespace, and that User.
-//
-// The first four checks read the render as written, since clusterctl's
-// processing would hide what they look for: it fills in the defaults, moves
-// every namespaced object into the namespace it installs in, adds a Namespace
-// when there is none, and adds the provider label:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L197-L210
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L251-L261
-// The Namespace, label and manager container are rules of what clusterctl asks
-// of a components YAML:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md#components-yaml
-//
-// The roles are checked on the objects clusterctl installs, which are what
-// repository.NewComponents makes of the render, once with every variable at its
-// default and once with an explicit value for each; the checks hold on both.
-// NewComponents parses every image and refuses the ko:// reference that ko
-// resolves in a release, so a fixed digest reference takes its place first:
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L218-L224
-// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/container/image.go#L44-L48
-//
-// With the arguments upgrade DIR it reads the render instead, and the components
-// of the release that test/pin names, which it downloads into DIR once, and
-// fails on an object of the release that clusterctl's upgrade keeps, a
-// cluster-scoped one or a custom resource of a CRD that carries the provider
-// label, and the render drops or renames, on a ClusterRoleBinding whose roleRef
-// the render changes, on a CRD version that the release serves and the render
-// does not serve, and on the release's storage version that the render does not
-// list.
+// Command components checks the render of config/default on its standard input, as it is written and as clusterctl installs it.
+// With the arguments upgrade DIR, it checks the render against the release that test/pin names, whose components it keeps in DIR.
 package main
 
 import (
@@ -87,8 +39,7 @@ const (
 	serviceAccountGroupPrefix = serviceAccountsGroup + ":"
 	authenticatedGroup        = "system:authenticated"
 
-	// The ServiceAccount of the kubeadm bootstrap provider as Cluster API
-	// installs it, which the defaults of the variables name:
+	// The ServiceAccount of the kubeadm bootstrap provider as Cluster API installs it, which the defaults of the variables name:
 	// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/config/default/kustomization.yaml#L1-L4
 	// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/config/rbac/service_account.yaml#L1-L4
 	bootstrapNamespaceVariable = "LODIA_KUBEADM_BOOTSTRAP_SA_NAMESPACE"
@@ -107,8 +58,7 @@ var (
 	processor   = yamlprocessor.NewSimpleProcessor()
 )
 
-// clusterScoped is clusterctl's list of the kinds it leaves outside the target
-// namespace. It is internal to Cluster API, so this is a copy:
+// clusterScoped is a copy of clusterctl's list, which is internal to Cluster API:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/internal/util/objs.go#L81-L103
 var clusterScoped = []string{
 	"Namespace",
@@ -159,6 +109,10 @@ func check(r io.Reader) error {
 	if err != nil {
 		return err
 	}
+	// The objects are read as written, since clusterctl would add a missing Namespace and label, and move everything into its namespace:
+	// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L197-L210
+	// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L251-L261
+	// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md#components-yaml
 	errs := []error{requireContract(objs)}
 	variables, err := processor.GetVariableMap(raw)
 	if err != nil {
@@ -249,8 +203,7 @@ func requireContract(objs []*unstructured.Unstructured) error {
 	return errors.Join(errs...)
 }
 
-// clusterctl's parser reads a variable inside a default as text, not as a
-// variable, and reports nil for no default and for an empty one.
+// clusterctl reads a variable inside a default as text, and reports nil for an empty default as for none:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/yamlprocessor/simple_processor.go#L76-L93
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/yamlprocessor/simple_processor.go#L159-L190
 func requireDefault(name string, def *string) error {
@@ -267,15 +220,9 @@ func requireDefault(name string, def *string) error {
 	return nil
 }
 
-// clusterctl reports the default of a variable from its first reference only,
-// and expands a later reference by its own, so a bare reference after one with a
-// default installs an empty value, and one with another default installs that.
-// A render with no value for any variable, which expands each reference by its
-// own default, must equal the render that gives every variable the default
-// clusterctl reports. This cannot see ${X#a}, ${X%a} and ${X:1}, whose argument
-// clusterctl records as a default and which both runs expand to nothing; no
-// kustomize render writes them.
-// A variable with no default makes Process fail, which requireDefault reports.
+// clusterctl reports the default of a variable's first reference, and expands each later one by its own.
+// So the render without any value must equal the one that gives every variable the default that was reported.
+// This does not see ${X#a}, ${X%a} and ${X:1}, whose argument clusterctl takes for a default; no kustomize render holds them:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/yamlprocessor/simple_processor.go#L159-L190
 func requireOneDefault(raw []byte, variables map[string]*string) error {
 	unset := func(string) (string, error) { return "", errors.New("unset") }
@@ -318,6 +265,9 @@ func install(raw []byte, values map[string]string) ([]*unstructured.Unstructured
 	for name, value := range values {
 		configClient.Variables().Set(name, value)
 	}
+	// NewComponents parses every image, and refuses the ko:// reference that ko resolves in a release:
+	// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L218-L224
+	// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/container/image.go#L44-L48
 	components, err := repository.NewComponents(repository.ComponentsInput{
 		Provider:     config.NewProvider("lodia", "https://example.invalid", clusterctlv1.ControlPlaneProviderType),
 		ConfigClient: configClient,
@@ -360,10 +310,7 @@ type access struct {
 	grants []roleGrant
 }
 
-// The API server reads a key by exact case, and clusterctl creates objects
-// without field validation, which the API server defaults to Warn: a key like
-// resourcenames is dropped with a warning, and the rule grants more. So an
-// unknown field is an error here.
+// clusterctl creates objects without field validation, so the API server only warns of a key in the wrong case, like resourcenames, and drops it: the rule then grants more.
 func decode(obj *unstructured.Unstructured, into any) error {
 	if err := runtime.DefaultUnstructuredConverter.FromUnstructuredWithValidation(obj.Object, into, true); err != nil {
 		return fmt.Errorf("decode %s %s: %w", obj.GetKind(), obj.GetName(), err)
@@ -521,8 +468,7 @@ func (a access) clusterBound(id roleID, account string) bool {
 	})
 }
 
-// A create request has no name yet to match, so create on leases is a rule of
-// its own.
+// A create request has no name yet to match, so create on leases is a rule of its own.
 func leaderElectionRules(lease string) []rbacv1.PolicyRule {
 	return []rbacv1.PolicyRule{
 		{APIGroups: []string{""}, Resources: []string{"events"}, Verbs: []string{"create", "patch"}},
@@ -559,16 +505,9 @@ func (g roleGrant) reaches(account string) bool {
 	return slices.ContainsFunc(g.subjects, func(s rbacv1.Subject) bool { return subjectReaches(s, account) })
 }
 
-// subjectReaches reports whether the RBAC authorizer applies the subject to the
-// manager's ServiceAccount: to the user system:serviceaccount:<namespace>:<name>
-// in the groups system:serviceaccounts, system:serviceaccounts:<namespace> and
-// system:authenticated.
-// clusterctl sets the namespace of every subject that has one to the one it
-// installs the provider in, which the installer picks, and leaves a subject
-// without one as it is. The authorizer reads a ServiceAccount subject without a
-// namespace in a RoleBinding as of the binding's namespace. So a ServiceAccount
-// subject of the manager's name reaches it in any namespace or in none, and so
-// do the user and the namespace group of any namespace.
+// clusterctl sets the namespace of a subject to the one that it installs in, so the account's name reaches it from any namespace.
+// Without a namespace, the authorizer takes that of the binding.
+// The account is also in the groups of all ServiceAccounts, of those of its namespace and of every authenticated user:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L350-L385
 // https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/registry/rbac/validation/rule.go#L281-L304
 // https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/authentication/serviceaccount/util.go#L29-L33

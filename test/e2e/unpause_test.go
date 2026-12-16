@@ -25,15 +25,12 @@ import (
 	"go.lodia.io/cluster-api-provider-lodia/internal/controller"
 )
 
-// requireUnpaused undoes what a move that clusterctl began leaves, the Cluster
-// paused, and requires that both controllers ran after it.
+// A move that clusterctl began leaves the Cluster paused.
 func requireUnpaused(ctx context.Context, c client.Client, key client.ObjectKey, bound, interval time.Duration) error {
 	return pauseCycle(ctx, c, key, bound, interval, false, nil)
 }
 
-// A check that the end of ctx cuts short fails with the context's error, which
-// says nothing about the step: the failure names the last check that ended
-// before it.
+// A check that the end of ctx cuts short says nothing about the step, so the failure names the last one that ended before it.
 func pollUntil(ctx context.Context, interval time.Duration, check func(context.Context) error) error {
 	var last error
 	err := wait.PollUntilContextCancel(ctx, interval, true, func(ctx context.Context) (bool, error) {

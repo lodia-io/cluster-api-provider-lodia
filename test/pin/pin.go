@@ -1,9 +1,7 @@
 // Copyright 2026 The Lodia Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-// Package pin names the release of the provider that the upgrade starts from,
-// by the sha256 of the two files of it that clusterctl reads, and downloads a
-// file by the sha256 it must have.
+// Package pin names the release that the upgrade test starts from, by the sums of the two files that clusterctl reads.
 package pin
 
 import (
@@ -28,7 +26,6 @@ import (
 	"sigs.k8s.io/yaml"
 )
 
-// File is the pin's path in the repository, for a reader of another commit's.
 const File = "test/pin/previous-release.yaml"
 
 const (
@@ -47,7 +44,7 @@ type Release struct {
 	Version    string `json:"version"`
 	Components string `json:"components"`
 	Metadata   string `json:"metadata"`
-	// Upgrade false says that the next release has no upgrade path from this one.
+	// Upgrade is false when the next release has no upgrade path from this one.
 	Upgrade *bool `json:"upgrade,omitempty"`
 }
 
@@ -79,8 +76,7 @@ func Parse(raw []byte) (Release, error) {
 	return r, nil
 }
 
-// NewestSeries is the series of the highest major, and of that the highest
-// minor, wherever it stands in the list.
+// metadata.yaml may list its series in any order.
 func NewestSeries(series []clusterctlv1.ReleaseSeries) clusterctlv1.ReleaseSeries {
 	return slices.MaxFunc(series, func(a, b clusterctlv1.ReleaseSeries) int {
 		return cmp.Or(cmp.Compare(a.Major, b.Major), cmp.Compare(a.Minor, b.Minor))
@@ -99,8 +95,7 @@ func (r Release) url(asset string) string {
 	return repository + "/releases/download/" + r.Version + "/" + asset
 }
 
-// Fetch returns the file at url, which must have the sha256 sum. A file of that
-// name in dir that has it is read instead, and a download is written there.
+// Fetch reads the file from dir when it is there with that sum, and downloads it into dir otherwise.
 func Fetch(ctx context.Context, dir, url, sum string) ([]byte, error) {
 	cached := filepath.Join(dir, path.Base(url))
 	raw, err := os.ReadFile(cached)

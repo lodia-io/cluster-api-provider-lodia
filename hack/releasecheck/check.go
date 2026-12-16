@@ -42,8 +42,7 @@ type Run struct {
 	Conclusion string
 }
 
-// CI lists the runs of ci.yml for the push of a commit to main, and the tags of
-// the releases that are published.
+// CI lists the runs of ci.yml for the push of a commit to main, and the tags of the published releases.
 type CI interface {
 	Runs(ctx context.Context, sha string) ([]Run, error)
 	Releases(ctx context.Context) ([]string, error)
@@ -98,7 +97,6 @@ func checkTag(ctx context.Context, dir string, ci CI, tag, commit string) (strin
 	return sha, requireGreen(sha, runs)
 }
 
-// A tag is released as an image tag too, which has no place for build metadata.
 func parseTag(tag string) (*version.Version, error) {
 	v, err := version.ParseSemantic(tag)
 	if err != nil {
@@ -113,8 +111,7 @@ func parseTag(tag string) (*version.Version, error) {
 	return v, nil
 }
 
-// clusterctl lists the release tags of a private repository and the Go proxy's
-// semver tags of a public one, each of which version.ParseSemantic accepts:
+// Every tag that version.ParseSemantic accepts needs a series: clusterctl lists them all, from GitHub's releases or from the Go proxy:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/repository_github.go#L364
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/repository_github.go#L118-L133
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/internal/goproxy/goproxy.go#L123-L131
@@ -154,8 +151,7 @@ func requireOnMain(ctx context.Context, dir, sha string) error {
 	return err
 }
 
-// A release has two tags at its commit: the release's, and the API module's
-// under api/, as Go reads the tag of a module in a subdirectory:
+// Go reads the tag of a module in a subdirectory under its path, so the API module has one of its own:
 // https://go.dev/ref/mod#vcs-version
 func requireTags(ctx context.Context, dir, tag, sha string) error {
 	var problems []error
@@ -175,8 +171,7 @@ func requireTags(ctx context.Context, dir, tag, sha string) error {
 	return errors.Join(problems...)
 }
 
-// A published release is a release, not a tag: a run that fails leaves a tag
-// without a release, since its cleanup job deletes the draft alone.
+// These are not the tags: a run that fails leaves a tag without a release.
 func publishedReleases(ctx context.Context, ci CI) ([]*version.Version, error) {
 	names, err := ci.Releases(ctx)
 	if err != nil {
@@ -191,9 +186,7 @@ func publishedReleases(ctx context.Context, ci CI) ([]*version.Version, error) {
 	return published, nil
 }
 
-// A tag at or below a published release of its line is the tag an older commit
-// gets, and the run of a tag is its own commit's release.yml, which an older
-// commit may not have signing or attestations in.
+// A tag below a published release would go to an older commit, whose own release.yml runs, and that may not sign or attest.
 func requireAbovePublished(published []*version.Version, tag *version.Version) error {
 	var newest *version.Version
 	for _, v := range published {
@@ -207,9 +200,7 @@ func requireAbovePublished(published []*version.Version, tag *version.Version) e
 	return nil
 }
 
-// Every release is upgrade-tested from the one before it, so the pin of the
-// upgrade e2e at the commit has to name the newest published release below the
-// tag.
+// Every release is tested as an upgrade from the one before it.
 func requireUpgradePin(ctx context.Context, dir string, published []*version.Version, tag *version.Version, sha string) error {
 	var newest *version.Version
 	for _, v := range published {
@@ -234,8 +225,7 @@ func requireUpgradePin(ctx context.Context, dir string, published []*version.Ver
 	return nil
 }
 
-// ci.yml's run is the one that counts: on the commit of a tag, release.yml's
-// own run is in progress.
+// Only ci.yml counts: on the commit of a tag, release.yml's own run is in progress.
 func requireGreen(sha string, runs []Run) error {
 	if len(runs) == 0 {
 		return fmt.Errorf("ci.yml has no run for the push of %s to main: it is not started yet or never ran", sha)
@@ -287,8 +277,7 @@ func checkMetadata(ctx context.Context, dir string) error {
 	if err := requireOriginMain(ctx, dir); err != nil {
 		return err
 	}
-	// The merge base, not the tip: a branch that dropped nothing must not fail
-	// once main adds a series.
+	// The merge base, not the tip: a branch that dropped nothing must not fail once main adds a series.
 	mergeBase, err := git(ctx, dir, "merge-base", "HEAD", originMain)
 	if err != nil {
 		return fmt.Errorf("HEAD and origin/main have no merge base, as in a shallow clone: %w", err)

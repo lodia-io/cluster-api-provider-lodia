@@ -40,9 +40,7 @@ var (
 	controlledByEtcd        = ownerRef(etcdKind, "", true)
 )
 
-// expectedOwners are Cluster API's assertions for its own kinds, and the
-// suite's for the provider's and Lodia's. An object may be owned in one of
-// several ways; a kind without an assertion reports false.
+// These are Cluster API's assertions for its own kinds, and the suite's for the others; an object may be owned in one of several ways:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/ownerreference_helpers.go#L163-L356
 func expectedOwners(cluster string, obj *unstructured.Unstructured) ([][]metav1.OwnerReference, bool) {
 	switch obj.GetKind() {
@@ -116,15 +114,9 @@ func requireOwners(ctx context.Context, c client.Reader, key client.ObjectKey) e
 	return errors.Join(errs...)
 }
 
-// ofClusterAPIOrTheProvider is what the removals under a pause touch: the
-// kinds of Cluster API, its kubeadm bootstrap provider, CAPD and the provider,
-// and the bootstrap data's Secret, which the kubeadm bootstrap provider puts its
-// KubeadmConfig back on as the Secret's controller. Lodia's ControlPlane, the
-// Etcd and every other Secret and ConfigMap are left alone: the provider never
-// adopts a ControlPlane or a Secret that it does not control
-// (docs/decisions/objects-of-another-controller-are-left-alone.md, held by
-// foreign_test.go and races_test.go), so it would not put an owner
-// reference back, and Lodia and etcd-druid do not follow the Cluster's pause.
+// Only what its controller puts back after the pause is touched.
+// The provider adopts nothing that it does not control (docs/decisions/objects-of-another-controller-are-left-alone.md), and Lodia and etcd-druid do not follow the Cluster's pause.
+// The kubeadm bootstrap provider puts its KubeadmConfig back on the Secret of the bootstrap data:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L291
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L1501-L1536
 func ofClusterAPIOrTheProvider(obj *unstructured.Unstructured) bool {
@@ -146,12 +138,8 @@ func ownerGroup(owner *metav1.OwnerReference) string {
 	return gv.Group
 }
 
-// withdraw nulls a metadata field with a merge patch, which no write to the
-// object's status between the list and the patch can conflict with, and leaves
-// an object that is gone since the list, as the garbage collector's last
-// dependents of a deleted Machine may be. It stops at the first patch that
-// fails, since a cluster that stopped answering would hold each of the others
-// for its timeout.
+// A merge patch cannot conflict with a write of the status since the list.
+// The first failure ends the loop, since a cluster that stopped answering would hold each patch for its timeout.
 func withdraw(ctx context.Context, c client.Client, graph []*unstructured.Unstructured, field string, held func(*unstructured.Unstructured) bool) error {
 	patch := client.RawPatch(types.MergePatchType, fmt.Appendf(nil, `{"metadata":{%q:null}}`, field))
 	for _, obj := range graph {

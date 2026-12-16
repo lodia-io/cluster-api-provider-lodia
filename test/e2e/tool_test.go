@@ -39,8 +39,8 @@ func releaseComponentsCommand(ctx context.Context, cluster, dir string) *exec.Cm
 	return cmd
 }
 
-// go run starts the tool as a child of go. Once the context kills go, the tool
-// still holds the pipes, and Output would wait for it to end.
+// go run starts the tool as a child.
+// Once the context kills go, the tool still holds the pipes, and Output would wait for it to end.
 func toolOutput(cmd *exec.Cmd) ([]byte, error) {
 	cmd.WaitDelay = 5 * time.Second
 	var stderr bytes.Buffer

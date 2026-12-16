@@ -72,14 +72,11 @@ func (r reached) tls() *tls.Config {
 	return cfg
 }
 
-// The fields of spec.manager and the arguments cluster-api-operator's customizer writes for each, copied from
+// The fields of cluster-api-operator's spec.manager, and the arguments that it writes for each:
 // https://github.com/kubernetes-sigs/cluster-api-operator/blob/v0.30.0/internal/controller/component_customizer.go#L198-L421
-// and its test's output
 // https://github.com/kubernetes-sigs/cluster-api-operator/blob/v0.30.0/internal/controller/component_customizer_test.go#L498-L571
-// The operator's CRD requires every field of leaderElection
+// Its CRD requires every field of leaderElection, so the other rows of that have resourceName and resourceNamespace empty:
 // https://github.com/kubernetes-sigs/cluster-api-operator/blob/v0.30.0/config/crd/bases/operator.cluster.x-k8s.io_controlplaneproviders.yaml#L3032-L3039
-// so the rows of leaderElect, leaseDuration, renewDeadline and retryPeriod hold what the customizer writes with resourceName and
-// resourceNamespace empty, the row of resourceName with both set, and the row of resourceNamespace with resourceName empty.
 var managerFields = []struct {
 	field  string
 	group  group

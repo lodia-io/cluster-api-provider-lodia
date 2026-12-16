@@ -52,12 +52,9 @@ type clusterctlProvider struct {
 	metadata   []byte
 }
 
-// writeRepository lays the providers out as test/framework/clusterctl's
-// CreateRepository does, with the directory of overrides empty so that a
-// developer's own never applies, and returns the clusterctl configuration for
-// it. cert-manager is the suite's own, so clusterctl only waits for it. A
-// provider of several versions is one element for each; clusterctl merges the
-// entries of the configuration that they write into one.
+// The layout is that of CreateRepository in test/framework/clusterctl.
+// The directory of overrides is empty, so that a developer's own never applies.
+// clusterctl merges the entries of a provider's versions into one:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/clusterctl/repository.go#L105-L159
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/config/providers_client.go#L542-L565
 func writeRepository(dir string, providers []clusterctlProvider, variables map[string]string) (string, error) {
@@ -98,9 +95,7 @@ func writeRepository(dir string, providers []clusterctlProvider, variables map[s
 	return path, os.WriteFile(path, data, 0o600)
 }
 
-// developmentVersion is the version under which the tree's own components go
-// into the repository: the newest series of its metadata.yaml, with a patch no
-// release has.
+// developmentVersion is the newest series of metadata.yaml, with a patch that no release has.
 func developmentVersion(metadata []byte) (string, error) {
 	var m clusterctlv1.Metadata
 	if err := yaml.Unmarshal(metadata, &m); err != nil {
@@ -113,12 +108,8 @@ func developmentVersion(metadata []byte) (string, error) {
 	return fmt.Sprintf("v%d.%d.%d", newest.Major, newest.Minor, developmentPatch), nil
 }
 
-// clusterctl reads a variable from the environment before its configuration
-// file, for every component alike, Cluster API's EXP_* and CAPD's among them,
-// and counts a variable set to nothing as set. The folder of overrides is read
-// the same way, and a components.yaml or metadata.yaml in the one that the
-// environment names, or in the default one that an empty variable falls back
-// to, replaces the repository's.
+// clusterctl reads a variable from the environment before its configuration file, and counts one set to nothing as set.
+// The folder of overrides is such a variable, and its files replace the repository's:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/config/reader_viper.go#L82-L88
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/overrides.go#L70-L90
 func requireNoClusterctlSettingsInEnvironment(environ []string, components ...[]byte) error {
@@ -155,9 +146,7 @@ func newClusterctl(ctx context.Context, cfg *envconf.Config, configPath string) 
 	return clusterctlproxy.New(ctx, configClient, cfg.Client().RESTConfig(), clientRequestTimeout, discoveryTimeout)
 }
 
-// A ServiceAccount's token authenticates as its user, in the groups of every
-// ServiceAccount, of its namespace and of every authenticated user, and a
-// binding to any of them grants it the same.
+// A ServiceAccount is in these groups too, and a binding to any of them grants it the same.
 func accessReview(deployment *appsv1.Deployment, verb string) *authorizationv1.SubjectAccessReview {
 	account := deployment.Spec.Template.Spec.ServiceAccountName
 	return &authorizationv1.SubjectAccessReview{Spec: authorizationv1.SubjectAccessReviewSpec{

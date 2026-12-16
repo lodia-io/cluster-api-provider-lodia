@@ -328,10 +328,7 @@ const (
 	moduleRoot        = "../.."
 )
 
-// builtOutsideTheFactory lists the calls and imports of a file that build a
-// clusterctl client in a way New does not. A call such as cluster.GetOwnerGraph
-// makes clusterctl's own proxy from the kubeconfig path it is given, which loads
-// KUBECONFIG and the current context when the path is empty:
+// A call such as cluster.GetOwnerGraph makes clusterctl's own proxy from a path, and loads the current context when that is empty:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/ownergraph.go#L70-L71
 func builtOutsideTheFactory(path string, src any) ([]string, error) {
 	fset := token.NewFileSet()
@@ -434,12 +431,7 @@ func (p listedPackage) inTheModule() bool { return p.Module != nil && p.Module.M
 
 func under(path, root string) bool { return path == root || strings.HasPrefix(path, root+"/") }
 
-// buildingClustersFromAPath lists the packages of a dependency graph outside
-// this module that build clusterctl clients in a way New does not, under any
-// import name: Cluster API's test/e2e and test/framework, whose clusterctl
-// clients take the kubeconfig path of the bootstrap proxy, and every other
-// package that imports clusterctl's client or client/cluster, clusterctl's own
-// excepted.
+// The clusterctl clients of Cluster API's test/e2e and test/framework take a kubeconfig path:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/e2e/quick_start.go#L208-L214
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/clusterctl/client.go#L321-L325
 func buildingClustersFromAPath(pkgs []listedPackage) []string {
@@ -602,8 +594,6 @@ func TestTheWalkReadsEveryPackageOfTheModule(t *testing.T) {
 	}
 }
 
-// Every clusterctl client the suite builds has to go through New, or it reads
-// the kubeconfig that clusterctl's own proxy loads and has no bound.
 func TestEveryClusterctlClientIsBuiltThroughTheFactory(t *testing.T) {
 	var allowed []string
 	for _, name := range []string{"proxy.go", "trap_test.go"} {

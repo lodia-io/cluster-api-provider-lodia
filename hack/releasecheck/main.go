@@ -1,18 +1,14 @@
 // Copyright 2026 The Lodia Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-// Command releasecheck refuses what must not reach a release, in the
-// repository's root:
+// Command releasecheck refuses what must not reach a release, in the root of the repository:
 //
 //	releasecheck tag [--commit=HEAD] vX.Y.Z
 //	releasecheck metadata
 //	releasecheck image --repository=REPOSITORY --tag=TAG components.yaml
 //
-// tag reads GitHub with $GITHUB_TOKEN, as the repository of origin, and
-// requires the tag to be above every published release of its line, the local
-// tags vX.Y.Z and api/vX.Y.Z at the commit, and the pin of the upgrade e2e at
-// the commit to name the newest published release below the tag.
-// image prints the one image the components YAML names.
+// tag reads the published releases and the runs of ci.yml from GitHub, with $GITHUB_TOKEN.
+// image prints the one image that the components YAML names.
 package main
 
 import (

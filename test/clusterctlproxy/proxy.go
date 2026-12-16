@@ -1,13 +1,8 @@
 // Copyright 2026 The Lodia Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-// Package clusterctlproxy gives clusterctl's library a Proxy of the suite's
-// own, so that every call of its client reaches the cluster that a
-// *rest.Config names, within the timeouts its caller chooses, and none reads a
-// kubeconfig path or the current context.
-//
-// clusterctl's own proxy takes one timeout for requests and discovery alike,
-// and loads KUBECONFIG and ~/.kube/config when no path is given:
+// Package clusterctlproxy gives clusterctl's library a Proxy over a *rest.Config, with the timeouts that its caller chooses.
+// clusterctl's own takes one timeout for requests and discovery alike, and loads KUBECONFIG or ~/.kube/config when it gets no path:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/proxy.go#L397-L414
 package clusterctlproxy
 
@@ -45,25 +40,17 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/apiutil"
 )
 
-// Kubeconfig is what to give clusterctl for the cluster of the Proxy:
-// clusterctl's Move refuses an empty ToKubeconfig, and the factory refuses any
-// other kubeconfig, since it would be ignored.
+// clusterctl's Move refuses an empty ToKubeconfig, and the factory refuses any but this one, since it would be ignored.
 var Kubeconfig = clusterctl.Kubeconfig{Context: "the-cluster-of-the-proxy"}
 
-// NoRateLimit as the QPS of a rest.Config gives its clients no client-side rate
-// limiter, as controller-runtime's default does. client-go builds the limiter
-// only for a QPS above zero, and a request without one returns from it at once.
-// x/time's Wait refuses a request under a deadline whose token is due after it,
-// with an error that is no context's.
+// NoRateLimit keeps client-go from making a rate limiter, as controller-runtime's default does.
+// With one, a request whose turn comes after its deadline fails at once, with an error that is not the context's:
 // https://github.com/kubernetes/client-go/blob/v0.37.3/rest/config.go#L373-L386
 // https://github.com/kubernetes/client-go/blob/v0.37.3/rest/request.go#L667-L670
 // https://github.com/golang/time/blob/v0.15.0/rate/rate.go#L268-L277
 // https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.3/pkg/client/config/config.go#L101-L105
 const NoRateLimit float32 = -1
 
-// New returns clusterctl's client, with every cluster client it makes, both
-// ends of a move included, built by a Proxy over cfg. Requests of the Proxy's
-// clients time out at requestTimeout, and their discovery at discoveryTimeout.
 func New(ctx context.Context, configClient config.Client, cfg *rest.Config, requestTimeout, discoveryTimeout time.Duration) (clusterctl.Client, error) {
 	p := newProxy(cfg, requestTimeout, discoveryTimeout)
 	return clusterctl.New(ctx, "", clusterctl.InjectConfig(configClient), clusterctl.InjectClusterClientFactory(clusterClientFactory(configClient, p)))
@@ -91,10 +78,7 @@ func requireNoKubeconfig(kubeconfig clusterctl.Kubeconfig) error {
 	return nil
 }
 
-// NewClient returns a client of the cluster that cfg names. Its requests time
-// out at requestTimeout and its discovery, through a REST mapper of its own, at
-// discoveryTimeout: controller-runtime's mapper discovers without the request's
-// context, so it ends only at the timeout of the config it is built on.
+// controller-runtime's REST mapper discovers without the request's context, so it gets a client and a timeout of its own:
 // https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.3/pkg/client/apiutil/restmapper.go#L285
 func NewClient(cfg *rest.Config, scheme *runtime.Scheme, requestTimeout, discoveryTimeout time.Duration) (client.Client, error) {
 	requests, discovery := clientConfigs(cfg, requestTimeout, discoveryTimeout)
@@ -164,9 +148,7 @@ func (p *proxy) CheckClusterAvailable(context.Context) error {
 	return errors.New("CheckClusterAvailable is not on the path of Init, Move or ApplyUpgrade")
 }
 
-// ListResources lists as clusterctl's own proxy does, except that its
-// discovery ends with the context. Each read is retried as clusterctl's is, on
-// the call's context, so that the retries end with it.
+// ListResources lists as clusterctl's own proxy does, but its discovery and its retries end with the context:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/proxy.go#L212-L313
 func (p *proxy) ListResources(ctx context.Context, labels map[string]string, namespaces ...string) ([]unstructured.Unstructured, error) {
 	cfg := rest.CopyConfig(p.cfg)
@@ -230,8 +212,7 @@ func (p *proxy) ListResources(ctx context.Context, labels map[string]string, nam
 	return listed, nil
 }
 
-// retryRead repeats a read as clusterctl's own proxy does, nine tries over
-// about fifteen seconds, and gives up with the context.
+// retryRead repeats a read as clusterctl's own proxy does, nine times in about fifteen seconds, and gives up with the context:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/client.go#L238-L258
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/client.go#L299-L310
 func retryRead(ctx context.Context, read func(context.Context) error) error {

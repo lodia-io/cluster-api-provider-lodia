@@ -1,8 +1,7 @@
 // Copyright 2026 The Lodia Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-// Command cluster-api-provider-lodia runs the LodiaControlPlane controller:
-// one manager, leader-elected on request, whose cache holds no Secret data.
+// Command cluster-api-provider-lodia runs the LodiaControlPlane controller.
 package main
 
 import (
@@ -28,10 +27,8 @@ var (
 	logOptions = logsv1.NewLoggingConfiguration()
 )
 
-// InitFlags registers the flags of Cluster API's kubeadm control plane
-// provider that apply here, under its names and with its defaults, but for the
-// concurrency: --lodiacontrolplane-concurrency defaults to 10, where its
-// --kubeadmcontrolplane-concurrency defaults to 100:
+// InitFlags has the flags of Cluster API's kubeadm control plane provider that apply here, with its names and its defaults.
+// Only the concurrency differs, 10 where that has 100 (docs/decisions/manager-flags-of-kubeadm-control-plane.md):
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/main.go#L130-L222
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/main.go#L162-L163
 func InitFlags(fs *pflag.FlagSet) {
@@ -70,9 +67,7 @@ func InitFlags(fs *pflag.FlagSet) {
 	flags.AddManagerOptions(fs, &config.Diagnostics)
 }
 
-// prepare readies fs as Cluster API's kubeadm control plane provider's main
-// does: InitFlags, '_' read as '-', Go's flag set for --kubeconfig, and --v=2
-// unless given:
+// prepare does what the main of Cluster API's kubeadm control plane provider does before it parses:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/main.go#L234-L242
 func prepare(fs *pflag.FlagSet) error {
 	InitFlags(fs)
@@ -81,8 +76,7 @@ func prepare(fs *pflag.FlagSet) error {
 	return fs.Set("v", "2")
 }
 
-// load parses args into fs, readied by prepare, and applies the logging
-// configuration, as Cluster API's kubeadm control plane provider's main does:
+// load parses and sets up the logging as that main does:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/main.go#L243-L255
 func load(fs *pflag.FlagSet, args []string) error {
 	if err := prepare(fs); err != nil {

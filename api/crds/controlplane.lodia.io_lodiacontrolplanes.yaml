@@ -41,9 +41,8 @@ spec:
     name: v1alpha1
     schema:
       openAPIV3Schema:
-        description: |-
-          LodiaControlPlane is a Cluster API control plane served by one Lodia
-          ControlPlane, named after the Cluster and in its namespace.
+        description: 'LodiaControlPlane is the control plane of a Cluster: Lodia runs
+          it as a ControlPlane with the Cluster''s name, in its namespace.'
         properties:
           apiVersion:
             description: |-
@@ -63,12 +62,10 @@ spec:
           metadata:
             type: object
           spec:
-            description: |-
-              LodiaControlPlaneSpec is the ControlPlane's spec but its networking, which
-              comes from the Cluster, and its pause, which stays the ControlPlane's.
+            description: spec is the desired state of the control plane.
             properties:
               addons:
-                description: Addons configures what Lodia runs inside the tenant cluster.
+                description: addons configures what Lodia runs inside the cluster.
                 properties:
                   coreDNS:
                     description: coreDNS configures cluster DNS.
@@ -169,7 +166,7 @@ spec:
                     type: object
                 type: object
               apiServer:
-                description: APIServer configures kube-apiserver.
+                description: apiServer configures kube-apiserver.
                 properties:
                   advertiseAddress:
                     description: |-
@@ -933,9 +930,8 @@ spec:
                         || quantity(string(self.limits[''ephemeral-storage''])).isGreaterThan(quantity(''0''))'
                 type: object
               controlPlaneEndpoint:
-                description: |-
-                  ControlPlaneEndpoint is the API server's public endpoint, which the
-                  provider copies from the ControlPlane's status.
+                description: controlPlaneEndpoint is where the API server answers;
+                  leave it empty, since the provider fills it in.
                 minProperties: 1
                 properties:
                   host:
@@ -951,7 +947,7 @@ spec:
                     type: integer
                 type: object
               controllerManager:
-                description: ControllerManager configures kube-controller-manager.
+                description: controllerManager configures kube-controller-manager.
                 properties:
                   extraArgs:
                     description: |-
@@ -1125,14 +1121,13 @@ spec:
                         || quantity(string(self.limits[''ephemeral-storage''])).isGreaterThan(quantity(''0''))'
                 type: object
               datastoreClassName:
-                description: |-
-                  DatastoreClassName names the DatastoreClass the tenant's own etcd is
-                  built from; absent, the default class.
+                description: datastoreClassName names the DatastoreClass that the
+                  cluster's own etcd is built from; absent, the default class.
                 maxLength: 253
                 minLength: 1
                 type: string
               endpoint:
-                description: Endpoint is how nodes, people and pods reach the API
+                description: endpoint is how nodes, people and pods reach the API
                   server.
                 minProperties: 1
                 properties:
@@ -1319,7 +1314,7 @@ spec:
                     && (!has(self.loadBalancer.konnectivity) || !has(self.loadBalancer.konnectivity.host)
                     || self.loadBalancer.konnectivity.host == oldSelf.loadBalancer.konnectivity.host))'
               health:
-                description: Health configures how Lodia protects the tenant's workloads.
+                description: health configures how Lodia protects the cluster's workloads.
                 properties:
                   holdControllerManager:
                     default: true
@@ -1329,9 +1324,8 @@ spec:
                     type: boolean
                 type: object
               highAvailability:
-                description: |-
-                  HighAvailability runs every component with more than one replica,
-                  spread by FailureTolerance, and etcd with three members.
+                description: highAvailability runs every component with more than
+                  one replica, spread by FailureTolerance, and etcd with three members.
                 properties:
                   failureTolerance:
                     description: |-
@@ -1349,7 +1343,9 @@ spec:
                 - failureTolerance
                 type: object
               maintenance:
-                description: Maintenance is when Lodia may roll changes it initiates.
+                description: |-
+                  maintenance is when Lodia may roll what it starts itself: a release of its own, a patch update or an edit of the DatastoreClass.
+                  An edit of spec rolls at once, and a waiting release with it.
                 properties:
                   autoUpdate:
                     description: autoUpdate opts into updates Lodia applies in the
@@ -1393,7 +1389,8 @@ spec:
                       rule: self.begin != self.end
                 type: object
               placement:
-                description: Placement says where this control plane's pods run.
+                description: placement says where this control plane's pods run, but
+                  for etcd's, which follow the DatastoreClass's placement.
                 properties:
                   nodeSelector:
                     additionalProperties:
@@ -1499,8 +1496,9 @@ spec:
                     x-kubernetes-list-type: atomic
                 type: object
               restoreFrom:
-                description: RestoreFrom starts the datastore from a Backup; set only
-                  at creation.
+                description: |-
+                  restoreFrom starts the datastore from a Backup, whose source this control plane replaces; set only at creation.
+                  The restored cluster has new CAs, so its nodes join again and old kubeconfigs stop working.
                 properties:
                   backupRef:
                     description: backupRef names a Backup in the ControlPlane's namespace,
@@ -1533,7 +1531,7 @@ spec:
                 - backupRef
                 type: object
               scheduler:
-                description: Scheduler configures kube-scheduler.
+                description: scheduler configures kube-scheduler.
                 properties:
                   extraArgs:
                     description: |-
@@ -1736,7 +1734,8 @@ spec:
                         || quantity(string(self.limits[''ephemeral-storage''])).isGreaterThan(quantity(''0''))'
                 type: object
               serviceAccount:
-                description: ServiceAccount configures the tokens the API server issues.
+                description: serviceAccount configures the tokens that the API server
+                  issues.
                 properties:
                   discovery:
                     description: |-
@@ -1764,8 +1763,8 @@ spec:
                   rule: '!has(self.issuer) || !has(self.discovery)'
               version:
                 description: |-
-                  Version is the Kubernetes version, vMAJOR.MINOR.PATCH. The minor never
-                  decreases.
+                  version is the Kubernetes version, vMAJOR.MINOR.PATCH, any patch of a minor Lodia runs.
+                  The minor never decreases; Lodia upgrades one minor at a time towards it.
                 maxLength: 16
                 minLength: 1
                 pattern: ^v1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$
@@ -1863,18 +1862,14 @@ spec:
                 a.name == ''runtime-config'' && a.value.matches(''(^|,)coordination[.]k8s[.]io/v1beta1=true(,|$)'')
                 && !a.value.matches(''(^|,)coordination[.]k8s[.]io/v1beta1(/leasecandidates)?=false(,|$)''))'
           status:
-            description: LodiaControlPlaneStatus is what the provider reports to Cluster
-              API.
+            description: status is what the provider reports to Cluster API.
             properties:
               conditions:
                 description: |-
-                  Conditions are Available, the ControlPlane's Reachable; Ready, the
-                  ControlPlane's Ready while it is False at its current generation with a
-                  reason that does not start with WaitingFor, else its Progressing while it
-                  names what the owner has to fix, else its Ready at its current generation,
-                  unless the provider cannot write its objects; Deleting, which says what
-                  holds the deletion of the LodiaControlPlane, while Ready and Available
-                  point to it; and Paused.
+                  conditions are Available, Ready, Deleting and Paused.
+                  Available is Lodia's Reachable: the API server answers, konnectivity too, and behind a Gateway the tunnel.
+                  Ready is Lodia's Ready, or what stops the provider, or what Lodia's Progressing wants the owner to fix.
+                  During a deletion, Available and Ready are False, and Deleting says what it waits for.
                 items:
                   description: Condition contains details for one aspect of the current
                     state of this API Resource.
@@ -1935,31 +1930,27 @@ spec:
                 - type
                 x-kubernetes-list-type: map
               externalManagedControlPlane:
-                description: |-
-                  ExternalManagedControlPlane is true: the control plane has no Machines
-                  and no Nodes.
+                description: 'externalManagedControlPlane is always true: the control
+                  plane has no Machines and no Nodes.'
                 type: boolean
               initialization:
-                description: |-
-                  Initialization is set once the ControlPlane is Ready and both Secrets are
-                  copied.
+                description: initialization tells Cluster API that the control plane
+                  has started.
                 minProperties: 1
                 properties:
                   controlPlaneInitialized:
-                    description: |-
-                      ControlPlaneInitialized is true from the first time the ControlPlane is
-                      Ready and both Secrets are copied.
+                    description: controlPlaneInitialized turns true once the ControlPlane
+                      was Ready and its kubeconfig and CA are copied, and stays so.
                     type: boolean
                 type: object
               version:
-                description: |-
-                  Version is the oldest Kubernetes version any part of the control plane
-                  runs, the ControlPlane's status.kubernetes.version.
+                description: version is the oldest Kubernetes version that a part
+                  of the control plane runs.
                 maxLength: 16
                 minLength: 1
                 type: string
               versions:
-                description: Versions holds one entry, Version, as the contract prefers.
+                description: versions holds one entry, the same as version.
                 items:
                   description: StatusVersion groups version-related status information.
                   properties:

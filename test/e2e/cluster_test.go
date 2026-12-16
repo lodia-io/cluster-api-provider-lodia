@@ -32,14 +32,13 @@ var (
 	etcdKind         = schema.GroupVersionKind{Group: "druid.gardener.cloud", Version: "v1alpha1", Kind: "Etcd"}
 )
 
-// The Cluster is not named as the kind cluster: CAPD labels its containers
-// with kind's own label, so kind counts them as its nodes.
+// The Cluster has another name than the kind cluster: CAPD labels its containers as kind does, so kind would count them as its nodes.
 func clusterName(cfg *envconf.Config) (string, error) {
 	kind, err := kindCluster(cfg.KubeconfigFile())
 	return kind + "-w", err
 }
 
-// A step's context has no deadline, so every call ends at a bound of its own.
+// The context of a step has no deadline, so every call has a bound of its own.
 func docker(ctx context.Context, args ...string) (string, error) {
 	ctx, cancel := context.WithTimeout(ctx, dockerCallBound)
 	defer cancel()
