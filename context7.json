@@ -2,7 +2,7 @@
   "$schema": "https://context7.com/schema/context7.json",
   "url": "https://context7.com/lodia-io/cluster-api-provider-lodia",
   "public_key": "pk_Q0GrtYnpjw5fJ5MNGP21M",
-  "projectTitle": "Cluster API Provider Lodia",
+  "projectTitle": "Lodia Cluster API Control Plane Provider",
   "description": "The Cluster API control plane provider for Lodia: hosted Kubernetes control planes, as pods on a management cluster. You write a Cluster and a LodiaControlPlane, the provider makes Lodia's ControlPlane from the two, and workers join through Cluster API's kubeadm bootstrap provider.",
   "folders": ["docs"],
   "excludeFolders": ["docs/decisions"],
