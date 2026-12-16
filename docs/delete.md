@@ -48,7 +48,9 @@ This is so that a wrong selector or a GitOps tool cannot delete a cluster by acc
 The `LodiaControlPlane` then waits with `DeletionNotConfirmed`, and the cluster goes on running.
 
 A delete cannot be taken back.
-You can only finish it: delete the `Cluster`, or confirm the `ControlPlane` with the command that the message shows.
+You can only finish it, and that deletes the running cluster.
+If you need the cluster, first take a `Backup` of its `ControlPlane`, which nothing has deleted yet, and [start a new cluster from it](move.md#start-from-a-backup).
+Then delete the `Cluster`, or confirm the `ControlPlane` with the command that the message shows.
 
 If it was deleted with `--cascade=foreground`, the Secrets `<cluster>-kubeconfig` and `<cluster>-ca` go at once.
 Nothing writes them again, and no new node can join.
