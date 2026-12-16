@@ -1,0 +1,72 @@
+# Troubleshooting
+
+Start with the conditions of the `LodiaControlPlane`:
+
+```sh
+kubectl -n demo get lodiacontrolplane demo -o jsonpath=\
+'{range .status.conditions[*]}{.type}{"\t"}{.status}{"\t"}{.reason}{"\t"}{.message}{"\n"}{end}'
+```
+
+The message of the one that is false names the cause, and [Conditions](reference/conditions.md) says what to do about each reason.
+
+## There are no conditions
+
+The provider has not touched the object.
+
+- `spec.controlPlaneRef` of the `Cluster` has to name it, with the group `controlplane.lodia.io`.
+- The manager has to run:
+
+    ```sh
+    kubectl -n cluster-api-provider-lodia-system get pods
+    kubectl -n cluster-api-provider-lodia-system logs deployment/cluster-api-provider-lodia-controller-manager
+    ```
+
+- If the pod restarts right after its start under cluster-api-operator, a field of `spec.manager` [does not work](reference/manager.md#under-cluster-api-operator).
+- If the manager has a [`--watch-filter`](reference/manager.md#only-some-clusters), the `Cluster` and the `LodiaControlPlane` both need its label.
+
+## No worker joins
+
+Ask the MachineDeployment first, then the Machine:
+
+```sh
+kubectl -n demo get machinedeployments,machines
+kubectl -n demo describe machineset,machine
+```
+
+| What you see | Why, and what to do |
+|---|---|
+| no Machine, and `is provisioning` or `is upgrading` | The control plane is not there yet, or is being upgraded. This ends by itself. |
+| no Machine, and `version skew policy` | The workers have another minor version. [Set the control plane's](upgrade-kubernetes.md). |
+| a Machine without bootstrap data, and `missing key data` in the log of the kubeadm bootstrap provider | Cluster API is older than [v1.15.0](install.md). |
+| the same, and `lodiacontrolplanes` is `forbidden` there | That provider has another ServiceAccount than [the variables](install.md#variables) say. |
+| a machine runs, but no Node comes | Log in and read `journalctl -u kubelet`. If you approve kubelet certificates [yourself](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.4/docs/operate/kubelet-certificates.md), see that the approver works. |
+
+## New nodes call an old address
+
+The address of the API changed, but Cluster API copied it [only once](create.md#choose-an-address-that-stays).
+This happens when a load balancer is made again, or when the node behind a `nodePort` goes.
+
+The nodes that had joined before are cut off as well.
+Give the load balancer its old address back, or [replace the cluster](move.md#start-from-a-backup) by one with an address that you name.
+
+## The cluster works, but Cluster API says it does not
+
+Lodia reaches the cluster from its own namespace, and Cluster API from another.
+See that a pod in `capi-system` reaches the address in `<cluster>-kubeconfig`.
+Behind a load balancer, [`loadBalancerSourceRanges`](create.md#choose-an-address-that-stays) has to admit the management cluster.
+
+## All machines are replaced at once
+
+A `MachineHealthCheck` took a broken network for broken machines: [give it a limit](create.md#replace-broken-workers).
+
+## The admin kubeconfig has leaked
+
+`<cluster>-kubeconfig` and Lodia's `<cluster>-admin-kubeconfig` hold the same one.
+[Rotate the client CA](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.4/docs/guides/rotate-credentials.md) with a `CredentialRotation`.
+Both Secrets then get a new one before the old one ends, so Cluster API does not notice.
+
+## An edit does nothing
+
+- `Ready` says [`Refused`](reference/conditions.md#ready) if the API server did not take it.
+- `Paused` is true if somebody [paused](reference/conditions.md#paused) the `Cluster`, or a [`clusterctl move`](move.md#after-a-move-that-was-refused) was tried.
+- `Paused` can also be false while Lodia's own `ControlPlane` is paused.

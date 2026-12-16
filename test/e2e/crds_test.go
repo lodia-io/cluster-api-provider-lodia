@@ -26,7 +26,7 @@ import (
 
 var capdKinds = []string{"DevCluster", "DevMachineTemplate"}
 
-var readmeCluster = regexp.MustCompile("(?ms)^```yaml\n(apiVersion: cluster\\.x-k8s\\.io/.*?\n)```$")
+var shownManifests = regexp.MustCompile("(?ms)^```yaml\n(apiVersion: .*?\n)```$")
 
 func moduleDir(t *testing.T, module string) string {
 	t.Helper()
@@ -37,7 +37,7 @@ func moduleDir(t *testing.T, module string) string {
 	return strings.TrimSpace(string(out))
 }
 
-func TestEveryObjectOfTheTestdataAndOfTheReadmeIsAcceptedByTheCRDOfItsKind(t *testing.T) {
+func TestEveryObjectOfTheTestdataAndOfTheDocsIsAcceptedByTheCRDOfItsKind(t *testing.T) {
 	if os.Getenv("KUBEBUILDER_ASSETS") == "" {
 		t.Skip("KUBEBUILDER_ASSETS is not set; run make test")
 	}
@@ -93,27 +93,31 @@ func TestEveryObjectOfTheTestdataAndOfTheReadmeIsAcceptedByTheCRDOfItsKind(t *te
 	if got := slices.Compact(skipped); !slices.Equal(got, capdKinds) {
 		t.Errorf("the kinds left out are %v, want CAPD's %v", got, capdKinds)
 	}
-	t.Run("README.md", func(t *testing.T) {
-		readme, err := os.ReadFile(filepath.Join("..", "..", "README.md"))
-		if err != nil {
-			t.Fatal(err)
-		}
-		shown := readmeCluster.FindSubmatch(readme)
-		if shown == nil {
-			t.Fatal("README.md shows no Cluster in a block of yaml that starts a line")
-		}
-		for manifest := range strings.SplitSeq(string(shown[1]), "\n---\n") {
-			obj := &unstructured.Unstructured{}
-			if err := yaml.Unmarshal([]byte(manifest), &obj.Object); err != nil {
+	for page, blocks := range map[string]int{"README.md": 1, "docs/create.md": 3, "docs/cluster-class.md": 1} {
+		t.Run(page, func(t *testing.T) {
+			raw, err := os.ReadFile(filepath.Join("..", "..", page))
+			if err != nil {
 				t.Fatal(err)
 			}
-			namespace := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: obj.GetNamespace()}}
-			if err := client.IgnoreAlreadyExists(k8s.Create(t.Context(), namespace)); err != nil {
-				t.Fatal(err)
+			shown := shownManifests.FindAllSubmatch(raw, -1)
+			if len(shown) != blocks {
+				t.Fatalf("%s shows %d manifests in blocks of yaml that start a line, want %d", page, len(shown), blocks)
 			}
-			if err := k8s.Create(t.Context(), obj, client.DryRunAll, client.FieldValidation("Strict")); err != nil {
-				t.Errorf("%s %s: %v", obj.GetKind(), obj.GetName(), err)
+			for _, block := range shown {
+				for manifest := range strings.SplitSeq(string(block[1]), "\n---\n") {
+					obj := &unstructured.Unstructured{}
+					if err := yaml.Unmarshal([]byte(manifest), &obj.Object); err != nil {
+						t.Fatal(err)
+					}
+					namespace := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: obj.GetNamespace()}}
+					if err := client.IgnoreAlreadyExists(k8s.Create(t.Context(), namespace)); err != nil {
+						t.Fatal(err)
+					}
+					if err := k8s.Create(t.Context(), obj, client.DryRunAll, client.FieldValidation("Strict")); err != nil {
+						t.Errorf("%s %s: %v", obj.GetKind(), obj.GetName(), err)
+					}
+				}
 			}
-		}
-	})
+		})
+	}
 }

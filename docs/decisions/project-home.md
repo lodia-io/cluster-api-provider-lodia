@@ -1,76 +1,39 @@
-# cluster-api-provider-lodia is an Apache-2.0 project with the Go modules go.lodia.io/cluster-api-provider-lodia and go.lodia.io/cluster-api-provider-lodia/api, the API group controlplane.lodia.io and the clusterctl name lodia
+# The provider has a repository, two Go modules, an API group and a name of its own
 
 Decided 2026-10-26.
 
 ## Decision
 
-- **Home:** `github.com/lodia-io/cluster-api-provider-lodia`.
-  Issues and pull requests live there, and CI runs on GitHub Actions.
-- **Go modules:** `go.lodia.io/cluster-api-provider-lodia`, a path of Lodia's own domain, as Lodia's `go.lodia.io/lodia`, for the manager.
-  It imports `sigs.k8s.io/cluster-api/api` (its own module since v1.14) and `go.lodia.io/lodia/api` ([go.mod][lo-api-gomod]).
-  The API is a module of its own in `api/`, `go.lodia.io/cluster-api-provider-lodia/api`: the package `v1alpha1` and the package `crds` with the two CRDs as `crds.FS`, as Lodia's `go.lodia.io/lodia/api` ([project-home][lo-project-home], [crds.go][lo-crds]) and Cluster API's `sigs.k8s.io/cluster-api/api`.
-  A platform that imports it takes neither controller-runtime nor `sigs.k8s.io/cluster-api`.
-- **How the manager requires the API:** `require go.lodia.io/cluster-api-provider-lodia/api v0.0.0-00010101000000-000000000000` with `replace go.lodia.io/cluster-api-provider-lodia/api => ./api`, the form of Lodia's `go.mod` ([require][lo-gomod-require], [replace][lo-gomod-replace]) and of Cluster API's ([replace][cp-gomod-replace], [require][cp-gomod-require]).
-  A replace binds only the main module ([replace](https://go.dev/ref/mod#go-mod-file-replace)), so a build of the tree takes the API next to it and needs no tag.
-- **The pins agree:** `api/go.mod` and `go.mod` require the same `go.lodia.io/lodia/api` and the same `sigs.k8s.io/cluster-api/api`, and `TestTheAPIModulePinsWhatTheMainModuleDoes` fails when they differ.
-- **API:** group `controlplane.lodia.io`, version `v1alpha1`, kinds `LodiaControlPlane` and `LodiaControlPlaneTemplate`; the CRDs are `lodiacontrolplanes.controlplane.lodia.io` and `lodiacontrolplanetemplates.controlplane.lodia.io`.
-  The finalizer and the annotations are named under the group: `controlplane.lodia.io/lodiacontrolplane` and `controlplane.lodia.io/uid`.
-- **clusterctl:** the provider is named `lodia`, so every manifest carries the label `cluster.x-k8s.io/provider: control-plane-lodia`, and the variables it defines start with `LODIA_`.
-- **License:** Apache License 2.0, and contributions under the Developer Certificate of Origin (DCO sign-off), as Lodia's.
-  Every Go file starts with Lodia's short Apache-2.0 header.
-- What the provider shares with Lodia, the license, the DCO and the domain of the Go module, is Lodia's [project-home](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/project-home.md).
+- **Home:** `github.com/lodia-io/cluster-api-provider-lodia`, public, under Apache-2.0 and with the DCO, as [Lodia](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.4/docs/decisions/project-home.md).
+- **Go modules:** the manager is `go.lodia.io/cluster-api-provider-lodia`.
+  The API is a module of its own in `api/`, with the types in `v1alpha1` and the CRDs in `crds`.
+- **Both modules require the same versions** of Lodia's API and of Cluster API's.
+- **API group:** `controlplane.lodia.io`.
+  The finalizer and the annotations are named under it.
+- **clusterctl knows the provider as `lodia`**, so its manifests carry the label `cluster.x-k8s.io/provider: control-plane-lodia`.
+  Its variables start with `LODIA_`.
 
 ## Why
 
-- The API module requires only what the types and their tests import, with no controller-runtime and no `sigs.k8s.io/cluster-api`, so a platform that imports the types takes neither.
-  It does take `k8s.io/client-go`, through `k8s.io/apiextensions-apiserver` ([go.mod][ae-gomod]), which the API module requires itself ([`api/go.mod`](../../api/go.mod)) and Cluster API's API module requires too ([go.mod][cp-api-gomod]).
-  Its floor for `k8s.io/*` is v0.37.3, Cluster API's API module's at v1.15.0, which the types hold through `v1beta2.StatusVersion`; Lodia's floor of v0.35.0 cannot be kept in it.
-- The pins agree because `api/v1alpha1/crd_test.go` compares the provider's CRDs with Lodia's at the API module's pin, while the e2e runs Lodia at the manager's.
-- The subgroup `controlplane.lodia.io` keeps the provider's kinds apart from Lodia's `lodia.io`, and the contract names a control plane CRD `<plural>.<group>` ([definition][cp-crd], [CalculateCRDName][crd-name]) with `<env>ControlPlane` as the kind's convention.
-- clusterctl labels the manifests of a provider with `cluster.x-k8s.io/provider: control-plane-<name>` for the name it is configured under ([label][cc-label]), and the contract's rules for the built-in list prefix the organization's name and drop the prefix where it would stutter, which gives `lodia` ([names][cc-names]).
+- A platform that imports the types gets no controller-runtime, and no controllers of Cluster API.
+- The versions agree because the tests of the API compare its CRDs with Lodia's, while the e2e runs the Lodia that the manager names.
+- clusterctl's [rules for names](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L34-L82) make `lodia` of an organization and a product with the same name.
 
 ## Rejected
 
-- The group `controlplane.cluster.x-k8s.io`, which control plane providers under the Kubernetes SIGS org generally use ([contract][cp-group]) — the domain is ours.
+- **The group `controlplane.cluster.x-k8s.io`**, which [is for](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md#all-resources-api-group) the providers of the Kubernetes SIGs.
 
 ## Consequences
 
-- The repository carries `LICENSE`, `CONTRIBUTING.md`, `SECURITY.md`, `CODE_OF_CONDUCT.md` and `MAINTAINERS.md`.
-- `make lint`, `make test` and `make verify` run both modules, and `make verify` holds both tidy; `go test ./...` from the root does not reach `api/`.
-- The API's tags are cut with the release's ([releases-through-clusterctl](releases-through-clusterctl.md)).
-- With a `replace` in its `go.mod`, the manager cannot be built by `go install` or `go run` at a version ([cmd/go][go-replace]), as with Lodia and Cluster API; it ships as an image.
-- A group other than Cluster API's needs the aggregated ClusterRole that gives Cluster API's core controllers access to the kinds ([group][cp-group]), which `config/rbac/aggregated_role.yaml` is.
-- A name other than `lodia`, if clusterctl's built-in list asks for another, needs the label in `config/default/kustomization.yaml` changed with it ([`todo.md`](../../todo.md)).
+- A group of its own needs `config/rbac/aggregated_role.yaml`, which gives Cluster API's controllers their rights to the kinds.
+- The API's `k8s.io/*` modules cannot be older than those of Cluster API's API module, although Lodia's are.
+- The manager's `go.mod` replaces the API module with `./api`, so a build needs no tag.
+  For the same reason `go install` at a version does not work: the manager ships as an image.
+- `go test ./...` in the root does not reach `api/`.
+- If clusterctl's built-in list gives the provider another name, the label has to change with it ([`todo.md`](../../todo.md)).
 
 ## Code
 
-- `go.mod` — the module path, the two imports, and the require and the replace of the API module; `api/go.mod` — the API module.
-- `api/crds/crds.go` — `crds.FS`; `api/crds/Kustomization` — the list of the CRDs that `config/default` reads; `Makefile` — `generate`, which writes the CRDs into `api/crds` ([where the CRDs come from](../README.md#the-api-module)).
-- `test/build/pin_test.go` — `TestTheAPIModulePinsWhatTheMainModuleDoes`.
-- `api/v1alpha1/groupversion_info.go` — the group and the version; `api/v1alpha1/lodiacontrolplane_types.go` has the finalizer and the annotation names.
-- `config/default/kustomization.yaml` — the provider label.
-- `hack/boilerplate.go.txt` — the header of every Go file, which `make generate` puts on the generated ones too.
-- `LICENSE`.
-
-<!-- Cluster API v1.15.0 -->
-[cp-gomod-replace]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/go.mod#L5
-[cp-gomod-require]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/go.mod#L57
-[cp-api-gomod]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/api/go.mod#L6-L8
-[cp-group]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L95-L141
-[cp-crd]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L178-L227
-[crd-name]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/contract/contract.go#L28-L30
-[cc-label]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L544-L563
-[cc-names]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L34-L82
-
-<!-- Lodia at f91168b -->
-[lo-api-gomod]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/go.mod#L1-L10
-[lo-project-home]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/project-home.md#decision
-[lo-crds]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/crds/crds.go#L10-L13
-[lo-gomod-require]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/go.mod#L20
-[lo-gomod-replace]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/go.mod#L167
-
-<!-- Kubernetes v0.37.3 -->
-[ae-gomod]: https://github.com/kubernetes/apiextensions-apiserver/blob/v0.37.3/go.mod#L31
-
-<!-- Go 1.27.4 -->
-[go-replace]: https://github.com/golang/go/blob/go1.27.4/src/cmd/go/internal/load/pkg.go#L3462-L3467
+- `go.mod` and `api/go.mod`, held by `TestTheAPIModulePinsWhatTheMainModuleDoes` in `test/build`.
+- `api/v1alpha1/groupversion_info.go` — the group.
+- `config/default/kustomization.yaml` — the label.

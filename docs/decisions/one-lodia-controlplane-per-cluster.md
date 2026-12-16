@@ -1,55 +1,35 @@
-# A LodiaControlPlane owns exactly one Lodia ControlPlane, named after the Cluster, and the provider creates no Machines
+# A LodiaControlPlane owns one ControlPlane, named after the Cluster, and no Machines
 
 Decided 2026-10-26.
 
 ## Decision
 
-- Each `LodiaControlPlane` owns exactly one Lodia `ControlPlane`, in its namespace and named after the `Cluster`, with a controller reference to the `LodiaControlPlane` and `blockOwnerDeletion`.
-- The `LodiaControlPlane`'s spec reaches the `ControlPlane` by its JSON field names, but for `controlPlaneEndpoint`, which the provider writes alone, and the network, which comes from `Cluster.spec.clusterNetwork`.
-  The field-by-field mapping is in [the reference](../README.md#lodiacontrolplane).
-- The provider creates no Machines and never writes to the `Cluster` or the InfraCluster.
-  `status.externalManagedControlPlane` is always `true`.
-- Lodia's own `spec.paused` is never written: it stays a break-glass switch on the `ControlPlane` ([paused][lo-paused]).
-- `LodiaControlPlaneTemplate` holds the same spec but `version`, `controlPlaneEndpoint` and `restoreFrom`.
-- A name or a network that Lodia refuses is refused by Lodia's API server and reported as `Refused`, with the server's message, and nothing else is created ([conditions](../README.md#lodiacontrolplane)).
+- **Each `LodiaControlPlane` owns exactly one `ControlPlane` of Lodia's**, in the same namespace and with the name of the `Cluster`.
+- Its spec goes there as it is, field by field under the same names.
+  Only the network [comes from the `Cluster`](../reference/fields.md#the-network), and `controlPlaneEndpoint` goes the other way.
+- **The provider makes no Machines**, and `status.externalManagedControlPlane` is always `true`.
+- It never writes to the `Cluster` or to the infrastructure's object.
+- It never writes Lodia's `spec.paused`, which a person can then use in an emergency.
 
 ## Why
 
-- Owner references never cross namespaces ([owners][k8s-owners]), so the `ControlPlane` sits in the `Cluster`'s namespace.
-- With no control plane Machines, `externalManagedControlPlane` is what the Machine controller reads before it drains and deletes a worker's Node: with it unset, a deleted worker is neither drained nor its Node deleted ([rule][cp-extmanaged], [isDeleteNodeAllowed][m-allowed], [util.go][util-extmanaged]).
-- The spec is converted, not copied field by field, so a field that the CRD test makes the two schemas share needs no code.
-- The template leaves out what the `Cluster` or the provider sets: the topology controller writes `version` from `Cluster.spec.topology.version`, and leaves `controlPlaneEndpoint` alone while it is empty ([IgnorePaths][ct-ignore]).
-- The InfraCluster's `status.initialization.provisioned` belongs to whoever manages the infrastructure ([infrastructure contract](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/infra-cluster.md?plain=1#L475-L490)).
+- An owner has to be in the namespace of what it owns.
+- `externalManagedControlPlane` is what Cluster API reads before it deletes a worker.
+  Without it the worker is neither drained nor is its Node deleted ([machine_controller.go](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L834-L884)), and nothing says so.
+- The spec is converted as a whole, so a new field of Lodia's needs no code here.
+- `LodiaControlPlaneTemplate` leaves out what the `Cluster` or the provider sets, and `restoreFrom`, which belongs to one cluster.
 
 ## Rejected
 
-- Naming the `ControlPlane` after the `LodiaControlPlane` — a `Cluster` has one `controlPlaneRef`, ClusterClass names that object `<cluster>-<random>`, and the name stays when the object is replaced.
-- Writing to the InfraCluster, which Kamaji's provider does by default ([Kamaji][kp-patchcluster], [its feature gate][kp-gate]) and k0smotron's as an opt-in ([k0smotron][k0-infra]) — the field is the infrastructure manager's.
+- **Naming the `ControlPlane` after the `LodiaControlPlane`:** a ClusterClass gives that one a random name.
+- **Writing the endpoint into the infrastructure's object**, as [Kamaji's provider](https://github.com/clastix/cluster-api-control-plane-provider-kamaji/blob/v0.21.0/controllers/kamajicontrolplane_controller_cluster_patch.go#L104-L151) does: that object belongs to the infrastructure provider.
 
 ## Consequences
 
-- The `Cluster`'s name is the `ControlPlane`'s, so it has to be one Lodia accepts: a DNS-1035 label of at most 32 characters ([what Cluster API needs from Lodia](../README.md#what-cluster-api-needs-from-lodia)).
+- The `Cluster` has to have a name that Lodia takes, of 32 characters at most.
+- An infrastructure provider that sets an endpoint of its own does not fit: the `Cluster` would take that one first.
 
 ## Code
 
-- `internal/controller/lodiacontrolplane.go` — `applyControlPlane` builds the `ControlPlane` from the spec and the `Cluster`'s network; `report` copies the status.
-- `api/v1alpha1/lodiacontrolplane_types.go` and `lodiacontrolplanetemplate_types.go` — the two kinds.
-- `api/v1alpha1/crd_test.go` — `TestTheSpecPassesLodiasSchemaThrough`, `TestTheSpecHasNeitherTheNetworkingNorLodiasPause` and `TestTheTemplateIsTheSpecWithoutWhatTheClusterSets`.
-- `internal/controller/contract_test.go` — `TestAClusterGetsItsControlPlaneAndTheContract`, `TestEveryOptionalFieldReachesTheControlPlane` and `TestTheProviderLeavesLodiasBreakGlassPauseAlone`; `internal/controller/template_test.go` for the template.
-
-<!-- Cluster API v1.15.0 -->
-[cp-extmanaged]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L589-L605
-[ct-ignore]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/internal/contract/controlplane.go#L130-L155
-[m-allowed]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L834-L884
-[util-extmanaged]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/util.go#L105-L113
-
-<!-- controller-runtime, kubeadm, Kubernetes -->
-[k8s-owners]: https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/
-
-<!-- the reference providers -->
-[kp-patchcluster]: https://github.com/clastix/cluster-api-control-plane-provider-kamaji/blob/v0.21.0/controllers/kamajicontrolplane_controller_cluster_patch.go#L104-L151
-[kp-gate]: https://github.com/clastix/cluster-api-control-plane-provider-kamaji/blob/v0.21.0/controllers/kamajicontrolplane_controller.go#L231-L233
-[k0-infra]: https://github.com/k0sproject/k0smotron/blob/v2.3.0/internal/controller/controlplane/k0smotron_controlplane_controller.go#L888-L959
-
-<!-- Lodia at f91168b -->
-[lo-paused]: https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/v1alpha1/controlplane_types.go#L125-L133
+- `internal/controller/lodiacontrolplane.go` — `applyControlPlane`, held by `contract_test.go`.
+- `api/v1alpha1/crd_test.go` — the spec is Lodia's but for the network and the pause, and the template's is the spec's.

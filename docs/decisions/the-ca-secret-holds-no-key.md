@@ -1,36 +1,31 @@
-# The Secret <cluster>-ca holds the cluster CA's certificate and never its key
+# The Secret <cluster>-ca holds no key
 
 Decided 2026-10-26.
 
 ## Decision
 
-- `<cluster>-ca` carries `tls.crt`, the `ca.crt` of Lodia's `<cp>-ca-bundle`, and no `tls.key`, and never a placeholder key.
-- The key stays in Lodia's `<cp>-cakey-cluster`, which belongs to PKI alone and is never mounted.
+- `<cluster>-ca` has `tls.crt`, the CA of the cluster's API, and no `tls.key`, nor anything that stands in for one.
+- The key stays in a Secret that only Lodia reads.
 
 ## Why
 
-- A worker needs no key: Cluster API's kubeadm bootstrap provider (CABPK) hashes the certificates in `tls.crt` ([what Cluster API needs](../README.md#the-ca-secret)).
-- Lodia's `<cp>-ca-bundle` has the cluster CA under `ca.crt`, two during a trust anchor rotation, and the key lives in `<cp>-cakey-cluster`, PKI's alone ([README][lo-readme-secrets]).
-- CABPK's cache keeps the data of every labelled `-ca` Secret ([CABPK cache][cabpk-cache]), so the trust anchor's key would sit in another controller's memory and in a Secret every reader of the namespace's Secrets can read.
+- A worker needs no key: the kubeadm bootstrap provider takes the hash of the certificate, and nothing else.
+- That provider keeps the data of every such Secret in memory ([setup.go](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/setup/setup.go#L48-L75)).
+  The key would be there, and within reach of everybody who may read the namespace's Secrets.
 
 ## Rejected
 
-- A placeholder `tls.key` — a workaround, which the provider replaces by requiring the Cluster API release that carries the fix.
+- **A made-up `tls.key`**, so that older releases of Cluster API take the Secret: the provider asks for a release that does not need it.
 
 ## Consequences
 
-- A worker joins with such a Secret only since [kubernetes-sigs/cluster-api#14389](https://github.com/kubernetes-sigs/cluster-api/pull/14389), merged to `main` as [bccfd69](https://github.com/kubernetes-sigs/cluster-api/commit/bccfd69caf12e9703c2711d6d961ff99d6c0ebc3): `EnsureAllExist` asks for the key only of a certificate that has a key file, and a worker's CA certificate has none ([v1.15.0](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/secret/certificates.go#L273-L288), [worker certificates](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/secret/certificates.go#L189-L200)).
-- v1.14.5, the newest release of the v1.14 line on 2026-12-08, asks for the key of every certificate that is not external, so the kubeadm bootstrap provider fails the join of every worker with `missing key data`, and no worker gets bootstrap data ([`EnsureAllExist`](https://github.com/kubernetes-sigs/cluster-api/blob/v1.14.5/util/secret/certificates.go#L272-L287), [the join](https://github.com/kubernetes-sigs/cluster-api/blob/v1.14.5/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L653-L679)).
-  The first stable release with the change is v1.15.0, and no backport to the v1.14 line existed on 2026-12-08.
-- A release of the provider therefore needs a Cluster API release with that change: [the requirement](../README.md#the-cluster-api-version).
+- **The provider needs Cluster API v1.15.0 or later.**
+  Before [#14389](https://github.com/kubernetes-sigs/cluster-api/pull/14389) the kubeadm bootstrap provider wanted a key even for a worker, and every join failed with `missing key data`.
+  The v1.14 line does not have the change, v1.14.5 included.
+- While Lodia changes the CA, `tls.crt` has both, and a worker trusts either.
 
 ## Code
 
-- `internal/controller/lodiacontrolplane.go` — `copySecrets` writes the two copies, the CA's with `tls.crt` alone.
-- `internal/controller/contract_test.go` — `TestCABPKAcceptsTheCASecretWithoutAKey` calls `NewCertificatesForWorker`, `Lookup` and `EnsureAllExist` on the Secret the provider writes; `TestAClusterGetsItsControlPlaneAndTheContract` holds that no Secret it writes holds a private key.
-
-<!-- Cluster API v1.15.0 -->
-[cabpk-cache]: https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/setup/setup.go#L48-L75
-
-<!-- Lodia at acd22a7, v0.1.0-alpha.3 -->
-[lo-readme-secrets]: https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/README.md?plain=1#L121-L122
+- `internal/controller/lodiacontrolplane.go` — `copySecrets`.
+- `internal/controller/contract_test.go` — `TestCABPKAcceptsTheCASecretWithoutAKey` runs the code of the kubeadm bootstrap provider on the Secret.
+  `TestAClusterGetsItsControlPlaneAndTheContract` holds that no Secret of the provider's has a private key.

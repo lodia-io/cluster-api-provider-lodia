@@ -1,430 +1,153 @@
-# End-to-end test
+# End-to-end tests
 
-The suite runs only against a kind cluster whose kubeconfig is named on the command line, in `E2E_KUBECONFIG`, and refuses any other: [`guard.go`](guard.go) wants a single context whose name starts with `kind-capl-e2e` and whose server is a loopback address, as kind writes it, so it never reaches a cluster through the current kube context or one that only carries the name.
-Once it has accepted the cluster the guard points `KUBECONFIG` at no file, so that what is not given the cluster's kubeconfig fails.
-The prefix is not Lodia's `lodia-e2e`: this guard refuses Lodia's own e2e cluster, `kind-lodia-e2e-local`, in which the suite would upgrade Lodia, and Lodia's guard refuses this one.
-It also refuses to start while a `HELM_KUBE*` variable is set, since helm [lays them over](https://github.com/helm/helm/blob/v4.3.1/pkg/cli/environment.go#L97-L130) `--kubeconfig`.
+A run installs Lodia, Cluster API and the provider on a kind cluster.
+There it makes a `Cluster` whose workers are containers of Cluster API's Docker provider, CAPD, and joins them with `kubeadm`.
 
-`make e2e` creates the kind cluster `capl-e2e`, runs the suite and deletes the cluster.
-`make e2e-upgrade` runs [the upgrade test](#the-upgrade-test) the same way on the kind cluster `capl-e2e-upgrade`, in `work/e2e/capl-e2e-upgrade`, so that the two targets share neither a cluster nor a directory; `E2E_UPGRADE_CLUSTER` changes its name, and `E2E_CLUSTER` on the command line overrides it.
-`make e2e-minor` runs [the minor step test](#the-minor-step-test) the same way on the kind cluster `capl-e2e-minor`, in `work/e2e/capl-e2e-minor`, so that no two targets share a cluster or a directory; `E2E_MINOR_CLUSTER` changes its name, and `E2E_CLUSTER` on the command line overrides it.
-`E2E_CLUSTER` changes the name.
-`make e2e` refuses, before it creates anything, a name that does not start with `capl-e2e`, that has a character outside `a-z`, `0-9` and `-`, that ends in `-w` or that is longer than 30 characters.
-The prefix is the one the guard wants, and a name ending in `-w` is refused because a run named `x` removes the containers labelled `x-w`, which are also the nodes of a kind cluster named `x-w`.
-The Cluster is named `<E2E_CLUSTER>-w`: CAPD [labels](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/infrastructure/docker/internal/docker/util.go#L31) its containers with the Cluster's name in kind's own [label](https://github.com/kubernetes-sigs/kind/blob/v0.33.0/pkg/cluster/internal/providers/docker/constants.go#L21) for the nodes of a cluster, so that name must not be the kind cluster's, and Lodia [requires](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/api/v1alpha1/controlplane_types.go#L18) the name of the `ControlPlane`, the Cluster's, to be a DNS-1035 label of at most 32 characters.
-The cluster has one node of the image that [`testdata/kind.yaml`](testdata/kind.yaml) pins, `kindest/node` v1.37.0 by its digest, with the Docker socket that CAPD needs and the admission plugin `OwnerReferencesPermissionEnforcement`, which [refuses](https://github.com/kubernetes/kubernetes/blob/v1.37.0/plugin/pkg/admission/gc/gc_admission.go#L149) an owner reference with `blockOwnerDeletion` to an object whose finalizers the writer cannot set.
-After it creates the cluster and again at the end, `make e2e` removes the containers labelled for the Cluster, with their volumes; on a Linux host, delete the cluster of a killed run first: `go tool kind delete cluster --name capl-e2e --kubeconfig work/e2e/capl-e2e/kubeconfig`.
+This page holds what the steps and the messages of the tests do not say.
 
-The suite needs Docker and helm on the `PATH`, and runs where the Docker network `kind` is routable from the test process, as on GitHub's Linux runners: it dials the tenant's API server at a kind node's address on that network.
-Docker Desktop does not route it, so the suite does not run on macOS.
-Its files are in `work/e2e/<E2E_CLUSTER>`, one directory for each cluster, so that two runs in one checkout share no kubeconfig: the kubeconfig, the release YAMLs and, after a failure, the artifacts.
-The clone of Lodia is `work/lodia`.
+## What each run proves
 
-## What it installs
+CI runs all three on every pull request and on `main`, each in about 12 minutes.
 
-In this order:
+| `make` | It proves |
+|---|---|
+| `e2e` | A worker joins through the kubeadm bootstrap provider, with a file that is filled in from the control plane's version, and a pod on it has logs. The two Secrets are Lodia's, without a key. `clusterctl move` is stopped before it creates anything. |
+| | Scaled to two and back, the `Machine` that goes is drained and its Node is deleted. |
+| | Each object has the owners and the finalizers that its kind wants, they come back when they are taken away, and after that nothing is written any more. |
+| | Deleting the `Cluster` leaves nothing behind, under Lodia's guard against deletions. |
+| `e2e-upgrade` | `clusterctl upgrade apply` takes the last release to this tree's build. The new manager leads, and the cluster stays as it was: its objects, its `Machine`, and the times at which `Available` last changed. |
+| `e2e-minor` | While Lodia takes a cluster from v1.36.4 to v1.37.0, Cluster API makes no worker of the new version. Afterwards that worker joins, and the old one is still there. |
 
-| component | source | installed by |
-|---|---|---|
-| cert-manager v1.21.3 | its release YAML | the suite, each Deployment waited on until `Available` |
-| Lodia and etcd-druid | the chart of [Lodia v0.1.0-alpha.4](https://github.com/lodia-io/lodia/tree/323b9bfd7f24f051b3fd284b9cbc62962e5ff967), the version `go.mod` pins, at its tag's commit, fetched by `make e2e-lodia` into `work/lodia`, with images built by ko into the kind cluster | helm, with `--wait` |
-| Cluster API and its kubeadm bootstrap provider v1.15.0 | their release YAMLs | clusterctl's `Init` |
-| Cluster API provider Docker v1.15.0 | the release's `infrastructure-components-development.yaml`, whose image is built for the [staging registry](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/Makefile#L1086-L1089) | clusterctl's `Init` |
-| this provider | `make release-components`, the target that renders the release's components YAML, with the image repository `kind.local/cluster-api-provider-lodia` and the host's one platform, so that ko loads the image into the kind cluster, and the render of `config/default` in the target's own directory, which two targets on one host do not share | clusterctl's `Init` |
+Each step is named by what it proves: `grep 'Assess(' test/e2e/*_test.go` lists them.
 
-`make e2e-upgrade` installs the previous release of the provider in place of the last row, and the tree's build beside it in the repository, as [the upgrade test](#the-upgrade-test) says.
-`make e2e-minor` installs what `make e2e` does.
-Lodia goes in before the providers because the provider's watches need Lodia's CRDs.
-The four providers go in through one `Init` of clusterctl's library, with `WaitProviders`, which waits up to 2 minutes for each of their Deployments, on a local repository that the suite lays out in `work/e2e/<E2E_CLUSTER>/repository` as Cluster API's [`CreateRepository`](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/clusterctl/repository.go#L105-L159) does:
-- Cluster API's three releases are there under their own version, each with the `metadata.yaml` of that release;
-- the provider's components YAML and the tree's `metadata.yaml` are there under `v<major>.<minor>.99` of the tree's newest series, a version no release has;
-- cert-manager is marked as externally provisioned, so that clusterctl waits for the one the suite installed and installs none of its own;
-- the `LODIA_KUBEADM_BOOTSTRAP_SA_NAMESPACE` and `LODIA_KUBEADM_BOOTSTRAP_SA_NAME` of the provider's grant are in the configuration file the suite writes, with the namespace and name of the real kubeadm bootstrap provider.
+No run installs the provider through cluster-api-operator ([`todo.md`](../../todo.md)), or has workers on real infrastructure.
 
-clusterctl reads a variable from the environment before its configuration, for every component alike, so the install fails before it starts when the environment sets a variable that one of the four components' YAMLs references, `EXP_*` and `CAPD_*` ones among them.
-It fails the same for `OVERRIDESFOLDER`, which would put another folder of overrides in place of the suite's empty one, whose `components.yaml` and `metadata.yaml` replace the repository's [files](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/overrides.go#L70-L90).
-After `Init`, a SubjectAccessReview asks, for the user and the groups of the ServiceAccount of the installed kubeadm bootstrap provider's Deployment, whether they may get and whether they may update `lodiacontrolplanes`: get has to be allowed and update denied.
-The rewrite of a ServiceAccount subject into the provider's namespace, which clusterctl does, and a ClusterRole that also grants `update` show there; [`test/components`](../components) holds that the ClusterRole grants `get` alone.
+## Run one yourself
 
-A release YAML is checked against a sha256 kept in [`install_test.go`](install_test.go), and every `image:` in it gets a digest from the same file; an `image:` without one fails the install, and so does any container or init container image of the decoded documents that has none, whatever the shape of its line.
-cert-manager's YAML is rendered with Cluster API's `yamlprocessor` at its defaults and applied by the suite; the three Cluster API YAMLs reach clusterctl with their variables, which it processes.
-Every create that the install and the first step of each test make themselves, cert-manager's and the testdata's, is retried for a minute on a webhook or x509 error, since a webhook can be `Available` before its certificate is in place, which clusterctl [guards](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/cert_manager.go#L565-L571) against with a throwaway Issuer and Certificate; clusterctl retries its own creates.
-The creates of `md-1`'s objects at step 7 of the minor step test are made once and not retried, since the webhooks of the same kinds have answered at its first step.
-kind is a `go tool`; ko and kustomize run through `go run` at pinned versions, which keeps them out of `go.mod` (kustomize's is in the `Makefile`, ko's in the `Makefile` and in `tool_test.go`, and `TestTheSuiteAndTheMakefileRunTheSameKo` fails when they differ); helm v4.3.1 comes from the workflow.
+You need Linux, Go, a running Docker and Helm.
+The tests dial into docker's network `kind`, which [Docker Desktop](https://docs.docker.com/desktop/features/networking/networking-how-tos/#per-container-ip-addressing-is-not-possible) hides from a Mac.
 
-To move a pin, change the version, the sum and the digests together, the sum of `metadata.yaml` with them for Cluster API, and the version in the table above.
-Read a digest with `go run github.com/google/go-containerregistry/cmd/crane@v0.22.1 digest <image>` and a sum from the release asset.
-Lodia's commit is in three places, the version of `go.lodia.io/lodia/api` in `go.mod` and in `api/go.mod`, and `LODIA_COMMIT` in the `Makefile`; `TestLodiaCommitIsThePinnedAPI` in [`test/build`](../build/pin_test.go) fails when `go.mod` and the `Makefile` differ, where a pseudo-version names its commit and a release the commit of its tag, as `go mod download -json` reports it, and `TestTheAPIModulePinsWhatTheMainModuleDoes` there when the two `go.mod` files differ on that module or on `sigs.k8s.io/cluster-api/api`.
-Lodia's [`.ko.yaml`](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/.ko.yaml#L3-L7) takes the operator's version from `VERSION` in ko's environment, and ko v0.19.1 stops with `map has no entry for key "VERSION"` without it; the suite sets `VERSION` to the first 12 characters of the commit it cloned for the three builds of Lodia.
+```sh
+make e2e
+make e2e E2E_CLUSTER=capl-e2e-two    # in a cluster of that name, not capl-e2e
+```
 
-## The test
+`make` creates the cluster and deletes it at the end.
+Its files are in `work/e2e/<cluster>/`, and the checkout of Lodia is in `work/lodia`.
 
-`TestAWorkerJoinsAClusterOfLodiasControlPlane` applies the objects of [`testdata`](testdata) in the namespace `capi-join`, and asserts the steps below.
-The `LodiaControlPlane` of [`testdata/cluster.yaml`](testdata/cluster.yaml) sets `addons.kubeProxy.conntrack.maxPerCore` to 0, which leaves the node's `nf_conntrack_max` as it is, as a node in a container needs ([Lodia's table of the field](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/api/controlplane.md?plain=1#L51)).
-Each waits within a bound of its own, but the third and the seventh, which read at once, the eleventh, whose two waits share one, the nineteenth and the twenty-first, whose pause and removal share the first of their two with the waits around them, and the twenty-third, which takes its whole window; the unpause of the eleventh, the nineteenth and the twenty-first has a bound of its own; the calls between the waits end at their client's request timeout, the kind cluster's or the tenant's, and a `docker` call at a bound of its own, described under "On failure".
+- A name has to begin with `capl-e2e`, and has at most 30 characters of `a-z`, `0-9` and `-`.
+  It must not end in `-w`: the tenant of the run `x` is named `x-w`, and the run deletes every container of that name.
+- The suite [refuses](../../docs/decisions/e2e-on-a-named-cluster.md) every other cluster.
+- It also refuses to start with an environment variable that Helm or clusterctl would take instead of what it sets itself: `HELM_KUBE*`, `OVERRIDESFOLDER`, and all that the installed manifests name, such as `EXP_*`.
 
-1. `Cluster` `ControlPlaneInitialized`.
-2. `Cluster.spec.controlPlaneEndpoint` is Lodia's `status.endpoint.apiServer`.
-3. `<cluster>-kubeconfig` and `<cluster>-ca` hold the bytes of Lodia's `<cluster>-admin-kubeconfig` and `<cluster>-ca-bundle` under `value` and `tls.crt` and no other key, have the type `cluster.x-k8s.io/secret` and the label `cluster.x-k8s.io/cluster-name`, and the `LodiaControlPlane` controls both.
-4. kindnet, from the manifest the node image ships, is applied in the tenant through `<cluster>-kubeconfig`.
-5. The `Machine` is `Running` with a `nodeRef`, and `LodiaControlPlane.status.versions` holds the version that the MachineSet's preflight check reads.
-6. The tenant's Node has the `DevMachine`'s `providerID`, has lost the `uninitialized` taint and is `Ready`.
-7. The worker's container holds the file that its `KubeadmConfigTemplate` renders with `contentFormat: Template` from `{{ .controlPlane.version }}`, and the file holds the `LodiaControlPlane`'s version.
-8. The konnectivity agent is ready, and a pod of agnhost, pinned by digest, runs on the Node with its logs readable through the tenant's API server.
-9. `Cluster` `Available`.
-10. clusterctl's `Move` from the kind cluster to itself fails, and ends within 20 seconds, at its wait for the `block-move` annotation: clusterctl logs that it is blocked on the `LodiaControlPlane`, and the suite ends the move there.
-11. Once `Paused` is `True` on the `Cluster` and on the `LodiaControlPlane`, the suite unpauses the `Cluster`, which the move left paused, and `Paused` is `False` on both and the `Cluster`'s `Available` is `True` at an `observedGeneration` of at least the generation that the unpause produced, all within 30 seconds.
-    The `Paused` of each controller has then gone `True` and `False`, and the Cluster controller has recomputed `Available` after the unpause.
-    The provider's own `Available` carries no generation that the unpause moves, so nothing shows its full pass beyond that.
-12. A Deployment of one replica of agnhost, with no placement of its own, runs on the only worker.
-13. The MachineDeployment is scaled to 2, and the second `Machine` is `Running` with a `nodeRef`.
-14. The second Node has its `DevMachine`'s `providerID`, has lost the `uninitialized` taint and is `Ready`, as step 6 asks of the first.
-15. The konnectivity agents are ready on both Nodes, 2 of 2.
-16. The tenant is opened again from `<cluster>-kubeconfig` as the provider holds it now, and a list of its Nodes has to be answered.
-    The `Machine` whose Node hosts the Deployment's pod gets `cluster.x-k8s.io/delete-machine`, and the MachineDeployment is scaled to 1.
-    That `Machine` and its `DevMachine` are gone.
-    The other `Machine` is the one it was, by UID, and still `Running` with its `nodeRef`.
-    The events of the deleted `Machine` hold `SuccessfulDrainNode` and neither `FailedDrainNode` nor `FailedDeleteNode`.
-    Its Node is `NotFound` through the tenant that was opened again.
-    The MachineDeployment has 1 replica, ready and available, and the `Cluster` is `Available`.
-17. The Deployment's pod runs on the second Node, and its logs are readable through the tenant's API server, opened again at step 16.
-18. Every object of the namespace that Cluster API's checks read has the owner references that its kind wants.
-    The objects are those of Cluster API, its kubeadm bootstrap provider, CAPD and this provider, Lodia's `ControlPlane` and `Etcd`, and every Secret and ConfigMap.
-    A kind without an assertion fails the step, and so does a graph that holds no object of a kind the suite created.
-19. With the `Cluster` paused, the owner references of the `LodiaControlPlane`, of Cluster API's, its kubeadm bootstrap provider's and CAPD's objects, and of the bootstrap data's Secret are removed.
-    Once the `Cluster` is unpaused, `Paused` is `False` on the `Cluster` and the `LodiaControlPlane` and the `Cluster`'s `Available` is `True` at the unpause's generation or later, as at step 11, all within 30 seconds of the pause.
-    The check of step 18 then holds again within 2 minutes.
-20. Every object of the namespace holds exactly the finalizers that its kind wants.
-    Those of Lodia and etcd-druid are among them: `lodia.io/datastore` on Lodia's `ControlPlane`, and `druid.gardener.cloud/etcd-druid` on the `Etcd` and on the Secrets that its spec references.
-21. With the `Cluster` paused, the finalizers of the `LodiaControlPlane` and of Cluster API's, its kubeadm bootstrap provider's and CAPD's objects are removed.
-    Once the `Cluster` is unpaused, `Paused` is `False` on both and the `Cluster`'s `Available` is `True` at the unpause's generation or later, all within 30 seconds of the pause.
-    The check of step 20 then holds again within a minute.
-22. The objects of the graph stop changing: four reads of their resourceVersions, 15 seconds apart, each agree with the one before, within 2 minutes.
-23. They stay as they are for 2 minutes, read every 5 seconds, but for what Lodia and etcd-druid write.
-24. Deleting the `Cluster`, once the etcd claim and the two copied Secrets exist and exactly one container is labelled for the `Cluster`, removes the `LodiaControlPlane`, Lodia's `ControlPlane`, the etcd claim, the two Secrets and the worker's container.
-    Lodia's chart refuses the delete of a `ControlPlane` that is not confirmed, so the step fails for a provider that does not confirm it while the `Cluster` is being deleted ([decision](../../docs/decisions/a-controlplane-is-confirmed-only-for-its-clusters-deletion.md)).
+A run that you interrupt leaves its cluster behind.
+Delete that one first, then its workers:
 
-The move is the only way the suite tests that the provider refuses `clusterctl move`.
-The provider writes `block-move` on every `LodiaControlPlane`, so clusterctl pauses the `Cluster`, finds the annotation and waits for it to go, which with its [backoff](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L367-L378), 5 seconds growing by 1.5 for ten steps, takes about six minutes before it fails.
-The error that ends a move is the context's and names no object, so [`MoveUntilBlocked`](../clusterctlproxy/move.go) reads the message that clusterctl logs when it first sees the annotation, requires it to name the `LodiaControlPlane`, and cancels the move there; the move ends at the wait, after the `Cluster` is paused and before anything is created in the target.
-A move whose annotation did not hold would [create](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L1061-L1090) each object in the same cluster, which updates it, and then [delete](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L1261-L1315) the source: the suite fails there, on a `Cluster` that it deletes anyway.
-The move leaves the `Cluster` paused, as clusterctl leaves it after any failure once it has made the [pause](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L343-L358), since it [unpauses](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L417-L419) only after it has moved everything.
-Step 11 first waits for both controllers to report `Paused` `True`, so that the `False` it waits for later is a write of a controller that has read the `Cluster` unpaused, and not the `False` of before the move: a `LodiaControlPlane` that misses the unpause stays `True`.
-It then unpauses the `Cluster` by dropping `spec.paused`, as clusterctl does.
-Both controllers stop at `Paused` while it is `True`: Cluster API's Cluster controller [returns](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller.go#L171-L199) before the deferred update of the status that sets `Available`, so `Available` keeps what it was before the move until the full pass that follows the unpause.
-That pass [stamps](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/conditions/setter.go#L84) `Available` with the `Cluster`'s generation, so the step requires it `True` at the generation that the unpause produced or a later one; the `Available` of before the move is at an older one.
-The `LodiaControlPlane`'s generation does not move with the `Cluster`'s, so its `Paused` going `True` and then `False` is all that shows the provider resumed.
-The move's 20 seconds and the 30 of step 11, which its two waits share, are fields of the bounds.
-`TestUnpausingWaitsForBothControllersToReportThePauseBeforeItClearsIt`, `TestUnpausingClearsThePauseOfTheMoveAndWaitsForBothControllersToRunAgain` and `TestAPauseCycleFailsUnlessBothControllersReportedAndRanAfterTheUnpause` hold step 11's waits and checks on a fake client, which serves what the controllers report and gives the unpause the next generation, and `TestAPauseCycleTakesOneBoundForBothWaits` that, for a pause and for an unpause alike, the second wait gets what the first leaves of the bound and not a bound of its own; nothing but a run of the job holds that the step calls them, or step 10.
+```sh
+go tool kind delete cluster --name capl-e2e --kubeconfig work/e2e/capl-e2e/kubeconfig
+docker rm --force --volumes $(docker ps --all --quiet --filter label=io.x-k8s.kind.cluster=capl-e2e-w)
+```
 
-Steps 12 to 17 hold what the provider owes a MachineDeployment's scale-down.
-The Deployment is created while one worker exists, before the scale to 2, so that its pod is on the first Node because that is the only Node there is: a `nodeName` or a `nodeSelector` would keep the replacement `Pending` once that Node is drained.
-The `Machine` that hosts the pod is the one marked, since a `Machine` with the annotation [goes first](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_deletion_order.go#L47-L122) in the MachineSet's deletion order, and the pod has the second Node to move to.
-The suite patches the annotation and then the replicas, two writes to two kinds, and the MachineSet [lists its Machines](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_controller.go#L716-L723) from the manager's cache, which nothing makes wait for a user's write.
-Under the default order `Random` the two `Machine`s then rank alike and the tie [goes by name](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_deletion_order.go#L131-L139), so the other `Machine` could go and the step would fail at its bound on a `Machine` that is "still there".
-The MachineDeployment of [`testdata/workers.yaml`](testdata/workers.yaml) therefore has `deletion.order: Oldest`, which the MachineDeployment [copies](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machinedeployment/machinedeployment_rollout_planner.go#L370) to its MachineSet: a `Machine` that is not marked ranks by its [age](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_deletion_order.go#L47-L76), and the marked `Machine` is the first worker, since the pod was placed while it was the only Node, so the annotation and the order pick the same one.
-Cluster API's own scale spec [counts](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/machinedeployment_helpers.go#L551-L560) the `Machine`s that have a `nodeRef` and nothing else, in a [scale](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/e2e/md_scale.go#L111-L126) that never looks at the Nodes, so it passes a provider whose Node deletion fails; step 16 reads the events and the Node, and step 17 the pod.
-The drain and the deletion of the Node go through `<cluster>-kubeconfig`, the Secret that the provider copies: the Machine controller's client for the workload cluster is [built from it](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controllers/clustercache/cluster_accessor_client.go#L126-L132), the [drain](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L895-L898) and the [deletion of the Node](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L1061-L1077) use it, and so does the [`nodeRef` of the second `Machine`](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller_noderef.go#L79-L83).
-The ClusterCache reads the Secret only [when it is not connected](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controllers/clustercache/cluster_cache.go#L501-L512), and its [health probe](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controllers/clustercache/cluster_accessor.go#L331-L379) runs on the connection it holds, which it [drops](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controllers/clustercache/cluster_cache.go#L536-L539) only when the server refuses that connection's own credential or five probes in a row fail.
-A copy that the provider rewrites after the first join with a credential that does not authenticate therefore goes unseen by the drain, the deletion of the Node and the second `nodeRef`, which go on through the connection they have, so every check that reads Cluster API's objects passes.
-Step 16 opens the tenant again from the Secret as it is then and requires a list of the Nodes to be answered, before it reads anything else: a copy that does not authenticate fails there, with the Secret's name.
-Every read through the tenant that the steps make from then on, the Node of the deleted `Machine` and step 17's pod and logs among them, goes through that client.
-`TestTheTenantIsOpenedAgainFromTheSecretAsTheProviderHoldsItNow` holds the re-opening against a tenant that refuses a credential, one that a client opened before the rewrite still holds; nothing but a run of the job holds that step 16 calls it.
-A credential revoked at the tenant's API server, which the provider cannot do, takes the ClusterCache's own path: the health probe is refused, the connection is dropped, and the next one [fails](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controllers/clustercache/cluster_accessor_client.go#L229-L232) on the credential that the Secret holds.
-That keeps the second `Machine` from its `nodeRef` at step 13, or, if it has one already, fails the drain of step 16 with the event `FailedDrainNode`, which Cluster API [records and retries](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L550-L557) until the bound ends.
-A control plane whose `status.externalManagedControlPlane` is not `true` makes Cluster API [answer](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L862-L881) `errNoControlPlaneNodes` for the deletion of a worker, which it [accepts without a word](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L482-L492): it skips the [drain](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L494-L565) and the [deletion of the Node](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L656-L674) and still [removes the `Machine`'s finalizer](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L687) once the infrastructure is gone.
-The `Machine` goes all the same, so a check that ends on the `Machine` being gone passes: step 16 fails on the missing `SuccessfulDrainNode`, the first of its checks that the skipped drain fails, and the check of the Node would fail it on the Node that is left behind if the event check did not.
-The bounds of steps 13, 14 and 15 are those of the waits of steps 5, 6 and 8, which they repeat for the second worker.
-Step 12 has a minute, since agnhost is on the Node already; step 16 has three, for a drain that waits for the pods' termination and for one of Cluster API's [20-second retries](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L72), the removal of the container and the deletion of the Node; step 17 has two, for agnhost's pull onto the second Node.
-All six are fields of the bounds, `Deployed`, `ScaleUp`, `ScaleReady`, `ScaleAgents`, `ScaleDown` and `Rescheduled`.
-The waits that take their bound as an argument are `until`, `requireUnpaused`, `whilePaused`, `pauseCycle`, `settle`, `hold` and `within`, and the argument is a field of the bounds.
-The waits that take it from the context they run on are `pollUntil`, `apply`, `applyTheCluster`, `upgradeProvider` and `clusterctlproxy.MoveUntilBlocked`, and the step runs them on a context that it made with `within` from a field of the bounds.
-Every docker call of a step ends at `dockerCallBound`, 30 seconds.
-`TestAScaleDownIsDoneWhenTheMachineAndEverythingItOwnedAreGoneAndTheOtherStays`, `TestTheDrainOfAMachineIsHeldByTheEventsOfThatMachineAlone`, `TestANodeHasJoinedWhenItsProviderIDIsTheDevMachinesAndItIsUntaintedAndReady` and the tests beside them hold the checks of steps 13 to 17 on fake clients, the management cluster's and the tenant's apart; nothing but a run of the job holds that the steps call them.
+## When one fails
 
-Steps 18 to 23 are Cluster API's [quick start checks](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/e2e/quick_start_test.go#L39-L80), written as plain functions on the suite's client.
-Cluster API's helpers read the objects through `GetOwnerGraph`, which [builds](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/ownergraph.go#L70-L71) a clusterctl proxy of its own from a kubeconfig path, so the suite lists the graph itself, as `GetOwnerGraph` [does](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/ownergraph.go#L92-L129): the namespaced kinds of the CRDs that carry the label `clusterctl.cluster.x-k8s.io`, at their [storage version](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/objectgraph.go#L346-L412), and the Secrets and ConfigMaps, in the `Cluster`'s namespace.
-Only an install through clusterctl labels the CRDs of Cluster API, its kubeadm bootstrap provider, CAPD and this provider.
-Lodia's CRDs and etcd-druid's carry no such label, so the suite adds Lodia's `ControlPlane` and the `Etcd` by hand.
-A graph that holds no object of a kind the suite created fails every check, since a CRD that lost its label would otherwise hide its objects from them.
-The cluster-scoped kinds are left out: Cluster API's check keeps them only when their names contain the `Cluster`'s, and the suite creates none.
-The steps run after the scale-down and before the deletion, so that they read the shape of objects that the deletion starts from.
-The stability check is the last, as in Cluster API's spec, since the pauses of steps 19 and 21 write to every object.
+CI uploads `<job>-artifacts`, and `gh run download <run id>` fetches them.
+`make` leaves the same in `work/e2e/<cluster>/artifacts/`, until the next run.
 
-The owners are [Cluster API's assertions](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/ownerreference_helpers.go#L163-L356) for its own kinds and the suite's for the others.
-The `LodiaControlPlane` is owned, not controlled, by the `Cluster`.
-Lodia's `ControlPlane` is controlled by the `LodiaControlPlane`, the `Etcd` by the `ControlPlane`, and a Secret or ConfigMap by the `ControlPlane`, the `Etcd` or, for the bootstrap data, a `KubeadmConfig`, except that `<cluster>-kubeconfig` and `<cluster>-ca` are controlled by the `LodiaControlPlane` alone.
-Every owner reference has to name an object of the namespace by its UID, which Cluster API's check never reads: its [assertions](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/ownerreference_helpers.go#L357-L381) compare the API version, the kind and whether the owner controls.
-The garbage collector matches an owner [by its UID](https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/controller/garbagecollector/garbagecollector.go#L440-L453) and [deletes](https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/controller/garbagecollector/garbagecollector.go#L634-L650) a dependent whose owners all fail that match, so an owner reference that names no object belongs to a dependent on its way out, or is a reference of the provider's that the collector would act on, the `ControlPlane`'s or a copied Secret's.
-What the scale-down leaves to the collector is the bootstrap data of the deleted `Machine`: the Machine controller [deletes](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L1079-L1095) its `KubeadmConfig` itself and [keeps](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L638-L652) the `Machine` until the `KubeadmConfig` is [gone](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller_phases.go#L164-L174), so the `KubeadmConfig` is gone before the `Machine` is, and its Secret is left with an owner that is not an object of the namespace.
-Step 18 holds until the collector has deleted that Secret, so that the window of step 23 does not see it go.
-A provider whose apply of the `ControlPlane` drops its owner reference once the control plane is initialised leaves it with none, which step 18 names.
-A provider whose apply never writes it makes a `ControlPlane` with none at its first pass and [refuses it](../../internal/controller/lodiacontrolplane.go) from the second as controlled by nobody, so the `Cluster` never reports `ControlPlaneInitialized` and step 1 fails at its bound, and no later step runs.
-Step 19 removes the owner references of the kinds that Cluster API and the provider put back once the `Cluster` is unpaused, as [Cluster API's check](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/ownerreference_helpers.go#L458-L474) does for every object of its graph.
-It leaves Lodia's `ControlPlane` and `Etcd` and every Secret and ConfigMap alone but the bootstrap data's, which the kubeadm bootstrap provider [puts its `KubeadmConfig` back on](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L291) at every reconcile that is not paused, as the Secret's controller, and which Cluster API's check strips as it strips every object of its graph.
-The provider refuses to adopt a `ControlPlane` or a Secret that it does not control, so as never to take a predecessor's ([`objects-of-another-controller-are-left-alone`](../../docs/decisions/objects-of-another-controller-are-left-alone.md), held by [`foreign_test.go`](../../internal/controller/foreign_test.go) and [`races_test.go`](../../internal/controller/races_test.go)): an owner reference removed from them would stay removed, and the garbage collector would then leave them behind at step 24.
-Lodia and etcd-druid do not follow the `Cluster`'s pause.
-Steps 19 and 21 and step 11 share one pause and unpause, `pauseCycle` in [`pause_test.go`](pause_test.go).
-It waits for `Paused` `True` on the `Cluster` and on the `LodiaControlPlane` first, which only a controller that has seen the pause writes, runs the removal, unpauses, and waits for `Paused` `False` on both and for the `Cluster`'s `Available` at the unpause's generation, so that every pause starts from a `Cluster` whose controllers have run again.
-The pause, the removal and both waits share the step's bound, 30 seconds, and the removal stops at its first failed patch, since a kind cluster that stops answering would hold each of the others to the client's 75 seconds.
-The unpause goes out also when the removal or a wait failed, and has a bound of its own, `unpauseBound`, 30 seconds, since the step's has ended by then: a `Cluster` left paused would hold every controller.
+| Path | Holds |
+|---|---|
+| `objects/<namespace>/` | the objects of the management cluster, events too, and of Secrets and ConfigMaps only the metadata |
+| `logs/<namespace>/` | the log of each container, and `….previous.log` if it restarted |
+| `tenant/objects/` | the Nodes, pods, workloads and events of the cluster that the run made |
+| `worker/<container>/` | the journal of kubelet and containerd, and the list of the containers |
 
-The finalizers are compared as a whole set, as [Cluster API's check](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/finalizers_helpers.go#L123-L153) does, an empty set for a kind without an assertion, so that a finalizer nobody expects fails the step.
-Cluster API's own assertion for the `DevCluster` fails here, since CAPD gives an externally managed one [no finalizer](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/infrastructure/docker/reconcilers/devcluster_reconciler.go#L103-L107), which the suite's `DevCluster` is.
-etcd-druid holds every Secret that an `Etcd` [references](https://github.com/gardener/etcd-druid/blob/v0.39.0/internal/controller/secret/reconciler.go#L71-L100) with its finalizer, so the step reads the names from the `Etcd`'s spec; the Secrets of Lodia's that it does not reference hold none.
-Step 21 removes only what Cluster API's controllers and the provider hold.
-The provider and Cluster API's controllers add their finalizers before they read the pause ([the Cluster's](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller.go#L161-L171), for one), so step 21 shows that the finalizers are back, and not that a full reconcile has resumed since the unpause.
-A provider that never adds its finalizer fails step 20, and one that adds it once and never puts it back fails step 21.
+Where to look first:
 
-Step 22 and step 23 follow [Cluster API's spec](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/resourceversion_helpers.go#L44-L76): four reads that agree with the one before, the first read having none to agree with, and then a window over which nothing changes, with [intervals](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/e2e/config/docker.yaml#L272-L273) of 2 minutes at 15 seconds and 2 minutes at 5 seconds.
-The objects are stamped by their resourceVersion but for those that Lodia and etcd-druid write themselves.
-The `Etcd` is left out: etcd-druid [rewrites](https://github.com/gardener/etcd-druid/blob/v0.39.0/internal/controller/etcd/reconciler.go#L147) its status every 15 seconds with a new `lastUpdateTime`, which Lodia's own [watch](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/internal/controller/datastore/etcd.go#L452-L462) filters out.
-Lodia's `ControlPlane` is stamped by the provider's own entry of `managedFields`, `cluster-api-provider-lodia`, since Lodia writes its status: an apply that changes nothing leaves the entry's time and the resourceVersion as they were, and one that changes something moves the time, which kube-apiserver 1.35.0 under envtest showed for a ConfigMap applied twice and then changed.
-A `ControlPlane` without that entry fails the step, since nothing would show a loop of the provider's.
-What the `ControlPlane` controls is stamped by its UID, since Lodia writes that too: PKI [adds](https://github.com/lodia-io/lodia/blob/323b9bfd7f24f051b3fd284b9cbc62962e5ff967/internal/controller/pki/trust.go#L52-L79) the time of its check of the tenant's trust to `<cluster>-client-ca` some minutes after the tenant is up.
-A provider that changes the `ControlPlane` on every pass is such a loop, since each write comes back through its watch of the `ControlPlane`: step 22 never reads four that agree.
-One that changes it from time to time fails step 23.
-The window takes its whole 2 minutes whenever it passes, and its length is Cluster API's, which `TestTheStabilityChecksReadAsOftenAndAsLongAsClusterAPIsDo` holds, not measured on CI yet.
-Both steps end their reads at their bound, as `until`, both waits of `pauseCycle`, the apply before step 1, the move of step 10 and the install do, on a context that `within` makes from a field of the bounds with `context.WithTimeoutCause`.
-A failure that such a bound cuts short names its cause, `context deadline exceeded after` the bound, which a request that the end cut short does not: it reports only `context deadline exceeded`.
-A step that reports the error of such a call joins `context.Cause` of its context to it, as `errors.Join(err, context.Cause(bounded))`, and the creates of `apply` and the polls of Deployments name the cause themselves, as `TestACreateThatTheClusterHoldsThroughItsBoundFailsWithTheCauseOfTheEnd` and `TestDeploymentsAreAvailableWhenEachBecomesAvailableWithinItsBoundAndTheFailureNamesTheOneThatDoesNot` hold.
-`TestWithinEndsItsContextAtItsBoundWithACauseThatNamesIt`, `TestUntilFailsWithTheCauseOfItsEndAndTheReasonOfTheLastCheck`, `TestAPauseEndsAtItsBoundAndItsUnpauseAtItsOwnWhenTheClusterStopsAnswering` and `TestSettleReturnsAfterFourReadsInARowThatAgree` hold the rest on fake clients; nothing but a run of the job holds the join of the cause at the move of step 10, the upgrade and the install, or the patch inside `applyTheCluster`.
-The apply, the move and the upgrade run on a context that `within` made, since a `context.WithTimeout` names no bound and a `context.WithTimeoutCause` names it by whatever its author writes.
-The install, which the three jobs run through the one function that `suite_test.go` hands to `testenv.Setup`, runs on one context, made once by `within(ctx, suiteBounds.Install)`.
-A docker call, the dump, the unpause of `pauseCycle`, the `--wait --timeout 5m` that `installLodia` gives the `helm` command, which e2e-framework [hands](https://github.com/kubernetes-sigs/e2e-framework/blob/v0.7.0/third_party/helm/helm.go#L183-L188) to it, and, inside the install and the upgrade, clusterctl's [wait for the providers](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/installer.go#L154-L175), which `ApplyUpgrade` [runs](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader.go#L484) too, end at a bound of their own: `dockerCallBound` for the docker call, `suiteBounds.Dump` for the dump and `unpauseBound` for the unpause.
-No client of the suite has a client-side rate limiter: every `rest.Config` that the suite builds has its `QPS` set to `clusterctlproxy.NoRateLimit`, -1, as controller-runtime's [default](https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.3/pkg/client/config/config.go#L101-L105) is.
-client-go [builds](https://github.com/kubernetes/client-go/blob/v0.37.3/rest/config.go#L373-L386) the limiter of a REST client only for a QPS above zero, a request without one [skips](https://github.com/kubernetes/client-go/blob/v0.37.3/rest/request.go#L667-L670) it, and x/time's `Wait` [refuses](https://github.com/golang/time/blob/v0.15.0/rate/rate.go#L268-L277) a request under a deadline whose token falls after it, with an error that is no context's, which a tick at the end of step 23's window would bring about.
-`TestTheConfigsOfTheProxyHaveNoRateLimiter` and `TestTheConfigsOfNewClientHaveNoRateLimiter` hold that a client of the config of each constructor of the Proxy has none.
-An envconf is made by `newEnvconf` alone, and not by `envconf.New`, `envconf.NewWithKubeConfig`, `envconf.NewFromFlags` or the e2e-framework's `env.New`, `env.NewParallel`, `env.NewWithKubeConfig`, `env.NewFromFlags` or `env.NewInClusterConfig`, which [make one inside](https://github.com/kubernetes-sigs/e2e-framework/blob/v0.7.0/pkg/env/env.go#L53-L93), and nothing calls `klient.NewWithKubeConfigFile`, which [makes](https://github.com/kubernetes-sigs/e2e-framework/blob/v0.7.0/klient/client.go#L60-L67) its config with `conf.New` and gives a caller no config to set the QPS on.
-`TestEveryProxyIsMadeByNewProxy` holds that no composite literal of the Proxy's `proxy`, no `new(proxy)` and no variable, field or parameter declared of that type stands outside `newProxy`, so that the Proxy's `New` makes its proxy by `newProxy`, which sets the QPS.
-An envconf's `Client` [builds](https://github.com/kubernetes-sigs/e2e-framework/blob/v0.7.0/pkg/envconf/config.go#L130-L145) a client of a config with client-go's limiter on every call unless `WithClient` gave it one, which `newEnvconf` does, with the QPS set, for `TestMain` and `configFor`.
+1. The job's log, for the step that failed and what it saw last.
+2. `objects/capi-join/LodiaControlPlane.yaml`, and `ControlPlane.yaml` beside it, for the first condition that is not true.
+3. `objects/capi-join/DevMachine.yaml`, if a worker does not join: its condition `BootstrapCompleted` has the output of `kubeadm join`.
+   CAPD does not try a failed join again.
+4. `logs/cluster-api-provider-lodia-system/`.
 
-The eight new bounds are the fields `Owners`, `OwnersPaused`, `OwnersRestored`, `Finalizers`, `FinalizersPaused`, `FinalizersRestored`, `Settled` and `Stable`:
-- 30 seconds for steps 18 and 20, which read at once but for what the scale-down leaves to be deleted, and for each pause, its removal, its unpause and the two controllers' reports of both, as the 30 seconds of step 11 hold for the same;
-- 2 minutes and 1 minute for the owner references and the finalizers to come back, Cluster API's [5 minutes](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/ownerreference_helpers.go#L108-L137) and [1 minute](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/finalizers_helpers.go#L98-L101) cut to what a reconcile after an unpause needs;
-- 2 minutes each for steps 22 and 23, Cluster API's.
-The steps take about 4 minutes when nothing is slow: a read of the graph is a list of every kind, a few seconds, each pause and its restore some 10 to 20 seconds, step 22 at least 60 seconds, four intervals of 15, and step 23 exactly 120.
-That is an estimate, not a measurement.
-`TestTheGraphHoldsTheLabelledKindsOfTheNamespaceAndTheSecretsAndConfigMapsAndLodiasTwo`, `TestEveryObjectOfTheGraphHasTheOwnersItsKindWants`, `TestEveryObjectOfTheGraphHoldsExactlyTheFinalizersItsKindWants`, `TestAnActionRunsOnlyOnceBothControllersReportPausedAndTheClusterIsUnpausedAfterItAndBothRunAgain`, `TestAPauseEndsAtItsBoundAndItsUnpauseAtItsOwnWhenTheClusterStopsAnswering`, `TestTheRemovalStopsAtItsFirstFailure`, `TestTheStampsHoldWhatTheProviderWritesAndNotWhatLodiaAndEtcdDruidDo`, `TestSettleReturnsAfterFourReadsInARowThatAgree`, `TestHoldFailsAtTheFirstChangeAndOtherwiseTakesTheWholeWindow`, `TestTheStabilityChecksReadAsOftenAndAsLongAsClusterAPIsDo`, `TestUntilFailsWithTheCauseOfItsEndAndTheReasonOfTheLastCheck` and the tests beside them hold the checks of steps 18 to 23 on fake clients; nothing but a run of the job holds that the steps call them.
+**No artifacts at all:** only an install or a step that fails writes them.
+So the job failed before that or in a unit test, ran out of its whole time, or was cancelled: its log says which.
 
-The `DevCluster` carries the annotation `cluster.x-k8s.io/managed-by`, which Cluster API [reads as an annotation](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/annotations/helpers.go#L38-L41), so that CAPD [leaves it alone](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/infrastructure/docker/reconcilers/devcluster_reconciler.go#L103-L107): otherwise CAPD starts a load balancer, writes its address into the `DevCluster`'s endpoint ([CAPD](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/infrastructure/docker/reconcilers/backends/docker/dockercluster_backend.go#L101-L105)), and the Cluster takes it before the control plane's ([Cluster](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_phases.go#L217-L228)).
-The infrastructure contract [gives](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/infra-cluster.md?plain=1#L475-L490) the rest to whoever manages such an infrastructure, so the suite patches the one field `DevCluster.status.initialization.provisioned` once.
-No assertion reads it.
+## Change how long a step may wait
 
-`TestEveryObjectOfTheTestdataAndOfTheReadmeIsAcceptedByTheCRDOfItsKind` in [`crds_test.go`](crds_test.go) creates every object of the files of `testdata`, rendered at v1.36.4 and at v1.37.0, with dry-run, against the API server of an envtest that has the CRDs of Cluster API and its kubeadm bootstrap provider at the version of `go.mod`, Lodia's and the provider's.
-It creates the `Cluster` and the `LodiaControlPlane` that [`README.md`](../../README.md) shows the same way, and refuses a field that their CRDs do not have.
-`TestEveryObjectOfAManifestIsCreated` creates on a fake client, which applies no schema: a `KubeadmConfigTemplate` with an empty `spec.template.spec` passed them and was refused by [CABPK's CRD](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/config/crd/bases/bootstrap.cluster.x-k8s.io_kubeadmconfigtemplates.yaml#L2331-L2333) at step 7 of the first run of the minor step job.
-No webhook runs under envtest, so what only a webhook refuses is left to the step that creates the object: the first step of each job, and step 7 of the minor step job for `md-1`'s.
-The `DevCluster` and the `DevMachineTemplate` are left out: CAPD's CRDs are in [Cluster API's `test` module](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/go.mod#L1), which this module does not depend on.
-The test skips without `KUBEBUILDER_ASSETS`, as the envtest suite of `internal/controller` does, so that `make e2e`, which runs the package's unit tests without envtest's binaries, skips it.
-Its import of envtest [adds](https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.3/pkg/envtest/helper.go#L24-L31) the `CustomResourceDefinition` to client-go's scheme, which e2e-framework's decoder of the manifests [types by](https://github.com/kubernetes-sigs/e2e-framework/blob/v0.7.0/klient/decoder/decoder.go#L156-L165), in every build of the package, the tagged ones too, so the install decodes the CRDs of its manifests as typed objects, and the suite's client knows that type: `TestTheClientKnowsEveryKindThatTheDecoderOfTheManifestsGivesAType` fails a client that does not know a kind the decoder gives a type.
+Each wait has a bound, in `bounds_test.go`, `upgrade_test.go` or `minor_test.go`.
+The bounds of a job have to fit into three times, the next always larger, and **nothing checks this**:
 
-## The upgrade test
+1. the sum of the job's bounds, with the install and the dump;
+2. `E2E_TIMEOUT` of the target in the `Makefile`, with 2 minutes more for the calls between the waits;
+3. `timeout` of the job in `ci.yml`, with 10 minutes more for what is not the test.
 
-`make e2e-upgrade` runs `TestTheProviderUpgradesFromThePreviousRelease` alone, with `-run` and the build tags `e2e` and `upgrade`, on the kind cluster `capl-e2e-upgrade` that it creates and deletes as `make e2e` does its own; CI runs it as the job `e2e-upgrade`, on every pull request and every push to `main`, beside the job `e2e`.
-The tags split the tests: `join_test.go` is behind `e2e` and neither `upgrade` nor `minor`, `upgrade_test.go` and `lodia_upgrade_test.go` behind both `e2e` and `upgrade`, `minor_test.go` behind `e2e` and `minor`, and `suite_test.go`, `install_test.go` and `steps_test.go`, which hold the install and the steps that the three tests share, behind `e2e`.
-`lodia_join_test.go`, behind `e2e` and not `upgrade`, gives the install the tree's build for the join test and for the minor step test, and `lodia_upgrade_test.go` the release and the tree's build.
-It is a job of its own, and not a step of the join test or a test on its cluster:
-- the join test's Cluster is made by the tree's build that `Init` installs, and an upgrade from a release needs the release running when the Cluster is made, so installing the release there would leave the tree's `Init` and its creation of the `ControlPlane` and the Secrets untested ([the decision](../../docs/decisions/e2e-on-a-named-cluster.md));
-- a management cluster holds one instance of the provider, which clusterctl's upgrade [checks](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader.go#L376-L380), so the release could follow the join test on its cluster only after a `clusterctl delete` and an `Init` of the release, a downgrade that no user runs, and the two tests would depend on their order;
-- Cluster API runs each of its upgrade specs on a management cluster of its own, a [kind cluster](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/e2e/clusterctl_upgrade.go#L283-L296) or a workload cluster made into one.
+## Move a version
 
-The unit tests of the package run in `make verify` and in the join job, so the upgrade job leaves them out and its bounds need no time for them.
-`TestATargetThatRunsOneTestRunsATestThatItsBuildTagsCompile` holds that the `-run` of the target names a test that exactly one file declares, and that the file's build constraint is the target's `E2E_TAGS`, since `go test` with a pattern that matches nothing passes.
-The three entries of the matrix run on three runners in parallel, and `fail-fast: false` keeps the failure of one from cancelling the others, so the join job keeps its 64 and 74 minutes.
+Versions, checksums and digests stand in [`install_test.go`](install_test.go), but for these:
 
-### What it installs
+| What | Where |
+|---|---|
+| Lodia | `go.lodia.io/lodia/api` in both `go.mod`, and its commit as `LODIA_COMMIT` in the `Makefile` |
+| Cluster API | also in both `go.mod` |
+| kind's node | [`testdata/kind.yaml`](testdata/kind.yaml) |
+| the clusters' Kubernetes | [`testdata_test.go`](testdata_test.go) |
+| agnhost, the workload | [`scale_test.go`](scale_test.go) |
+| ko | the `Makefile` and [`tool_test.go`](tool_test.go) |
+| kustomize | the `Makefile` |
+| Helm | [`ci.yml`](../../.github/workflows/ci.yml) |
+| the release that `e2e-upgrade` starts from | [`test/pin`](../pin/previous-release.yaml), after [each release](../../CONTRIBUTING.md#release-a-version) |
 
-Cert-manager, Lodia and etcd-druid, Cluster API, its kubeadm bootstrap provider and CAPD are as under "What it installs".
-The provider is the release that [`test/pin/previous-release.yaml`](../pin/previous-release.yaml) names, `Init`ed as `lodia:<version>`, beside the tree's build, which goes into the repository under `v<major>.<minor>.99` as before and is built into the kind cluster by the same `make release-components`:
-- the pin holds the version and the sha256 of the release's `control-plane-components.yaml` and `metadata.yaml`; the suite downloads each from the GitHub release, as it does Cluster API's, checks it against the sum and keeps it in `work/e2e/<cluster>/<version>`, and refuses a file with another sum;
-- the components name the image by its digest, which the kind node pulls from ghcr.io without credentials ([releases-through-clusterctl](../../docs/decisions/releases-through-clusterctl.md)), so the sum of the file pins the image, and `requireDigests` takes a reference that carries its digest as it is, where it wants a table entry for every other;
-- the repository holds the release under `control-plane-lodia/<version>/` beside `v<major>.<minor>.99`, and clusterctl ranks `v<major>.<minor>.99` above the release for `latest` ([versions](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/repository_versions.go#L116-L128)), so what the join job reads as `latest` stays the tree's;
-- the clusterctl variables are the join job's, `LODIA_KUBEADM_BOOTSTRAP_SA_NAMESPACE` and `LODIA_KUBEADM_BOOTSTRAP_SA_NAME`, and the install fails before it starts when the environment sets a variable that the release's components reference, as for the other components.
+```sh
+go run github.com/google/go-containerregistry/cmd/crane@v0.22.1 digest <image>
+```
 
-Lodia and Cluster API stay at the tree's pins whatever the release was built against: a release that does not run on the tree's Lodia fails the install or the steps before the upgrade, since `Init` waits for the Deployment to be `Available` ([the wait](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/installer.go#L127-L175)), which the manager's `readyz` ping reports before it reconciles anything.
-The pin moves by hand, in a pull request after each release is published, since the sums exist only then: [CONTRIBUTING](../../CONTRIBUTING.md#release-a-version) says how, and `make release-check` refuses a tag while the pin is not the newest published release below it.
-`make verify` also downloads the release's components once, into `work/pin`, and compares them with the render of `config/default` ([`test/components`](../components/upgrade.go)): that names in seconds a cluster-scoped object that clusterctl's upgrade would leave behind, a binding whose `roleRef` it would fail on, a CRD version it would stop serving, with `served: false` as well as a version it drops, and the storage version of the release it would drop, which the job shows on real objects.
+Cluster API has a checksum for `metadata.yaml`, too.
+The two versions of Kubernetes in `e2e-minor` have to be neighbours that Lodia runs, with images that [CAPD knows](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/infrastructure/kind/mapper.go).
 
-### The steps
+## Why it is done this way
 
-The steps are numbered here apart from the join test's, which is named where one is meant.
-The first six are the join test's apply, its steps 1, 4 and 6, the `Machine` of its step 5 and its step 9, under the release, and the others follow:
+The install:
 
-1. The objects of `testdata` at the release's tag, which the job's checkout fetches with every tag, are applied in `capi-join`, and the `DevCluster` is marked provisioned.
-2. `Cluster` `ControlPlaneInitialized`.
-3. kindnet is applied in the tenant through `<cluster>-kubeconfig`.
-4. The `Machine` is `Running` with a `nodeRef`.
-5. The tenant's Node has the `DevMachine`'s `providerID`, has lost the `uninitialized` taint and is `Ready`.
-6. `Cluster` `Available`.
-7. The inventory says the release's version and the manager of the Deployment runs the image that the release's components name, and the suite reads what the new manager has to leave as it is: the Deployment's and the grant's binding's UIDs, the UIDs of the `LodiaControlPlane`, Lodia's `ControlPlane` and the two copied Secrets, the `Machine`'s UID and `nodeRef`, and the time of the last transition of `Available` on the `Cluster` and on the `LodiaControlPlane`.
-8. `clusterctl upgrade apply --control-plane lodia:v<major>.<minor>.99`, as `ApplyUpgrade` with `WaitProviders`: the `Deployment` is `Available` within clusterctl's 2 minutes.
-9. The inventory says the tree's version, the Deployment has a new UID and runs the image that the tree's components name, and a SubjectAccessReview still finds `get` alone for the kubeadm bootstrap provider, as after the install.
-10. The grant's binding has the UID of before the upgrade.
-11. The Lease `controlplane.lodia.io` is held by a pod that a ReplicaSet of the new Deployment controls.
-12. With the `Cluster` paused and nothing else done, `Paused` is `True` on the `LodiaControlPlane` and then, after the unpause, `False`, and the `Cluster`'s `Available` is recomputed, as in step 11 of the join test.
-13. The `LodiaControlPlane`, Lodia's `ControlPlane`, `<cluster>-kubeconfig` and `<cluster>-ca` have the UIDs of before the upgrade, the two copies hold Lodia's bytes as in step 3 of the join test, neither `Ready` nor `Available` of the `LodiaControlPlane` has the reason `CopyOfAnotherObject`, and the `Available` of the `Cluster` and of the `LodiaControlPlane` has the time of last transition of before the upgrade.
-14. The `Machine` has the UID and the `nodeRef` of before the upgrade, the tenant is opened again from `<cluster>-kubeconfig` as the provider holds it now and answers a list of its Nodes, and the Node is `Ready` with the `DevMachine`'s `providerID`.
-15. The objects of the graph stop changing, as in step 22 of the join test.
-16. They stay as they are for 2 minutes, as in step 23.
-17. Deleting the `Cluster` removes what the old manager made, as in step 24.
+- **The build under test is `v<major>.<minor>.99`**, so that clusterctl takes it for newer than every release.
+- **cert-manager is marked as installed by somebody else**, or clusterctl would install its own.
+- **The creates after it are tried for a minute:** a webhook can be `Available` before its certificate is there.
+- **The management cluster runs `OwnerReferencesPermissionEnforcement`**, which refuses an owner reference if the writer may not set the owner's finalizers.
+  Some platforms run it, and the provider's rights have to be enough there.
 
-The reasons for the checks:
-- clusterctl deletes the namespaced objects of the provider and the ServiceAccount among them, and keeps the CRDs, the Namespace, the inventory and every cluster-scoped object whose name does not start with the provider's namespace and a dash ([delete](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/components.go#L153-L199)), which are all five ClusterRoles and ClusterRoleBindings of the render, the grant's among them, and the custom resources of CRDs that carry the provider label, which it does not [list](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/proxy.go#L250-L268); it installs into the namespace of the inventory, so a Namespace that the tree renames leaves nothing behind ([the target namespace](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader.go#L365-L368));
-- it creates each object or merge-patches it over what is there ([create](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/components.go#L95-L131)), so the CRDs and the five keep their UIDs and take every field that the tree sets, while a label, an annotation or a field that a release drops stays, since a [JSON merge patch](https://www.rfc-editor.org/rfc/rfc7386#section-2) leaves what it does not name ([`client.Merge`](https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.3/pkg/client/patch.go#L34-L36)), and a binding whose `roleRef` changes fails the upgrade;
-- no storage migration runs for a provider's CRDs, since clusterctl's migrator [serves](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/cert_manager.go#L298-L305) cert-manager alone, so the storage version of the release has to stay listed, served or not, since the API server converts through every version of `spec.versions` ([converter](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiextensions-apiserver/pkg/apiserver/conversion/converter.go#L58-L62)) and refuses a CRD whose `status.storedVersions` names a version that is not listed ([validation](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/validation/validation.go#L263-L287)); a version that was served has to stay served for another reason, that clusterctl [counts](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader.go#L661-L677) a version that stops being served, `served: false` included, and [refuses](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader.go#L642-L657) the upgrade where a ClusterClass names it;
-- the `readyz` of the manager is a ping, so clusterctl, which waits for the Deployment to be `Available` when the call sets `WaitProviders` and otherwise does not ([the flag](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/cmd/upgrade_apply.go#L92-L93)), returns before the new manager leads: the old manager keeps its Lease, since the manager sets no `LeaderElectionReleaseOnCancel`, and the new one waits out the lease that the old manager's record names, 1 minute from the duration in [`main.go`](../../cmd/cluster-api-provider-lodia/main.go), counted from its first read of the record and not from its own duration ([the check](https://github.com/kubernetes/client-go/blob/v0.37.3/tools/leaderelection/leaderelection.go#L485-L494), [the lease](https://github.com/kubernetes/client-go/blob/v0.37.3/tools/leaderelection/leaderelection.go#L548-L554)), and then up to 11 seconds more, a retry period of 5 jittered by a factor of 1.2 ([the loop](https://github.com/kubernetes/client-go/blob/v0.37.3/tools/leaderelection/leaderelection.go#L259-L274), [the factor](https://github.com/kubernetes/client-go/blob/v0.37.3/tools/leaderelection/leaderelection.go#L72), [`Jitter`](https://github.com/kubernetes/apimachinery/blob/v0.37.3/pkg/util/wait/wait.go#L92-L98));
-- the holder of the Lease is the pod's host name, which is its name, and a UUID ([source](https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.3/pkg/leaderelection/leader_election.go#L93-L97)), and the old pod can still be terminating, for its 10 seconds of grace ([`manager.yaml`](../../config/manager/manager.yaml)), when the old Deployment reports no replica, so this test's step 11 orders the pause after the new manager;
-- the pause cycle shows the new manager reconciling the same `LodiaControlPlane`: its writes are where the tree's schema first meets an object that the release wrote;
-- the times of last transition of `Available` are kept by anything that does not flap: a poll could miss a flap, the time cannot;
-- Cluster API checks the same of its own upgrade, [no unexpected rollouts](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/e2e/clusterctl_upgrade.go#L677-L679) and [the resourceVersions stable](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/e2e/clusterctl_upgrade.go#L746-L753) after the last upgrade, so a new manager that rewrites what the old one wrote fails steps 15 and 16 when what it writes brings its own pass back, Lodia's `ControlPlane` or the `LodiaControlPlane`: a copied Secret is not watched, the sync period of 10 minutes ([`main.go`](../../cmd/cluster-api-provider-lodia/main.go)) does not come round in the hold, and the passes stop;
-- step 13 compares the copies with Lodia's bytes, so a copy that does not authenticate fails there, and step 14 holds Cluster API's and Lodia's side of the same, as step 10 does for clusterctl: with step 13 in place nothing in the tree can fail step 14, since a copy equal to Lodia's authenticates and no change of the provider rolls the `MachineDeployment` out;
-- the `CopyOfAnotherObject` check of step 13 cannot fail while the provider refuses a copy before it pauses ([`lodiacontrolplane.go`](../../internal/controller/lodiacontrolplane.go), `refuseCopy` before `EnsurePausedCondition`): a manager that stamps the UID annotation differently never writes `Paused`, so it fails step 12, and the check guards against a change of that order;
-- the suite's `LODIA_*` variables equal the defaults in the manifest, so the job cannot tell a variable that clusterctl processed from the default that [`docs/README.md`](../../docs/README.md#variables) warns of; `TestTheRepositoryIsWhatClusterctlReadsBack` holds that clusterctl fills the variables from the configuration at an explicit version, and [`test/components`](../components/main.go) holds the provider's own with explicit values.
+The cluster:
 
-What the test holds today is clusterctl's mechanics and the adoption of the release's objects by a new pod; its reach grows with every change of the manifests, the CRDs and the controller on `main`.
-A call that clusterctl's own proxy answers and the suite's [Proxy](../clusterctlproxy/proxy.go) refused, `ListResources`, is the Proxy's now, listing as clusterctl's does but through the context of the call, which clusterctl's discovery takes none of ([the call](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/proxy.go#L211-L314)).
-It retries each read as clusterctl's own proxy does, nine tries over about 15 seconds, on the call's context, so that the retries end with it and the `Upgrade` bound holds ([the read backoff](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/client.go#L299-L310)).
+- **The `DevCluster` is annotated with `cluster.x-k8s.io/managed-by`, and the suite marks it as provisioned.**
+  Otherwise CAPD would start a load balancer, and the `Cluster` would take that one's endpoint.
+- **The `LodiaControlPlane` sets `conntrack.maxPerCore` to 0**, since kube-proxy cannot set the kernel's limit from a container.
 
-### The bounds
+In `e2e`:
 
-The upgrade has a set of bounds of its own, `upgradeBounds` in [`upgrade_test.go`](upgrade_test.go), and the job's `-timeout` and `timeout-minutes` leave room for `suiteBounds`, the install's and the dump's, and for these:
+- **The move ends when clusterctl logs what blocks it.**
+  Left alone it would wait for six minutes.
+- **Every unpause first waits until both controllers report the pause.**
+  Otherwise the `Paused` of before would pass for the one of after.
+- **The Deployment is made while there is one worker**, so that its pod is there without a `nodeSelector`, and can move when the worker is drained.
+- **`deletion.order: Oldest`** picks the same `Machine` as the annotation does, which the MachineSet may not have read yet.
+- **The check of the drain reads events.**
+  If `externalManagedControlPlane` were wrong, the `Machine` would go all the same, without a drain and with its Node left behind.
+- **The suite opens the tenant anew from the Secret.**
+  Cluster API keeps the connection that it has, so a broken kubeconfig would not show.
+- **The owner references of `ControlPlane`, `Etcd` and the copied Secrets are never taken away**, because the provider does not adopt [what nobody controls](../../docs/decisions/objects-of-another-controller-are-left-alone.md).
+- **What Lodia and etcd-druid write does not count as a change**, when the suite looks whether the objects stand still.
+  etcd-druid writes its status every 15 seconds.
 
-| field | bound | what it covers |
-|---|---|---|
-| `Apply`, `Initialized`, `Kindnet`, `Running`, `Ready`, `Available` | 1, 4, 1, 3, 3 and 1 minutes | steps 1 to 6, the join test's waits under the release |
-| `Upgrade` | 4 minutes | the scale-down of the old Deployment, up to about 84 seconds, the deletes and creates, and the 2 minutes of `WaitProviders` inside |
-| `Leader` | 2 minutes | the lease's minute, up to 11 seconds of retry after it, and the new pod's start |
-| `Paused` | 30 seconds | the pause cycle of step 12; its unpause keeps `unpauseBound` |
-| `Settled`, `Stable` | 2 and 2 minutes | steps 15 and 16, Cluster API's |
-| `Deleted` | 3 minutes | step 17 |
+In `e2e-upgrade`:
 
-The steps take about 12 minutes after the install, an estimate and not a measurement.
-The release's image comes from ghcr.io, which the suite's pulls of quay.io, registry.k8s.io and gcr.io did not include; the pull is inside `Init`'s wait for the Deployment, and the digest fixes what comes.
-`TestEachTargetThatRunsTheSuiteCreatesAClusterOfItsOwnThatTheGuardAccepts` holds that the targets share no cluster and no directory and that `make -n` of each runs the suite once, through no prerequisite and no recursive make besides its own line.
-`ApplyUpgrade` is among the calls whose timeouts the Proxy's and the suite's tests hold: `TestEveryCallAgainstAClusterThatDoesNotAnswerEndsWithinItsBoundAndOneDiscoveryTimeout`, `TestTheClusterctlClientEndsItsCallsAtTheSuitesTimeouts` and `TestTheClusterctlClientsRequestsAskForTheirOwnTimeouts`.
-The checks of steps 7 to 14 are plain functions that `upgraded_test.go` holds on fake clients; nothing but a run of the job holds that the steps call them.
+- **It waits for the new pod to hold the Lease.**
+  clusterctl is done earlier, and the old manager's Lease has to run out first, which takes a minute.
+- **The cluster is made from the last release's own testdata**, at its tag.
+- **It compares the times at which `Available` last changed**, since a look every few seconds could miss a change.
 
-A failed upgrade leaves the provider scaled down or deleted, so the deletion of step 17 cannot pass; the dump still runs, and `make e2e-upgrade` removes the containers and the cluster.
-It writes to `work/e2e/capl-e2e-upgrade/artifacts`, which CI uploads as `e2e-upgrade-artifacts`.
+In `e2e-minor`:
 
-## The minor step test
-
-`make e2e-minor` runs `TestAMinorStepHoldsNewWorkersUntilLodiaRunsIt` alone, with `-run` and the build tags `e2e` and `minor`, on the kind cluster `capl-e2e-minor` that it creates and deletes as `make e2e` does its own; CI runs it as the job `e2e-minor`, on every pull request and every push to `main`, beside the jobs `e2e` and `e2e-upgrade` ([the decision](../../docs/decisions/e2e-on-a-named-cluster.md)).
-`minor_test.go` is behind `e2e` and `minor`; the checks that it calls are in [`stepped_test.go`](stepped_test.go), which has no tag and holds them on fake clients, as `upgraded_test.go` does for the upgrade test.
-It is a job of its own, and not a step of another test:
-- the join test would start its Cluster at v1.36.4, so its fresh join would no longer be at the newest minor, and the step would lengthen the job that sets CI's wall time;
-- the upgrade test's Cluster is made by the release, and a failed provider upgrade leaves the provider scaled down or deleted, so a minor step could not run behind it.
-
-No other test holds this.
-The envtest suite runs neither Lodia nor Cluster API's controllers, so it holds the copy of a fake Lodia status and that an edit of `spec.version` leaves `status.versions` alone ([`TestTheVersionIsLodiasAndFollowsItPastTheFirstCopy`](../../internal/controller/report_test.go)), and the join test reads the version once, at creation.
-A provider that copied Lodia's `status.target.version`, which moves before the parts roll ([the target](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L10-L17), [the steps](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L18-L34)), would let a worker of the new minor join an API server of the old one.
-
-### What it installs
-
-Everything of the join job, under "What it installs": the tree's build of the provider through `Init`, and a class, `e2e-capi` in [`testdata/cluster.yaml`](testdata/cluster.yaml), with no backup store, and a `LodiaControlPlane` with no `maintenance`.
-The Cluster and `md-0`, one replica, are rendered from `testdata/cluster.yaml` and [`testdata/workers.yaml`](testdata/workers.yaml) with the variable `KUBERNETES_VERSION` at v1.36.4, which the join and the upgrade tests set to v1.37.0; `md-1`, one replica, from [`testdata/workers-next.yaml`](testdata/workers-next.yaml) at v1.37.0.
-A new bound is a field of `minorBounds`, as the join test's are of `bounds`.
-
-### The steps
-
-The steps are numbered here apart from the join test's.
-The first six are the join test's apply, its steps 1, 4 and 6, the `Machine` of its step 5 and its step 9, with the Cluster at v1.36.4 and the kubelet's version asserted:
-
-1. The objects of [`testdata`](testdata) are applied in `capi-join`, and the `DevCluster` is marked provisioned.
-2. `Cluster` `ControlPlaneInitialized`.
-3. kindnet is applied in the tenant through `<cluster>-kubeconfig`.
-4. The `Machine` of `md-0` is `Running` with a `nodeRef`.
-5. Its Node has the `DevMachine`'s `providerID`, has lost the `uninitialized` taint, is `Ready` and runs kubelet v1.36.4.
-6. `Cluster` `Available`.
-7. `LodiaControlPlane.spec.version` is patched to v1.37.0, `md-1` is created, and the wait that follows ends once the `LodiaControlPlane`'s `status.versions` says v1.37.0, as long as no read of a poll breaks the rules under "The reads of step 7"; Lodia's step runs its preflight, the rehearsal on a copy of the tenant, the `Backup` and then the components ([the step](https://github.com/lodia-io/lodia/blob/4bb6047b2c8222d7566f8fd64e96214a4ce2c838/docs/decisions/rehearse-a-minor-step.md?plain=1#L8-L12)).
-8. The `Machine` of `md-1` is `Running` with a `nodeRef`.
-9. Its Node has the `DevMachine`'s `providerID`, has lost the `uninitialized` taint, is `Ready` and runs kubelet v1.37.0.
-10. The tenant is opened again from `<cluster>-kubeconfig` as the provider holds it now, and the `Machine` of `md-0` has the UID and the `nodeRef` it had, and is `Running`; its Node is `Ready` and runs kubelet v1.36.4 through that tenant; the `Cluster` and the `LodiaControlPlane` are `Available`.
-11. Deleting the `Cluster`, once the etcd claim and the two copied Secrets exist and exactly two containers are labelled for the `Cluster`, removes the `LodiaControlPlane`, Lodia's `ControlPlane`, the etcd claim, the two Secrets and both workers' containers.
-
-The `Cluster`'s `Available` is read before `md-1` exists, in step 6, and after its `Machine` is up, in step 10, and not in between, since it is not `True` while `md-1` has no `Machine`: a MachineDeployment is available only with its replicas less `maxUnavailable` ([MachineDeployment](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machinedeployment/machinedeployment_status.go#L162-L170)), and the `Cluster`'s `Available` takes `WorkersAvailable` ([the gates](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_status.go#L1167-L1176)).
-The edit comes after the Node is `Ready` and the `Cluster` `Available`, since a minor step waits for `status.nodes`, which Health writes once it lists the tenant's nodes, every 30 seconds ([the preflight](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/internal/controller/lifecycle/decide.go#L440-L462), [Health](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L112)).
-
-### The reads of step 7
-
-The `LodiaControlPlane` copies Lodia's `status.kubernetes.version`, the oldest version of the API server, the controller manager, the scheduler and the addons, which moves once the last of them is done and in the same write that removes `status.kubernetes.upgrade` ([the version](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L16-L17), [the status](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/internal/controller/lifecycle/decide.go#L134-L136), [the fields](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/api/v1alpha1/controlplane_types.go#L942-L956)).
-Each poll of the wait reads in this order: it lists the `Machine`s of `md-1`, then reads the `LodiaControlPlane`, then Lodia's `ControlPlane`.
-- A `Machine` of `md-1` while the `LodiaControlPlane` read after it says v1.36.4 fails the step.
-  The MachineSet creates a `Machine` only while no entry of `status.versions` is below `spec.version` ([the check](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_preflight.go#L185-L196), [upgrading](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/internal/contract/controlplane.go#L295-L353)), and the copy only moves forward, so a `Machine` that exists before the copy read after it says v1.37.0 was created under an upgrade.
-- A `LodiaControlPlane` of v1.37.0 while Lodia's `ControlPlane` read after it still has `status.kubernetes.upgrade` or a part that does not run v1.37.0, among `status.components.apiServer`, `controllerManager`, `scheduler` and `status.addons`, fails the step.
-  Lodia's report only moves forward as well, so a read made after the copy shows at least what the copy was made from.
-  A provider that copies a version that runs ahead of Lodia's report by more than a poll fails here: `spec.version`, `status.target.version` and `status.components.apiServer.version` do ([the steps](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L18-L34)).
-  A copy of the controller manager's or the scheduler's version may pass, since Workloads renders both at `status.components.apiServer.version` and Tenant renders the addons at the oldest of the three components ([the renderers](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L12-L14)), so it runs ahead of `status.kubernetes.version` only from the later of the two reports to the apply of the addons, and the step sees it only when a poll falls in that window.
-- The MachineSet of `md-1` has to say once that the control plane is upgrading: its `ScalingUp` names `ControlPlaneIsStable` and "is upgrading" ([the message](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_controller_status.go#L110-L174), [the check](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_preflight.go#L195)).
-  The absence of a `Machine` alone would also be that of a MachineSet that scales up nothing, so this is the positive proof of the hold.
-  The message is Cluster API's text, so a bump that changes it fails every run.
-- A failure of the wait carries what the last poll read: the version the `LodiaControlPlane` reports, the parts of Lodia's `ControlPlane` that are behind, and its `Progressing`, which says why a step waits ([Progressing](https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L117)).
-
-A read that breaks a rule ends the wait from inside its check, with the violation kept, and the step fails after the wait, so the waits stay plain `until`s on fields of `minorBounds`.
-No sleep and no window of its own is needed: the hold lasts as long as the roll, and a poll comes every 2 seconds.
-The MachineSet comes back to the hold every 15 seconds ([the requeue](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_controller.go#L1061-L1073), [the period](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_preflight.go#L44-L46)) and watches no control plane ([the watches](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_controller.go#L157-L179)), so `md-1`'s `Machine` comes up to 15 seconds after the version is reported.
-The `Ready` of the `LodiaControlPlane` may read `Unknown` with `LatestGenerationNotObserved` between the edit and Lodia's next report ([`report`](../../internal/controller/lodiacontrolplane.go)): the step logs each change of it and asserts nothing of it.
-
-### Why `md-1`, and why these versions
-
-- A scale-up of `md-0` would prove nothing: from the edit on, the kubeadm check holds new `Machine`s of v1.36.4 for good, during the roll and after it, since it wants the control plane's minor ([the check](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_preflight.go#L217-L235)).
-  `md-1` at v1.37.0 is held by the Kubernetes check before the edit ([the check](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_preflight.go#L201-L215)), by `ControlPlaneIsStable` alone during the roll, and by nothing after it.
-- The running worker is left alone: `md-0`'s template does not change, so nothing rolls it out, and Lodia moves kube-proxy, CoreDNS and konnectivity-agent onto its Node without waiting for them and counts its kubelet as outdated ([the steps](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/decisions/upgrades-and-maintenance-windows.md?plain=1#L31-L34), [`status.nodes`](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L112)).
-- v1.36.4 to v1.37.0 are two minors of Lodia's table ([the table](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/internal/versions/versions.go#L36-L40)), and a v1.36 kubelet under a v1.37 API server is inside the skew that Lodia's preflight and Cluster API's Kubernetes check apply ([Lodia](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/internal/controller/lifecycle/decide.go#L456-L462), [Cluster API](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_preflight.go#L201-L215)).
-  A pin of Lodia whose table lacks v1.36 leaves the Cluster at step 2 with `Unsupported` in `Progressing` ([the condition](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L148)), and the pair then moves to the two newest minors.
-- CAPD takes a worker's image from the `Machine`'s version ([the create](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/infrastructure/docker/internal/docker/machine.go#L224-L250)), from the digests that its mapper holds for both versions ([the mapper](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/infrastructure/kind/mapper.go#L84-L94)); a patch it has no digest for gets a bare tag ([`GetMapping`](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/infrastructure/kind/mapper.go#L643-L690)), so the pair stays on mapped patches and needs no `customImage`.
-  The mapper is in CAPD's release, whose manager the suite pins by digest.
-- A class without a backup store holds nothing: the `Backup` reports `NoBackupStore` on its first pass, before any credential is read, and Lifecycle moves the target on it once the rehearsal has passed ([the report](https://github.com/lodia-io/lodia/blob/4bb6047b2c8222d7566f8fd64e96214a4ce2c838/internal/controller/datastore/backup.go#L195-L198), [the target](https://github.com/lodia-io/lodia/blob/4bb6047b2c8222d7566f8fd64e96214a4ce2c838/internal/controller/lifecycle/decide.go#L529-L531), [the step](https://github.com/lodia-io/lodia/blob/4bb6047b2c8222d7566f8fd64e96214a4ce2c838/docs/decisions/rehearse-a-minor-step.md?plain=1#L9)).
-  The suite sets no `maintenance`: patch updates are off by default ([the field](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/docs/api/controlplane.md?plain=1#L56)), and on they would start the tenant above `spec.version` ([a version in status](../../docs/README.md#a-version-in-status)).
-
-### The bounds
-
-`minorBounds` in [`minor_test.go`](minor_test.go), with `suiteBounds`, are what the job's `-timeout` and `timeout-minutes` leave room for:
-
-| field | bound | what it covers |
-|---|---|---|
-| `Apply`, `Initialized`, `Kindnet`, `Running`, `Ready`, `Available` | 1, 4, 1, 3, 3 and 1 minutes | steps 1 to 6, the join test's waits at v1.36.4; the image of v1.36.4, which the mapper names without a registry, so that docker pulls it from Docker Hub, is pulled inside `Running`, which no run has measured |
-| `Stepped` | 5 minutes | step 7, from the edit to the version the `LodiaControlPlane` reports, the rehearsal included (about 54 s in CI against Lodia at 4bb6047, 42 s against 6706d74), with Lodia's parts, which Lodia's own job waits for up to 10 minutes each ([the waits](https://github.com/lodia-io/lodia/blob/acd22a74f49f3c0a898deee8d1a960ca78ccc746/test/e2e/upgrade_test.go#L182-L205)) |
-| `NextRunning`, `NextReady` | 3 and 3 minutes | steps 8 and 9, as `Running` and `Ready`, with up to 15 seconds of requeue before the `Machine` |
-| `Kept` | 1 minute | step 10 |
-| `Deleted` | 3 minutes | step 11 |
-
-`TestEachTargetThatRunsTheSuiteCreatesAClusterOfItsOwnThatTheGuardAccepts` holds that the three targets share no cluster and no directory.
-About 6 minutes of test after the install is an estimate, not a measurement.
-
-The checks of steps 5 to 10 are plain functions that `stepped_test.go` holds on fake clients: `TestAMinorStepIsHeldOrBrokenAsTheOrderedReadsOfEachPollSayAndTheHoldIsSeenOnce` holds the rules of step 7 on a script of what each read finds, with the order of the reads, `TestAPollListsTheMachinesThenReadsTheCopyThenLodiasReport` and the tests beside it.
-Nothing but a run of the job holds that the steps call them, and for step 7's verdict only a throwaway run against a broken provider does, since the verdict returns nil for a provider that follows the rules, called or not.
-It writes to `work/e2e/capl-e2e-minor/artifacts` on failure, which CI uploads as `e2e-minor-artifacts`.
-
-## On failure
-
-The suite writes to `work/e2e/<E2E_CLUSTER>/artifacts`, and CI uploads it: the objects above with their conditions and Lodia's `Etcd`, the metadata of the Secrets and ConfigMaps of `capi-join`, without data or annotations, and of the CRDs, the pods, logs and events of cert-manager, of the managers of Cluster API, CAPD, Lodia and the provider, and of the control plane in `capi-join`, through `<cluster>-kubeconfig` once it exists the tenant's Nodes, DaemonSets, Deployments and ReplicaSets, and the pods and events of `kube-system` and `default`, and from the worker container `journalctl -u kubelet -u containerd` and `crictl ps -a`.
-`make e2e` empties the directory before it starts.
-A cancelled job and a `go test` timeout leave no artifacts, since the test binary writes them and neither lets it finish.
-The job's bounds, the install's and the dump's among them, add up to less than `-timeout`, with two minutes over for the calls between the waits, and `-timeout` to less than the job's `timeout-minutes`, with ten minutes over for what the job spends outside the test binary: its steps before `make e2e`, the runner's disk among them, the build, `go test`'s minute of grace, and the removal of the containers and the cluster, so that a step's own bound fails first.
-A new or longer bound raises `E2E_TIMEOUT` of its target in the `Makefile` and `timeout` of its entry in the matrix of `ci.yml` by hand, and a bound that outgrows them shows as a cut-off run, which writes no artifacts.
-A request to the tenant has a timeout of its own, 30 seconds in the steps and an eighth of the dump's 30 seconds for the tenant in the dump, since controller-runtime's REST mapper [discovers](https://github.com/kubernetes-sigs/controller-runtime/blob/v0.25.3/pkg/client/apiutil/restmapper.go#L285) without the request's context, and a tenant that does not answer would hold a step or the dump past its bound.
-The dump stops listing the tenant once its bound has passed.
-The dump's requests to the kind cluster, the pods' logs among them, have a timeout of 10 seconds for the same reason, and the dump stops listing once its own bound has passed, so a kind cluster that does not answer ends it at most one discovery after its bound.
-The pods' logs go last, after the tenant: a kubelet that does not answer holds every log request to that timeout, in each container, and would leave the tenant nothing.
-The dump reads the worker containers first, within 30 seconds of their own, since `docker` does not depend on the API server: a kind cluster that does not answer uses what remains of the dump's 2 minutes and would leave them nothing, and a `docker` that hangs ends at the 30 seconds and leaves the kind cluster and the tenant the rest.
-The install's and the steps' client for the kind cluster has a timeout of 75 seconds on every request, creates included.
-That is above the 60 seconds after which kube-apiserver [answers](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/server/config.go#L453) a request that is not long-running, and it [ignores](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/endpoints/filters/request_deadline.go#L81-L89) a longer `timeout` query, so the client never cuts a call that the server would answer: a create waits for the webhooks of its object, 30 seconds for cert-manager's, inside those 60.
-Its discovery has a timeout of 10 seconds, through a REST mapper of its own, since the mapper discovers without the request's context.
-clusterctl's own proxy gives requests and discovery one timeout of 30 seconds, and loads `KUBECONFIG` and `~/.kube/config` with their current context where a call names no kubeconfig, as an empty `FromKubeconfig` of a move does.
-The suite gives clusterctl a [Proxy of its own](../clusterctlproxy/proxy.go) instead, over the rest config of the guarded kubeconfig and with the client's two timeouts, for both ends of every call; the factory refuses a kubeconfig that the Proxy would ignore.
-`TestEveryCallAgainstAClusterThatDoesNotAnswerEndsWithinItsBoundAndOneDiscoveryTimeout` in that package fails a Proxy without the discovery mapper, which overshoots by the request timeout in a `Move`, an `Init` and an `ApplyUpgrade` against a cluster that answers its version and never its discovery, and a call that falls back to `KUBECONFIG` and so asks the cluster of the rest config nothing.
-`TestEveryClusterClientTheFactoryMakesReachesTheClusterOfTheRestConfig` holds that the client the factory makes for either end of a move, the one that names no kubeconfig and the one that names the Proxy's, reaches the rest config's cluster with its request timeout, under a `KUBECONFIG` that names another.
-`TestEveryClusterctlClientIsBuiltThroughTheFactory` fails, outside the Proxy's [`proxy.go`](../clusterctlproxy/proxy.go) and the trap's [`trap_test.go`](../clusterctlproxy/trap_test.go), which builds clusterctl's own proxy to see that the trap holds it, every call into clusterctl's `client` and `client/cluster` packages but for `cluster.InjectProxy` and `cluster.InjectYamlProcessor`, `cluster.GetOwnerGraph`, which makes clusterctl's own proxy from a kubeconfig path, among them, and a walk that reads no Go file in a directory that holds a package of the module.
-`TestNoPackageOfTheDependencyGraphBuildsClusterctlClientsFromAPath` fails, with and without the `e2e` tag, a package of Cluster API's `test/e2e` or `test/framework` in the dependency graph under any import name, since their clients take a kubeconfig path too, and any other package outside the module and clusterctl's own that imports clusterctl's `client` or `client/cluster`.
-Every test outside the suite's tagged files that builds a clusterctl client through the factory, the envtest `Move` among them, first calls [`TrapTheDefaultKubeconfig`](../clusterctlproxy/trap.go), which points `KUBECONFIG` at a kubeconfig of a cluster that never answers and fails the test if that cluster is asked anything, so that a factory that falls back to clusterctl's own proxy fails the tests and does not reach the developer's current context.
-The suite's tagged files, those with the build tag `e2e`, build theirs on the rest config of the cluster that the guard accepted and call no trap.
-`TestTheTrapIsWhatClientGoAndClusterctlsOwnProxyLoadWhereNoKubeconfigIsNamed` holds that client-go's default loading rules and clusterctl's own proxy, with no context and with `Kubeconfig`'s, load the trap's cluster, and `TestTheTrapFailsTheTestOnlyWhenItsClusterIsAsked` that a test that reaches it fails.
-`TestTheClusterctlClientEndsItsCallsAtTheSuitesTimeouts` holds that `Init`, `Move` and `ApplyUpgrade` through the suite's own wiring of the two timeouts end within their bound and one discovery timeout, and `TestTheClusterctlClientsRequestsAskForTheirOwnTimeouts` that the version check and the discovery of an `Init`, and the discovery of an `ApplyUpgrade`, ask for the discovery timeout, and the inventory's request of the one and the Cluster CRD's of the other for the client's.
-A kind cluster that does not answer ends a wait of a step at most one discovery after its bound, and a call between the waits within a discovery, three requests of 10 seconds, and then the 75 seconds.
-A step's context has no deadline, so `docker` ends every call it makes at a bound of its own, 30 seconds, whoever calls it: a `docker` that hangs fails steps 4, 7 and 24 there, and inside the wait of step 24 fails the call, which the next poll repeats.
-The dump's workers have a bound over all their calls besides, which ends the call that is running at its end.
-`TestADockerCallThatHangsEndsAtItsBound` holds the call's bound for a caller without a deadline and for one with a later deadline, and `TestADockerCallThatHangsEndsWithItsCallersContext` an earlier deadline of its caller.
-Go kills a test binary one minute after its `-timeout`, counted from its start, while its own alarm counts from the end of the install.
-CAPD does not retry a failed bootstrap; the output of `kubeadm join` is in the `BootstrapCompleted` condition of the `DevMachine`.
+- **A second MachineDeployment waits, and the first is not scaled.**
+  Cluster API would hold back a new worker of the old version during the step and after it, so that would prove nothing.
+- **Each look reads the `Machine`s first, then the `LodiaControlPlane`, then the `ControlPlane`.**
+  All three only move forward, so in this order a `Machine` that came too early cannot be excused by a version that came after it.
+- **The MachineSet has to say once that the control plane is upgrading.**
+  That no `Machine` comes would also be true of a MachineSet that does nothing.
+  The text is Cluster API's, and may change with its version.

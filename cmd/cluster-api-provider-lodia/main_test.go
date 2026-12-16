@@ -47,7 +47,7 @@ const (
 	ignored group = "ignored by the operator"
 )
 
-var readmeHeadings = map[group]string{
+var docsHeadings = map[group]string{
 	works:   "Fields that work",
 	partly:  "A field that works only as `:9440`",
 	crashes: "Fields that make the manager exit at start",
@@ -410,7 +410,7 @@ func TestTheManifestsVariablesReachTheMetricsServer(t *testing.T) {
 }
 
 func TestTheDocsListTheFieldsInTheGroupsOfTheTable(t *testing.T) {
-	raw, err := os.ReadFile("../../docs/README.md")
+	raw, err := os.ReadFile("../../docs/reference/manager.md")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -424,12 +424,12 @@ func TestTheDocsListTheFieldsInTheGroupsOfTheTable(t *testing.T) {
 		case strings.HasPrefix(line, "- `"):
 			field, _, ok := strings.Cut(line[len("- `"):], "`")
 			if !ok {
-				t.Fatalf("docs/README.md's item %q has no field in backquotes", line)
+				t.Fatalf("docs/reference/manager.md's item %q has no field in backquotes", line)
 			}
 			listed[heading] = append(listed[heading], field)
 		}
 	}
-	for g, heading := range readmeHeadings {
+	for g, heading := range docsHeadings {
 		var want []string
 		for _, f := range managerFields {
 			if f.group == g {
@@ -439,11 +439,11 @@ func TestTheDocsListTheFieldsInTheGroupsOfTheTable(t *testing.T) {
 		slices.Sort(want)
 		got := slices.Sorted(slices.Values(listed[heading]))
 		if diff := cmp.Diff(slices.Compact(want), slices.Compact(got)); diff != "" {
-			t.Errorf("docs/README.md's fields under %q differ from the table's, which says the group %q (-table +docs):\n%s", heading, g, diff)
+			t.Errorf("docs/reference/manager.md's fields under %q differ from the table's, which says the group %q (-table +docs):\n%s", heading, g, diff)
 		}
 	}
 	if !strings.Contains(string(raw), "\n"+severalInstances+"\n") {
-		t.Errorf("docs/README.md does not say %q", severalInstances)
+		t.Errorf("docs/reference/manager.md does not say %q", severalInstances)
 	}
 }
 

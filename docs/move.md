@@ -1,0 +1,67 @@
+# Move and restore
+
+## A cluster does not move
+
+`clusterctl move` takes the objects of Cluster API to another management cluster and deletes them in the old one.
+But the control plane itself, with its etcd, runs in the old one, and would stay behind.
+So the provider [refuses](decisions/hosted-control-planes-do-not-move.md): every `LodiaControlPlane` carries the annotation `clusterctl.cluster.x-k8s.io/block-move`.
+
+Never remove that annotation to get a move through.
+Lodia's `ControlPlane` would stay behind without an owner, and the provider on the other side would refuse the copy.
+
+## After a move that was refused
+
+A move waits about six minutes and fails.
+`--dry-run` does not tell you so beforehand: it succeeds.
+
+It leaves every `Cluster` and `ClusterClass` of the namespace paused, so start them again:
+
+```sh
+kubectl -n demo patch cluster demo --type merge -p '{"spec":{"paused":false}}'
+kubectl -n demo annotate clusterclass standard cluster.x-k8s.io/paused-
+```
+
+A move takes a whole namespace.
+One hosted cluster in it therefore holds back all the others, too.
+
+## A copy is refused
+
+A copy of a `LodiaControlPlane` comes from `clusterctl move --from-directory`, or from a backup of Cluster API's objects.
+The provider builds nothing for it, or it would put an empty cluster in place of yours.
+`Ready` and `Available` then say `CopyOfAnotherObject`.
+
+It knows a copy by the annotation `controlplane.lodia.io/uid`, which holds the UID of the first object.
+
+What to do depends on what you want:
+
+- **The cluster as it was:** restore etcd of the management cluster, which keeps the UIDs, and not single objects.
+- **A new, empty cluster under that name:** remove the annotation.
+  Its CA is a new one, so every old node and kubeconfig is lost:
+
+    ```sh
+    kubectl -n demo annotate lodiacontrolplane demo controlplane.lodia.io/uid-
+    ```
+
+- **Nothing:** delete the copy.
+
+A `Cluster` that GitOps creates again from its manifest is no copy, since the manifest does not hold the annotation.
+
+## A ControlPlane that is gone
+
+If somebody deletes Lodia's `ControlPlane` of a running cluster, the provider does not make it again: that would be an empty cluster.
+`Ready` says `ControlPlaneNotFound`.
+Delete the `Cluster` and create it anew, [from a `Backup`](#start-from-a-backup) if you have one.
+
+## Start from a Backup
+
+Follow [Lodia's guide](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.4/docs/guides/replace.md), with two differences:
+
+- Make and delete clusters by their `Cluster`, and set `restoreFrom` in the `LodiaControlPlane`.
+- Release the new one there, too:
+
+    ```sh
+    kubectl -n demo patch lodiacontrolplane demo-2 --type merge \
+      -p '{"spec":{"restoreFrom":{"release":"Released"}}}'
+    ```
+
+    If you release Lodia's `ControlPlane` instead, `Ready` says `Refused` until you do the same here.

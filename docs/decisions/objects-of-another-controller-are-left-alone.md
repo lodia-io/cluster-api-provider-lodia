@@ -1,36 +1,33 @@
-# The provider leaves alone every object another controller owns, and never rebuilds a ControlPlane that an initialized LodiaControlPlane has lost
+# The provider leaves the objects of others alone, and never makes a lost ControlPlane again
 
 Decided 2026-10-26.
 
 ## Decision
 
-- Before each apply the provider reads the object from the API server, past the cache.
-  When the `ControlPlane`, `<cluster>-kubeconfig` or `<cluster>-ca` exists with another controller, or none, the provider leaves it alone and reports `ObjectsControlledElsewhere`, which names it.
-  It never adopts a predecessor's object.
-- It copies a source Secret only when the `ControlPlane` controls it.
-- Once the `LodiaControlPlane` is initialized, a `ControlPlane` that is gone is not created again: the provider reports `ControlPlaneNotFound` and ends the pass.
-  The apply carries the UID that the read found, so a `ControlPlane` gone in between fails the apply, and the next pass reports it.
-- Deletion leaves a `ControlPlane` of another controller alone.
+- **A `ControlPlane`, `<cluster>-kubeconfig` or `<cluster>-ca` that something else controls, or nothing, is not touched.**
+  The provider reports `ObjectsControlledElsewhere` and never adopts it.
+- It copies a Secret of Lodia's only if its own `ControlPlane` controls that Secret.
+- **Once a cluster was initialized, a `ControlPlane` that is gone is not made again.**
+  The provider reports `ControlPlaneNotFound`.
+- All of this is decided on what the API server says, past the cache.
+  The apply carries the UID that was read, so it fails if the `ControlPlane` went in between.
 
 ## Why
 
-- A `Cluster` that comes from another control plane provider has that provider's objects: Kamaji's own `<cluster>-kubeconfig` and `<cluster>-ca` ([Kamaji][kp-ca]), and the provider reports them as `ObjectsControlledElsewhere` until they go.
-- A predecessor's Secrets that await the garbage collector stay out of the contract's.
-- A cache that lags behind the API server could hide a leftover `ControlPlane` or Secret, so the decisions about another controller's objects are read from the API server.
+- A `Cluster` that had another control plane provider still has that one's Secrets under the same names.
+  The garbage collector may take a while to delete them.
+- The cache may lag behind, and of Secrets it holds only those with Lodia's label.
 
 ## Rejected
 
-- Creating a new `ControlPlane` for an initialized `LodiaControlPlane` whose own is gone — a new one would start with a new CA and an empty etcd, and overwrite `<cluster>-ca` and `<cluster>-kubeconfig`.
+- **A new `ControlPlane` in place of a lost one:** it would have a new CA and an empty etcd, and the provider would write over both Secrets.
+  The cluster would seem to be there while everything in it is gone.
 
 ## Consequences
 
-- An owner reference removed from a `ControlPlane` or a Secret that the provider does not control stays removed: the provider would not put it back, so the e2e's pause checks leave such objects alone ([`test/e2e/README.md`](../../test/e2e/README.md)).
+- If somebody removes the owner reference from the `ControlPlane` or a Secret, the provider does not put it back, and the garbage collector will not delete that object.
+- A deletion leaves a `ControlPlane` of something else in place.
 
 ## Code
 
-- `internal/controller/lodiacontrolplane.go` — `currentControlPlane`, `initialized`, `copySecrets`, `applySecret` and `reconcileDelete` read through `APIReader`; `applyControlPlane` applies with the UID that `currentControlPlane` read; `reportLost` and `controlledElsewhereError` carry the two reasons.
-- `internal/controller/foreign_test.go` — `TestALeftoverControlPlaneOfAnotherOwnerIsLeftAlone`, `TestAPredecessorsSecretsAreNotCopied`, `TestALeftoverSecretOutsideTheCacheIsLeftAlone` and `TestDeletionLeavesAForeignControlPlaneAlone`.
-- `internal/controller/races_test.go` — `TestAnInitializedControlPlaneIsNotRecreated`, `TestAControlPlaneVanishingBeforeTheApplyIsNotRecreated` and `TestAStaleCacheDoesNotHideALeftoverControlPlane`.
-
-<!-- the reference providers -->
-[kp-ca]: https://github.com/clastix/cluster-api-control-plane-provider-kamaji/blob/v0.21.0/controllers/kamajicontrolplane_controller_resources.go#L61-L124
+- `internal/controller/lodiacontrolplane.go` — `currentControlPlane`, `initialized`, `copySecrets` and `applySecret`, held by `foreign_test.go` and `races_test.go`.
