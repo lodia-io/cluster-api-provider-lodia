@@ -22,7 +22,8 @@ spec:
   - name: v1alpha1
     schema:
       openAPIV3Schema:
-        description: LodiaControlPlaneTemplate is a LodiaControlPlane for a ClusterClass.
+        description: LodiaControlPlaneTemplate is what a ClusterClass makes LodiaControlPlanes
+          from.
         properties:
           apiVersion:
             description: |-
@@ -42,36 +43,14 @@ spec:
           metadata:
             type: object
           spec:
-            description: LodiaControlPlaneTemplateSpec holds the template.
+            description: spec holds the template.
             properties:
               template:
-                description: |-
-                  LodiaControlPlaneTemplateResource is the metadata and spec of the
-                  LodiaControlPlanes made from the template.
+                description: template is what each LodiaControlPlane is made from.
                 properties:
                   metadata:
-                    description: |-
-                      ObjectMeta is metadata that all persisted resources must have, which includes all objects
-                      users must create. This is a copy of customizable fields from metav1.ObjectMeta.
-
-                      ObjectMeta is embedded in `Machine.Spec`, `MachineDeployment.Template` and `MachineSet.Template`,
-                      which are not top-level Kubernetes objects. Given that metav1.ObjectMeta has lots of special cases
-                      and read-only fields which end up in the generated CRD validation, having it as a subset simplifies
-                      the API and some issues that can impact user experience.
-
-                      During the [upgrade to controller-tools@v2](https://github.com/kubernetes-sigs/cluster-api/pull/1054)
-                      for v1alpha2, we noticed a failure would occur running Cluster API test suite against the new CRDs,
-                      specifically `spec.metadata.creationTimestamp in body must be of type string: "null"`.
-                      The investigation showed that `controller-tools@v2` behaves differently than its previous version
-                      when handling types from [metav1](k8s.io/apimachinery/pkg/apis/meta/v1) package.
-
-                      In more details, we found that embedded (non-top level) types that embedded `metav1.ObjectMeta`
-                      had validation properties, including for `creationTimestamp` (metav1.Time).
-                      The `metav1.Time` type specifies a custom json marshaller that, when IsZero() is true, returns `null`
-                      which breaks validation because the field isn't marked as nullable.
-
-                      In future versions, controller-tools@v2 might allow overriding the type and validation for embedded
-                      types. When that happens, this hack should be revisited.
+                    description: metadata holds the labels and annotations of each
+                      LodiaControlPlane.
                     minProperties: 1
                     properties:
                       annotations:
@@ -94,14 +73,11 @@ spec:
                         type: object
                     type: object
                   spec:
-                    description: |-
-                      LodiaControlPlaneTemplateResourceSpec is the part of a LodiaControlPlane's
-                      spec clusters can share: all but the version, which the Cluster's topology
-                      sets, controlPlaneEndpoint and restoreFrom.
+                    description: spec is what each LodiaControlPlane has in its spec.
                     properties:
                       addons:
-                        description: Addons configures what Lodia runs inside the
-                          tenant cluster.
+                        description: addons configures what Lodia runs inside the
+                          cluster.
                         properties:
                           coreDNS:
                             description: coreDNS configures cluster DNS.
@@ -209,7 +185,7 @@ spec:
                             type: object
                         type: object
                       apiServer:
-                        description: APIServer configures kube-apiserver.
+                        description: apiServer configures kube-apiserver.
                         properties:
                           advertiseAddress:
                             description: |-
@@ -1020,7 +996,7 @@ spec:
                                 in self.limits) || quantity(string(self.limits[''ephemeral-storage''])).isGreaterThan(quantity(''0''))'
                         type: object
                       controllerManager:
-                        description: ControllerManager configures kube-controller-manager.
+                        description: controllerManager configures kube-controller-manager.
                         properties:
                           extraArgs:
                             description: |-
@@ -1205,14 +1181,14 @@ spec:
                                 in self.limits) || quantity(string(self.limits[''ephemeral-storage''])).isGreaterThan(quantity(''0''))'
                         type: object
                       datastoreClassName:
-                        description: |-
-                          DatastoreClassName names the DatastoreClass the tenant's own etcd is
-                          built from; absent, the default class.
+                        description: datastoreClassName names the DatastoreClass that
+                          the cluster's own etcd is built from; absent, the default
+                          class.
                         maxLength: 253
                         minLength: 1
                         type: string
                       endpoint:
-                        description: Endpoint is how nodes, people and pods reach
+                        description: endpoint is how nodes, people and pods reach
                           the API server.
                         minProperties: 1
                         properties:
@@ -1406,7 +1382,7 @@ spec:
                             || !has(self.loadBalancer.konnectivity.host) || self.loadBalancer.konnectivity.host
                             == oldSelf.loadBalancer.konnectivity.host))'
                       health:
-                        description: Health configures how Lodia protects the tenant's
+                        description: health configures how Lodia protects the cluster's
                           workloads.
                         properties:
                           holdControllerManager:
@@ -1417,9 +1393,9 @@ spec:
                             type: boolean
                         type: object
                       highAvailability:
-                        description: |-
-                          HighAvailability runs every component with more than one replica,
-                          spread by FailureTolerance, and etcd with three members.
+                        description: highAvailability runs every component with more
+                          than one replica, spread by FailureTolerance, and etcd with
+                          three members.
                         properties:
                           failureTolerance:
                             description: |-
@@ -1437,8 +1413,9 @@ spec:
                         - failureTolerance
                         type: object
                       maintenance:
-                        description: Maintenance is when Lodia may roll changes it
-                          initiates.
+                        description: |-
+                          maintenance is when Lodia may roll what it starts itself: a release of its own, a patch update or an edit of the DatastoreClass.
+                          An edit of spec rolls at once, and a waiting release with it.
                         properties:
                           autoUpdate:
                             description: autoUpdate opts into updates Lodia applies
@@ -1483,8 +1460,8 @@ spec:
                               rule: self.begin != self.end
                         type: object
                       placement:
-                        description: Placement says where this control plane's pods
-                          run.
+                        description: placement says where this control plane's pods
+                          run, but for etcd's, which follow the DatastoreClass's placement.
                         properties:
                           nodeSelector:
                             additionalProperties:
@@ -1597,7 +1574,7 @@ spec:
                             x-kubernetes-list-type: atomic
                         type: object
                       scheduler:
-                        description: Scheduler configures kube-scheduler.
+                        description: scheduler configures kube-scheduler.
                         properties:
                           extraArgs:
                             description: |-
@@ -1811,8 +1788,8 @@ spec:
                                 in self.limits) || quantity(string(self.limits[''ephemeral-storage''])).isGreaterThan(quantity(''0''))'
                         type: object
                       serviceAccount:
-                        description: ServiceAccount configures the tokens the API
-                          server issues.
+                        description: serviceAccount configures the tokens that the
+                          API server issues.
                         properties:
                           discovery:
                             description: |-

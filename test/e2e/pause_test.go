@@ -32,32 +32,17 @@ func setClusterPaused(ctx context.Context, c client.Client, key client.ObjectKey
 	return cluster.Generation, err
 }
 
-// unpauseBound is the unpause's own, since its step's bound may have ended: a
-// Cluster left paused would hold every controller of the suite.
+// The step's bound may have ended, and a Cluster left paused would hold up every controller of the suite.
 var unpauseBound = 30 * time.Second
 
-// pauseCycle is the pause of steps 11, 19 and 21 of the join test and step 12
-// of the upgrade test. It waits until both controllers report Paused True, runs
-// act, unpauses by dropping spec.paused as clusterctl does, and requires that
-// both controllers ran after it. Both stop at Paused while it is True, so the
-// Paused False it waits for is a write of a controller that has read the
-// Cluster unpaused, and not the False of before the pause: a LodiaControlPlane
-// that misses the unpause stays True. The Cluster's Available is recomputed
-// only by the full pass that follows, which stamps it with the Cluster's
-// generation, so it has to be True at the generation that the unpause produced
-// or a later one. The LodiaControlPlane's generation does not move with the
-// Cluster's, so nothing beyond its Paused going True and then False shows that
-// the provider resumed.
-// The pause, both waits and act, which gets their context, share bound. The
-// unpause has unpauseBound of its own, and no deadline of its caller's, so that
-// it goes out when bound has ended.
-// With pause false the Cluster is paused already, by a move that clusterctl
-// began, and is left as it is when the first wait fails; with pause true it is
-// unpaused whatever fails, since it was this call that paused it.
+// Both controllers stop at Paused while it is True, so a False after that comes from one that has seen the unpause.
+// The Cluster's Available is written by the full pass that follows, so it counts only at the generation of the unpause or a later one.
+// That generation does not reach the LodiaControlPlane, whose Paused alone shows that the provider goes on:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/paused/paused.go#L63-L90
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller.go#L171-L199
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_status.go#L92
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/conditions/setter.go#L84
+// Without pause, a move has paused the Cluster, which stays so when the first wait fails.
 func pauseCycle(ctx context.Context, c client.Client, key client.ObjectKey, bound, interval time.Duration, pause bool, act func(context.Context) error) error {
 	bounded, cancel := within(ctx, bound)
 	defer cancel()

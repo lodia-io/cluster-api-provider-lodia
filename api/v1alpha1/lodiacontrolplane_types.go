@@ -12,56 +12,43 @@ import (
 // Finalizer holds a LodiaControlPlane until its ControlPlane is gone.
 const Finalizer = "controlplane.lodia.io/lodiacontrolplane"
 
-// UIDAnnotation holds the UID that a LodiaControlPlane had when the provider
-// first reconciled it. clusterctl's move and restore keep annotations and give
-// a copy a new UID, so a copy carries another object's UID here, and the
-// provider does not build a control plane for it:
+// UIDAnnotation holds the UID that a LodiaControlPlane had when the provider first saw it.
+// clusterctl's move and a restore keep annotations and give a copy a new UID.
+// So a copy names another object's UID here, and the provider builds no control plane for it:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L1003-L1100
 const UIDAnnotation = "controlplane.lodia.io/uid"
 
-// The reasons of Ready that are the provider's own; otherwise Ready mirrors
-// the ControlPlane's.
+// The reasons of Ready that are the provider's own; every other one is Lodia's or Cluster API's.
 const (
-	// RefusedReason: the API server refuses the ControlPlane or a Secret the
-	// provider writes, or, on Deleting, a read or a write of the deletion; the
-	// message is the server's.
+	// RefusedReason: the API server refuses the ControlPlane or a Secret that the provider writes, or, on Deleting, a step of the deletion.
+	// The message is the server's.
 	RefusedReason = "Refused"
 
-	// ObjectsControlledElsewhereReason: the ControlPlane or a Secret the
-	// provider writes exists with another controller or none, named in the
-	// message; the provider leaves it alone.
+	// ObjectsControlledElsewhereReason: the ControlPlane or a Secret that the provider would write exists, and another controller has it, or none.
+	// The message says which, and the provider leaves it alone.
 	ObjectsControlledElsewhereReason = "ObjectsControlledElsewhere"
 
-	// ControlPlaneNotFoundReason: the ControlPlane of an initialized
-	// LodiaControlPlane is gone; the provider does not recreate it.
+	// ControlPlaneNotFoundReason: the ControlPlane of an initialized LodiaControlPlane is gone, and the provider does not make it again.
 	ControlPlaneNotFoundReason = "ControlPlaneNotFound"
 
-	// CopyOfAnotherObjectReason: the LodiaControlPlane carries the UID of
-	// another object in UIDAnnotation; the provider builds no ControlPlane or
-	// Secret for it.
+	// CopyOfAnotherObjectReason: UIDAnnotation names another object, and the provider builds nothing for this one.
 	CopyOfAnotherObjectReason = "CopyOfAnotherObject"
 )
 
-// The reasons of Deleting that are the provider's own, beside RefusedReason
-// and Cluster API's NotDeleting, InternalError and DeletionCompleted.
+// The reasons of Deleting that are the provider's own, beside RefusedReason.
 const (
-	// WaitingForControlPlaneDeletionReason: the ControlPlane is deleted or
-	// being deleted; the message is Lodia's Ready's, once it says Deleting,
-	// with the ControlPlane named.
+	// WaitingForControlPlaneDeletionReason: the ControlPlane is being deleted, and the message quotes Lodia once its Ready says Deleting.
 	WaitingForControlPlaneDeletionReason = "WaitingForControlPlaneDeletion"
 
-	// DeletionNotConfirmedReason: Lodia refuses the delete of the ControlPlane,
-	// which the provider confirms only for the deletion of its Cluster; the
-	// message names the remedy and holds the server's answer.
+	// DeletionNotConfirmedReason: Lodia refuses the delete without a confirmation, which the provider gives only once the Cluster is being deleted.
+	// The message says what to do.
 	DeletionNotConfirmedReason = "DeletionNotConfirmed"
 
-	// WaitingForOwnerReferenceReason: the LodiaControlPlane has no owner
-	// reference to its Cluster, and the provider deletes nothing without it.
+	// WaitingForOwnerReferenceReason: the LodiaControlPlane has no owner reference to its Cluster, and the provider deletes nothing without it.
 	WaitingForOwnerReferenceReason = "WaitingForOwnerReference"
 )
 
-// LodiaControlPlane is a Cluster API control plane served by one Lodia
-// ControlPlane, named after the Cluster and in its namespace.
+// LodiaControlPlane is the control plane of a Cluster: Lodia runs it as a ControlPlane with the Cluster's name, in its namespace.
 // +kubebuilder:object:root=true
 // +kubebuilder:subresource:status
 // +kubebuilder:resource:path=lodiacontrolplanes,scope=Namespaced,categories=cluster-api
@@ -77,12 +64,15 @@ const (
 type LodiaControlPlane struct {
 	metav1.TypeMeta `json:",inline"`
 
+	// metadata is the standard object metadata.
 	// +optional
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
+	// spec is the desired state of the control plane.
 	// +required
 	Spec LodiaControlPlaneSpec `json:"spec"`
 
+	// status is what the provider reports to Cluster API.
 	// +optional
 	Status LodiaControlPlaneStatus `json:"status,omitzero"`
 }
@@ -95,12 +85,12 @@ type LodiaControlPlaneList struct {
 	Items           []LodiaControlPlane `json:"items"`
 }
 
-// LodiaControlPlaneSpec is the ControlPlane's spec but its networking, which
-// comes from the Cluster, and its pause, which stays the ControlPlane's.
+// LodiaControlPlaneSpec is the spec of the ControlPlane without networking and paused, and with controlPlaneEndpoint.
+// networking comes from the Cluster, and paused is set on the ControlPlane itself.
 // +kubebuilder:validation:XValidation:rule="has(self.restoreFrom) == has(oldSelf.restoreFrom)",message="restoreFrom can be set only when the ControlPlane is created, and never removed"
 type LodiaControlPlaneSpec struct {
-	// Version is the Kubernetes version, vMAJOR.MINOR.PATCH. The minor never
-	// decreases.
+	// version is the Kubernetes version, vMAJOR.MINOR.PATCH, any patch of a minor Lodia runs.
+	// The minor never decreases; Lodia upgrades one minor at a time towards it.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=16
@@ -108,51 +98,45 @@ type LodiaControlPlaneSpec struct {
 	// +kubebuilder:validation:XValidation:rule="int(self.split('.')[1]) >= int(oldSelf.split('.')[1])",message="the Kubernetes minor version cannot decrease"
 	Version string `json:"version,omitempty"`
 
-	// ControlPlaneEndpoint is the API server's public endpoint, which the
-	// provider copies from the ControlPlane's status.
+	// controlPlaneEndpoint is where the API server answers; leave it empty, since the provider fills it in.
 	// +optional
 	ControlPlaneEndpoint clusterv1.APIEndpoint `json:"controlPlaneEndpoint,omitempty,omitzero"`
 
 	LodiaControlPlaneTemplateResourceSpec `json:",inline"`
 
-	// RestoreFrom starts the datastore from a Backup; set only at creation.
+	// restoreFrom starts the datastore from a Backup, whose source this control plane replaces; set only at creation.
+	// The restored cluster has new CAs, so its nodes join again and old kubeconfigs stop working.
 	// +optional
 	RestoreFrom lodiav1alpha1.RestoreFrom `json:"restoreFrom,omitzero"`
 }
 
 // LodiaControlPlaneStatus is what the provider reports to Cluster API.
 type LodiaControlPlaneStatus struct {
-	// Conditions are Available, the ControlPlane's Reachable; Ready, the
-	// ControlPlane's Ready while it is False at its current generation with a
-	// reason that does not start with WaitingFor, else its Progressing while it
-	// names what the owner has to fix, else its Ready at its current generation,
-	// unless the provider cannot write its objects; Deleting, which says what
-	// holds the deletion of the LodiaControlPlane, while Ready and Available
-	// point to it; and Paused.
+	// conditions are Available, Ready, Deleting and Paused.
+	// Available is Lodia's Reachable: the API server answers, konnectivity too, and behind a Gateway the tunnel.
+	// Ready is Lodia's Ready, or what stops the provider, or what Lodia's Progressing wants the owner to fix.
+	// During a deletion, Available and Ready are False, and Deleting says what it waits for.
 	// +optional
 	// +listType=map
 	// +listMapKey=type
 	// +kubebuilder:validation:MaxItems=32
 	Conditions []metav1.Condition `json:"conditions,omitempty"`
 
-	// Initialization is set once the ControlPlane is Ready and both Secrets are
-	// copied.
+	// initialization tells Cluster API that the control plane has started.
 	// +optional
 	Initialization LodiaControlPlaneInitializationStatus `json:"initialization,omitempty,omitzero"`
 
-	// ExternalManagedControlPlane is true: the control plane has no Machines
-	// and no Nodes.
+	// externalManagedControlPlane is always true: the control plane has no Machines and no Nodes.
 	// +optional
 	ExternalManagedControlPlane *bool `json:"externalManagedControlPlane,omitempty"`
 
-	// Version is the oldest Kubernetes version any part of the control plane
-	// runs, the ControlPlane's status.kubernetes.version.
+	// version is the oldest Kubernetes version that a part of the control plane runs.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=16
 	Version string `json:"version,omitempty"`
 
-	// Versions holds one entry, Version, as the contract prefers.
+	// versions holds one entry, the same as version.
 	// +optional
 	// +listType=map
 	// +listMapKey=version
@@ -161,12 +145,10 @@ type LodiaControlPlaneStatus struct {
 	Versions []clusterv1.StatusVersion `json:"versions,omitempty"`
 }
 
-// LodiaControlPlaneInitializationStatus is the initialization the Cluster
-// API contract reads.
+// LodiaControlPlaneInitializationStatus is the initialization that Cluster API reads.
 // +kubebuilder:validation:MinProperties=1
 type LodiaControlPlaneInitializationStatus struct {
-	// ControlPlaneInitialized is true from the first time the ControlPlane is
-	// Ready and both Secrets are copied.
+	// controlPlaneInitialized turns true once the ControlPlane was Ready and its kubeconfig and CA are copied, and stays so.
 	// +optional
 	ControlPlaneInitialized *bool `json:"controlPlaneInitialized,omitempty"`
 }

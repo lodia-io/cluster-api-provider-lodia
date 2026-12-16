@@ -16,9 +16,7 @@ import (
 	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
 )
 
-// checkImage requires the components YAML to name one image, repository:tag@digest,
-// and returns it. clusterctl's images: override of the repository keeps the digest
-// and the tag when it rewrites such a name:
+// clusterctl's images: override of the repository keeps the tag and the digest of a name that has both:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/config/imagemeta_client.go#L150-L164
 func checkImage(components []byte, repository, tag string) (string, error) {
 	images, err := imagesOf(components)

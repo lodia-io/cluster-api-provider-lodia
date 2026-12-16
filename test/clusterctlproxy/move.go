@@ -16,23 +16,17 @@ import (
 	logf "sigs.k8s.io/cluster-api/cmd/clusterctl/log"
 )
 
-// MoveUntilBlocked runs Move and ends it once clusterctl logs that it waits for
-// the block-move annotation of the object of the given kind and name, which the
-// wait itself would do for six minutes before it failed. It returns nil when
-// Move then failed at its wait for the annotation:
+// MoveUntilBlocked returns nil only when Move fails at its wait for the block-move annotation of that object.
+// It ends Move as soon as clusterctl logs the wait, which would go on for six minutes.
+// The error of an ended context names no object, so the log is the only evidence:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L376-L378
-// Otherwise it returns an error that holds what clusterctl logged, for a move
-// that went through, one that failed for another reason, one that waits on
-// another object and one whose context ended before the wait. The error of the
-// context names no object, so the log is the only evidence.
-//
-// clusterctl's logger is global, and is replaced for the call.
 func MoveUntilBlocked(ctx context.Context, c clusterctl.Client, options clusterctl.MoveOptions, kind, name string) error {
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
 	var mu sync.Mutex
 	var lines []string
 	var blocked atomic.Bool
+	// clusterctl's logger is global.
 	previous := logf.Log
 	defer logf.SetLogger(previous)
 	logf.SetLogger(funcr.New(func(prefix, args string) {
@@ -59,9 +53,7 @@ func MoveUntilBlocked(ctx context.Context, c clusterctl.Client, options clusterc
 	return fmt.Errorf("the move %s, and not at its wait for the block-move annotation of %s %s/%s; clusterctl logged:\n%s", ended, kind, options.Namespace, name, strings.Join(lines, "\n"))
 }
 
-// blockedOn tells whether a line of funcr's rendering of clusterctl's log is its
-// message that the move waits for the annotation of that object, with the
-// object's kind and ObjectRef as clusterctl's log gives them:
+// clusterctl logs the kind and the ObjectRef of the object that it waits for:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L699-L705
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L729-L734
 func blockedOn(line, kind, namespace, name string) bool {

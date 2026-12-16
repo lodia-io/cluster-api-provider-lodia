@@ -9,7 +9,7 @@ import (
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 )
 
-// LodiaControlPlaneTemplate is a LodiaControlPlane for a ClusterClass.
+// LodiaControlPlaneTemplate is what a ClusterClass makes LodiaControlPlanes from.
 // +kubebuilder:object:root=true
 // +kubebuilder:resource:path=lodiacontrolplanetemplates,scope=Namespaced,categories=cluster-api
 // +kubebuilder:storageversion
@@ -18,9 +18,11 @@ import (
 type LodiaControlPlaneTemplate struct {
 	metav1.TypeMeta `json:",inline"`
 
+	// metadata is the standard object metadata.
 	// +optional
 	metav1.ObjectMeta `json:"metadata,omitempty"`
 
+	// spec holds the template.
 	// +required
 	Spec LodiaControlPlaneTemplateSpec `json:"spec"`
 }
@@ -35,23 +37,23 @@ type LodiaControlPlaneTemplateList struct {
 
 // LodiaControlPlaneTemplateSpec holds the template.
 type LodiaControlPlaneTemplateSpec struct {
+	// template is what each LodiaControlPlane is made from.
 	// +required
 	Template LodiaControlPlaneTemplateResource `json:"template"`
 }
 
-// LodiaControlPlaneTemplateResource is the metadata and spec of the
-// LodiaControlPlanes made from the template.
+// LodiaControlPlaneTemplateResource is the metadata and the spec of the LodiaControlPlanes made from the template.
 type LodiaControlPlaneTemplateResource struct {
+	// metadata holds the labels and annotations of each LodiaControlPlane.
 	// +optional
 	ObjectMeta clusterv1.ObjectMeta `json:"metadata,omitempty,omitzero"`
 
+	// spec is what each LodiaControlPlane has in its spec.
 	// +required
 	Spec LodiaControlPlaneTemplateResourceSpec `json:"spec"`
 }
 
-// LodiaControlPlaneTemplateResourceSpec is the part of a LodiaControlPlane's
-// spec clusters can share: all but the version, which the Cluster's topology
-// sets, controlPlaneEndpoint and restoreFrom.
+// LodiaControlPlaneTemplateResourceSpec is the spec of a LodiaControlPlane without what belongs to one cluster: version, controlPlaneEndpoint and restoreFrom.
 // +kubebuilder:validation:XValidation:rule="!has(self.highAvailability) || !has(self.apiServer) || !has(self.apiServer.replicas) || self.apiServer.replicas >= 2",message="highAvailability runs at least two API servers"
 // +kubebuilder:validation:XValidation:rule="!has(self.apiServer) || !has(self.apiServer.advertiseAddress) || (has(self.endpoint.gateway) || has(self.endpoint.loadBalancer) && (!has(self.endpoint.loadBalancer.host) || !isIP(self.endpoint.loadBalancer.host)))",message="apiServer.advertiseAddress is set only where apiserver-proxy runs: with endpoint.gateway, or with endpoint.loadBalancer unless its host is an IP address"
 // +kubebuilder:validation:XValidation:rule="!(has(self.endpoint.gateway) || has(self.endpoint.loadBalancer) && (!has(self.endpoint.loadBalancer.host) || !isIP(self.endpoint.loadBalancer.host))) || (has(self.apiServer) && has(self.apiServer.advertiseAddress) ? has(oldSelf.apiServer) && has(oldSelf.apiServer.advertiseAddress) && oldSelf.apiServer.advertiseAddress == self.apiServer.advertiseAddress : !has(oldSelf.apiServer) || !has(oldSelf.apiServer.advertiseAddress))",message="apiServer.advertiseAddress is immutable"
@@ -64,51 +66,50 @@ type LodiaControlPlaneTemplateResource struct {
 // +kubebuilder:validation:XValidation:rule="!(has(self.scheduler) && has(self.scheduler.featureGates) && 'CoordinatedLeaderElection' in self.scheduler.featureGates && self.scheduler.featureGates['CoordinatedLeaderElection']) || has(self.apiServer) && has(self.apiServer.featureGates) && 'CoordinatedLeaderElection' in self.apiServer.featureGates && self.apiServer.featureGates['CoordinatedLeaderElection']",message="CoordinatedLeaderElection on the scheduler needs it on kube-apiserver too: a component with the gate only renews a Lease that kube-apiserver's election gives it, which kube-apiserver without the gate never does, so the component never leads"
 // +kubebuilder:validation:XValidation:rule="!(has(self.apiServer) && has(self.apiServer.featureGates) && 'CoordinatedLeaderElection' in self.apiServer.featureGates && self.apiServer.featureGates['CoordinatedLeaderElection']) || has(self.apiServer.extraArgs) && self.apiServer.extraArgs.exists(a, a.name == 'runtime-config' && a.value.matches('(^|,)coordination[.]k8s[.]io/v1beta1=true(,|$)') && !a.value.matches('(^|,)coordination[.]k8s[.]io/v1beta1(/leasecandidates)?=false(,|$)'))",message="CoordinatedLeaderElection on kube-apiserver needs apiServer.extraArgs' runtime-config to hold coordination.k8s.io/v1beta1=true and to turn neither it nor its leasecandidates off: kube-apiserver waits for its informer of LeaseCandidates, which that group version serves, and is never ready without it"
 type LodiaControlPlaneTemplateResourceSpec struct {
-	// HighAvailability runs every component with more than one replica,
-	// spread by FailureTolerance, and etcd with three members.
+	// highAvailability runs every component with more than one replica, spread by FailureTolerance, and etcd with three members.
 	// +optional
 	HighAvailability lodiav1alpha1.HighAvailability `json:"highAvailability,omitzero"`
 
-	// DatastoreClassName names the DatastoreClass the tenant's own etcd is
-	// built from; absent, the default class.
+	// datastoreClassName names the DatastoreClass that the cluster's own etcd is built from; absent, the default class.
 	// +optional
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=253
 	DatastoreClassName string `json:"datastoreClassName,omitempty"`
 
-	// Endpoint is how nodes, people and pods reach the API server.
+	// endpoint is how nodes, people and pods reach the API server.
 	// +required
 	Endpoint lodiav1alpha1.Endpoint `json:"endpoint,omitzero"`
 
-	// APIServer configures kube-apiserver.
+	// apiServer configures kube-apiserver.
 	// +optional
 	APIServer *lodiav1alpha1.APIServer `json:"apiServer,omitempty"`
 
-	// ControllerManager configures kube-controller-manager.
+	// controllerManager configures kube-controller-manager.
 	// +optional
 	ControllerManager *lodiav1alpha1.Component `json:"controllerManager,omitempty"`
 
-	// Scheduler configures kube-scheduler.
+	// scheduler configures kube-scheduler.
 	// +optional
 	Scheduler *lodiav1alpha1.Scheduler `json:"scheduler,omitempty"`
 
-	// Addons configures what Lodia runs inside the tenant cluster.
+	// addons configures what Lodia runs inside the cluster.
 	// +optional
 	Addons *lodiav1alpha1.Addons `json:"addons,omitempty"`
 
-	// Placement says where this control plane's pods run.
+	// placement says where this control plane's pods run, but for etcd's, which follow the DatastoreClass's placement.
 	// +optional
 	Placement *lodiav1alpha1.Placement `json:"placement,omitempty"`
 
-	// Maintenance is when Lodia may roll changes it initiates.
+	// maintenance is when Lodia may roll what it starts itself: a release of its own, a patch update or an edit of the DatastoreClass.
+	// An edit of spec rolls at once, and a waiting release with it.
 	// +optional
 	Maintenance *lodiav1alpha1.Maintenance `json:"maintenance,omitempty"`
 
-	// Health configures how Lodia protects the tenant's workloads.
+	// health configures how Lodia protects the cluster's workloads.
 	// +optional
 	Health *lodiav1alpha1.Health `json:"health,omitempty"`
 
-	// ServiceAccount configures the tokens the API server issues.
+	// serviceAccount configures the tokens that the API server issues.
 	// +optional
 	ServiceAccount *lodiav1alpha1.ServiceAccount `json:"serviceAccount,omitempty"`
 }

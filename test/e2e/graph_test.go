@@ -19,21 +19,16 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 )
 
-// A graph that misses one of these has lost its CRD's clusterctl label, and
-// every check on it would pass blind.
+// Without its CRD's clusterctl label a kind would be missing from the graph, and every check on that would pass blind.
 var graphKinds = []string{
 	"Cluster", "LodiaControlPlane", "DevCluster", "DevMachineTemplate", "KubeadmConfigTemplate",
 	"MachineDeployment", "MachineSet", "Machine", "DevMachine", "KubeadmConfig",
 	"ControlPlane", "Etcd", "Secret",
 }
 
-// listGraph lists what clusterctl's GetOwnerGraph lists, on the suite's client,
-// since GetOwnerGraph builds a proxy of its own from a kubeconfig path. It does
-// not skip the Secrets named default-token as GetOwnerGraph does, which
-// Kubernetes no longer creates by default. Lodia's ControlPlane and
-// etcd-druid's Etcd are added, since their CRDs carry no clusterctl label. The
-// cluster-scoped kinds are left out: the quick start keeps them only when their
-// names contain the Cluster's, and the suite creates none.
+// listGraph lists what clusterctl's GetOwnerGraph does, which builds a proxy of its own from a kubeconfig path.
+// The CRDs of the ControlPlane and the Etcd carry no clusterctl label, so both are added.
+// Kinds without a namespace are left out: the quick start keeps those named after the Cluster, and the suite makes none:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/ownergraph.go#L70-L129
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/ownergraph.go#L119-L124
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/objectgraph.go#L346-L412

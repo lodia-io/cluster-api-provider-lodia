@@ -17,10 +17,8 @@ import (
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
 )
 
-// TrapTheDefaultKubeconfig points KUBECONFIG, which clusterctl's own proxy
-// loads when a call names no kubeconfig, at a cluster that never answers, and
-// fails the test if that cluster is asked anything. The kubeconfig names the
-// cluster as its current context and as Kubeconfig's context.
+// TrapTheDefaultKubeconfig points KUBECONFIG at a cluster that never answers, and fails the test if anything asks it.
+// clusterctl's own proxy loads KUBECONFIG when a call names no kubeconfig.
 func TrapTheDefaultKubeconfig(t testing.TB) {
 	t.Helper()
 	_, asked := trap(t)
@@ -31,8 +29,7 @@ func TrapTheDefaultKubeconfig(t testing.TB) {
 	})
 }
 
-// HOME needs no trap: client-go fixes the path of ~/.kube/config when it loads,
-// and reads it only where KUBECONFIG is unset:
+// HOME needs no trap: client-go reads ~/.kube/config only where KUBECONFIG is unset, and fixes its path when it loads:
 // https://github.com/kubernetes/client-go/blob/v0.37.3/tools/clientcmd/loader.go#L47-L48
 // https://github.com/kubernetes/client-go/blob/v0.37.3/tools/clientcmd/loader.go#L164-L172
 func trap(t testing.TB) (url string, asked func() []string) {

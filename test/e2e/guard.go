@@ -1,9 +1,7 @@
 // Copyright 2026 The Lodia Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-// Package e2e is the provider's end-to-end suite. It runs only against a kind
-// cluster named on the command line; the suite itself is behind the e2e build
-// tag.
+// Package e2e is the provider's end-to-end suite, which runs only against a kind cluster named on the command line.
 package e2e
 
 import (
@@ -17,21 +15,13 @@ import (
 	"k8s.io/client-go/tools/clientcmd"
 )
 
-// ContextPrefix starts the name of every context the suite agrees to use:
-// kind names a cluster's context kind-<name>, and make e2e names clusters
-// capl-e2e-<something>. Lodia's own e2e clusters are lodia-e2e-<something>,
-// and neither suite's prefix is the other's.
+// kind names the context of a cluster kind-<cluster>, and Lodia's own e2e clusters are lodia-e2e-<something>: neither suite takes the other's.
 const ContextPrefix = "kind-capl-e2e"
 
-// noKubeconfig takes the current context away from whatever the suite starts
-// without the cluster's kubeconfig, which would otherwise load it.
+// Whatever the suite starts without the cluster's kubeconfig would otherwise load the current context.
 const noKubeconfig = "/nonexistent"
 
-// RequireNamedCluster refuses any kubeconfig but one with a single context
-// whose name starts with ContextPrefix and whose server is on this host, as
-// kind writes it, so the suite never reaches a cluster through someone's
-// current context, nor one that only carries the name. Once it has accepted
-// the cluster, it points KUBECONFIG at no file.
+// A name is not enough: the server must be on this host, as kind writes it.
 func RequireNamedCluster(path string) error {
 	if path == "" {
 		return errors.New("E2E_KUBECONFIG is not set: the e2e suite runs only against a cluster named on the command line; make e2e creates one")

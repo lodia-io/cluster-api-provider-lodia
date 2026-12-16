@@ -76,11 +76,8 @@ func openTenant(ctx context.Context, t *testing.T, k8s client.Client, key client
 	return tenant
 }
 
-// Cluster API reads <cluster>-kubeconfig only when its ClusterCache connects
-// and keeps the connection until its own credential is refused, so a Secret
-// rewritten after the first join reaches the drain and the Node's deletion
-// only on a reconnect. Opening the tenant again is what reads the Secret as the
-// provider holds it now, and the read proves that its credential authenticates.
+// Cluster API reads <cluster>-kubeconfig only when it connects, and keeps the connection for as long as that works.
+// So only a new client shows that the Secret, as the provider holds it now, lets somebody in:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controllers/clustercache/cluster_cache.go#L501-L512
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controllers/clustercache/cluster_accessor.go#L331-L346
 func reopenTenant(ctx context.Context, k8s client.Reader, key client.ObjectKey) (*tenantAccess, error) {

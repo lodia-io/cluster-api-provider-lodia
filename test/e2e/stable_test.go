@@ -23,8 +23,7 @@ import (
 	"go.lodia.io/cluster-api-provider-lodia/internal/controller"
 )
 
-// Cluster API waits until four reads 15 seconds apart agree, and then holds
-// them for the window with a read every 5 seconds:
+// Cluster API waits until four reads 15 seconds apart agree, and then holds them with a read every 5 seconds:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/framework/resourceversion_helpers.go#L44-L76
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/e2e/config/docker.yaml#L272-L273
 const (
@@ -38,15 +37,10 @@ type stamp struct{ what, value string }
 
 type snapshot map[string]stamp
 
-// snapshotOf stamps the graph by resourceVersion but for what Lodia and
-// etcd-druid write themselves.
-// etcd-druid rewrites the Etcd's status every 15 seconds with a new
-// lastUpdateTime, which Lodia's own watch filters out for the same reason.
-// Lodia writes the ControlPlane's status itself, so the provider's own entry
-// of managedFields stands for it: an apply that changes something moves the
-// entry, and Lodia's writes do not.
-// What the ControlPlane controls is Lodia's too, and its UID stands for it: PKI
-// adds a time to <cp>-client-ca some minutes after the tenant is up.
+// Lodia and etcd-druid write by themselves, so the resourceVersion of what is theirs says nothing of the provider.
+// etcd-druid writes the Etcd's status every 15 seconds.
+// So the ControlPlane is stamped by the provider's own entry of managedFields, which only an apply that changes something moves.
+// What that controls is stamped by its UID: PKI adds a time to <cp>-client-ca some minutes after the cluster is up:
 // https://github.com/gardener/etcd-druid/blob/v0.39.0/internal/controller/etcd/reconciler.go#L147
 // https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/internal/controller/datastore/etcd.go#L452-L462
 // https://github.com/lodia-io/lodia/blob/323b9bfd7f24f051b3fd284b9cbc62962e5ff967/internal/controller/pki/trust.go#L52-L79
@@ -107,14 +101,11 @@ func (s snapshot) changesTo(next snapshot) []string {
 	return changes
 }
 
-// within ends the context after d, with a cause that names d: a request that
-// the end of the context cuts short reports only context.DeadlineExceeded.
+// A request that the end of a context cuts short reports only context.DeadlineExceeded, so the cause names the bound.
 func within(ctx context.Context, d time.Duration) (context.Context, context.CancelFunc) {
 	return context.WithTimeoutCause(ctx, d, fmt.Errorf("%w after %s", context.DeadlineExceeded, d))
 }
 
-// endedBy gives a poll's error the cause that within gave its context, since
-// the poll reports only the context's own error.
 func endedBy(ctx context.Context, err error) error {
 	if cause := context.Cause(ctx); cause != nil && wait.Interrupted(err) {
 		return cause
@@ -122,8 +113,6 @@ func endedBy(ctx context.Context, err error) error {
 	return err
 }
 
-// settle waits until settleReads reads in a row agree with the one before,
-// which the first read has none of.
 func settle(ctx context.Context, c client.Reader, namespace string, bound, interval time.Duration) (snapshot, error) {
 	bounded, cancel := within(ctx, bound)
 	defer cancel()
@@ -180,8 +169,7 @@ func hold(ctx context.Context, c client.Reader, namespace string, window, interv
 	}
 }
 
-// The reads of the graph are counted by the lists of CRDs, of which each makes
-// one.
+// Each read of the graph lists the CRDs once, so those lists count the reads.
 type scriptedReads struct {
 	client.Reader
 	n        atomic.Int32
