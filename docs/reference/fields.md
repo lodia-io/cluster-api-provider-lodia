@@ -9,7 +9,7 @@ A `LodiaControlPlane` has the fields of [Lodia's `ControlPlane`](https://github.
 
 | Field | What it sets |
 |---|---|
-| `version` | the Kubernetes version, as `v1.37.4` |
+| `version` | the Kubernetes version, as `v1.38.0` |
 | `endpoint` | how nodes, people and pods reach the API |
 | `highAvailability` | several copies of each part, and three members of etcd |
 | `datastoreClassName` | the storage and the backups of etcd |
@@ -85,7 +85,7 @@ Beside a cluster `a`, do not name another one `a-admin`: `a-admin-kubeconfig` wo
 The types are a module of their own, without controller-runtime and without Cluster API's controllers:
 
 ```sh
-go get go.lodia.io/cluster-api-provider-lodia/api@v0.1.0-alpha.7
+go get go.lodia.io/cluster-api-provider-lodia/api@v0.1.0-alpha.8
 ```
 
 The package `v1alpha1` has the types, and `crds` has both CRDs as `crds.FS`.

@@ -6,14 +6,14 @@ First the control plane, then the workers.
 
     ```sh
     kubectl -n demo patch lodiacontrolplane demo --type merge \
-      -p '{"spec":{"version":"v1.37.4"}}'
+      -p '{"spec":{"version":"v1.38.0"}}'
     ```
 
 2. Wait until every part of the control plane runs it:
 
     ```sh
     kubectl -n demo wait lodiacontrolplane/demo --timeout=30m \
-      --for=jsonpath='{.status.version}'=v1.37.4
+      --for=jsonpath='{.status.version}'=v1.38.0
     ```
 
 3. Set the same version in `spec.template.spec.version` of each MachineDeployment.

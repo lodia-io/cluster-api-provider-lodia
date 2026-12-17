@@ -31,7 +31,7 @@ spec:
 The template has every field of a `LodiaControlPlane` but three:
 
 - `version` comes from the `Cluster`, as `spec.topology.version`.
-  Write it without a suffix: `v1.37.4`, not `v1.37.4+build.1`.
+  Write it without a suffix: `v1.38.0`, not `v1.38.0+build.1`.
 - `controlPlaneEndpoint` is the provider's.
 - `restoreFrom` belongs to one cluster only.
 

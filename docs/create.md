@@ -23,7 +23,7 @@ metadata:
   name: demo
   namespace: demo
 spec:
-  version: v1.37.4
+  version: v1.38.0
   endpoint:
     nodePort: {}
 ```
@@ -107,7 +107,7 @@ spec:
   template:
     spec:
       clusterName: demo
-      version: v1.37.4
+      version: v1.38.0
       bootstrap:
         configRef:
           apiGroup: bootstrap.cluster.x-k8s.io

@@ -26,7 +26,7 @@ clusterctl init --control-plane lodia --infrastructure <yours>
 ```
 
 This takes the newest release.
-`--control-plane lodia:v0.1.0-alpha.7` takes the one that you name.
+`--control-plane lodia:v0.1.0-alpha.8` takes the one that you name.
 
 Wait until it runs:
 
@@ -94,7 +94,7 @@ metadata:
   name: lodia
   namespace: cluster-api-provider-lodia-system
 spec:
-  version: v0.1.0-alpha.7
+  version: v0.1.0-alpha.8
   fetchConfig:
     url: https://github.com/lodia-io/cluster-api-provider-lodia/releases/latest/control-plane-components.yaml
 ```
