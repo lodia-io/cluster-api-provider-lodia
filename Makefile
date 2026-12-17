@@ -6,7 +6,7 @@ E2E_DIR = $(CURDIR)/work/e2e/$(E2E_CLUSTER)
 LODIA_DIR = $(CURDIR)/work/lodia
 PIN_DIR = $(CURDIR)/work/pin
 RENDER = $(CURDIR)/work/default.yaml
-LODIA_COMMIT = 323b9bfd7f24f051b3fd284b9cbc62962e5ff967
+LODIA_COMMIT = ccb987c6b787723777fc69e2f208c0da600e6bdb
 REMOVE_WORKERS = docker ps --all --quiet --filter label=io.x-k8s.kind.cluster=$(E2E_CLUSTER)-w | xargs -r docker rm --force --volumes
 KUSTOMIZE = sigs.k8s.io/kustomize/kustomize/v5@v5.7.0
 KO = github.com/google/ko@v0.19.1

@@ -918,6 +918,13 @@ spec:
                                 StructuredAuthenticationConfigurationEgressSelector
                               rule: '!(''StructuredAuthenticationConfigurationEgressSelector''
                                 in self) || self[''StructuredAuthenticationConfigurationEgressSelector'']'
+                            - message: 'Lodia turns UnknownVersionInteroperabilityProxy
+                                off: its proxy reaches no other replica here, and
+                                the etcd lease of 15 s that it keeps can expire during
+                                a restore through deltas, which aborts it or drops
+                                a write (etcd-backup-restore#1045, #1046)'
+                              rule: '!(''UnknownVersionInteroperabilityProxy'' in
+                                self) || !self[''UnknownVersionInteroperabilityProxy'']'
                             - message: 'a key must be a gate''s bare name, a capital
                                 letter then letters and digits, with no component
                                 prefix and no spaces: the component reads kube:<gate>
@@ -1388,8 +1395,9 @@ spec:
                           holdControllerManager:
                             default: true
                             description: holdControllerManager holds the controller
-                              manager's leader lease while most nodes cannot reach
-                              the API, so nothing evicts their pods.
+                              manager's leader lease while most nodes of a tenant
+                              with two or more cannot reach the API, so nothing evicts
+                              their pods.
                             type: boolean
                         type: object
                       highAvailability:
