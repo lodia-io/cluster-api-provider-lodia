@@ -9,7 +9,7 @@ A `LodiaControlPlane` has the fields of [Lodia's `ControlPlane`](https://github.
 
 | Field | What it sets |
 |---|---|
-| `version` | the Kubernetes version, as `v1.37.4` |
+| `version` | the Kubernetes version, as `v1.38.0` |
 | `endpoint` | how nodes, people and pods reach the API |
 | `highAvailability` | several copies of each part, and three members of etcd |
 | `datastoreClassName` | the storage and the backups of etcd |
