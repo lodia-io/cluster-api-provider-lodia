@@ -85,7 +85,7 @@ Beside a cluster `a`, do not name another one `a-admin`: `a-admin-kubeconfig` wo
 The types are a module of their own, without controller-runtime and without Cluster API's controllers:
 
 ```sh
-go get go.lodia.io/cluster-api-provider-lodia/api@v0.1.0-alpha.6
+go get go.lodia.io/cluster-api-provider-lodia/api@v0.1.0-alpha.7
 ```
 
 The package `v1alpha1` has the types, and `crds` has both CRDs as `crds.FS`.

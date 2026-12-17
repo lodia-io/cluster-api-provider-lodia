@@ -8,7 +8,7 @@ Your clusters go on running meanwhile.
 ## With clusterctl
 
 ```sh
-clusterctl upgrade apply --control-plane lodia:v0.1.0-alpha.6
+clusterctl upgrade apply --control-plane lodia:v0.1.0-alpha.7
 ```
 
 Name the version: `clusterctl upgrade plan` never offers a pre-release.
