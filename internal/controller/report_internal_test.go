@@ -372,7 +372,7 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 }
 
 func TestAWriteErrorIsReportedOnlyWhenRetryingCannotHelpUntilSomethingChanges(t *testing.T) {
-	elsewhere := &controlledElsewhereError{kind: "Secret", object: &metav1.PartialObjectMetadata{ObjectMeta: metav1.ObjectMeta{Name: "alpha-ca"}}}
+	elsewhere := &controlledElsewhereError{object: named("Secret", "alpha-ca")}
 	resource := schema.GroupResource{Group: "lodia.io", Resource: "controlplanes"}
 	for _, c := range []struct {
 		name   string
@@ -407,27 +407,32 @@ func TestAWriteErrorIsReportedOnlyWhenRetryingCannotHelpUntilSomethingChanges(t 
 	}
 }
 
+func named(kind, name string, owners ...metav1.OwnerReference) *unstructured.Unstructured {
+	u := &unstructured.Unstructured{}
+	u.SetKind(kind)
+	u.SetName(name)
+	u.SetOwnerReferences(owners)
+	return u
+}
+
 func TestAnObjectControlledElsewhereIsNamedWithItsController(t *testing.T) {
-	owned := &metav1.PartialObjectMetadata{ObjectMeta: metav1.ObjectMeta{
-		Name:            "alpha",
-		OwnerReferences: []metav1.OwnerReference{{Kind: "ConfigMap", Name: "previous", UID: "abc", Controller: new(true)}},
-	}}
-	notControlled := &metav1.PartialObjectMetadata{ObjectMeta: metav1.ObjectMeta{
-		Name:            "alpha",
-		OwnerReferences: []metav1.OwnerReference{{Kind: "ConfigMap", Name: "bystander", UID: "def"}},
-	}}
 	for _, c := range []struct {
 		name   string
-		kind   string
-		object client.Object
+		object *unstructured.Unstructured
 		want   string
 	}{
-		{"a controller", "ControlPlane", owned, "ControlPlane alpha is controlled by ConfigMap previous (uid abc)"},
-		{"no controller", "Secret", &metav1.PartialObjectMetadata{ObjectMeta: metav1.ObjectMeta{Name: "alpha"}}, "Secret alpha exists without a controller"},
-		{"an owner that is not a controller", "Secret", notControlled, "Secret alpha exists without a controller"},
+		{
+			"a controller", named("ControlPlane", "alpha", metav1.OwnerReference{Kind: "ConfigMap", Name: "previous", UID: "abc", Controller: new(true)}),
+			"ControlPlane alpha is controlled by ConfigMap previous (uid abc)",
+		},
+		{"no controller", named("Secret", "alpha"), "Secret alpha exists without a controller"},
+		{
+			"an owner that is not a controller", named("Secret", "alpha", metav1.OwnerReference{Kind: "ConfigMap", Name: "bystander", UID: "def"}),
+			"Secret alpha exists without a controller",
+		},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			if got := (&controlledElsewhereError{kind: c.kind, object: c.object}).Error(); got != c.want {
+			if got := (&controlledElsewhereError{object: c.object}).Error(); got != c.want {
 				t.Errorf("message %q, want %q", got, c.want)
 			}
 		})

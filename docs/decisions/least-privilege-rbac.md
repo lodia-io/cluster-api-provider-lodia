@@ -22,7 +22,8 @@ Decided 2026-11-11.
 
 - RBAC cannot limit `create` by name, so the provider can still create a Lease under any name that is free.
 - **These limits stop a mistake, not an attacker.**
-  The provider has to create and read Secrets in every namespace.
+  The provider may write `ComponentCredential`s and read their Secrets, so it can be `cluster-admin` of every cluster.
+  It also has to create Secrets in every namespace.
   So it can create a token Secret for any ServiceAccount, and read the token that Kubernetes fills in ([tokens_controller.go](https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/controller/serviceaccount/tokens_controller.go#L310-L327)).
 
 ## Code

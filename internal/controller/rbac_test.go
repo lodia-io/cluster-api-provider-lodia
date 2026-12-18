@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/google/go-cmp/cmp"
+	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
 	authenticationv1 "k8s.io/api/authentication/v1"
 	authorizationv1 "k8s.io/api/authorization/v1"
 	coordinationv1 "k8s.io/api/coordination/v1"
@@ -99,10 +100,22 @@ func TestTheRoleCoversLeaderElectionAndTheMetricsFilter(t *testing.T) {
 		return errors.New("no LeaderElection event")
 	})
 
-	for _, attributes := range []authorizationv1.ResourceAttributes{
-		{Group: authenticationv1.GroupName, Resource: "tokenreviews", Verb: "create"},
-		{Group: authorizationv1.GroupName, Resource: "subjectaccessreviews", Verb: "create"},
-	} {
+	requireAllowed(t,
+		authorizationv1.ResourceAttributes{Group: authenticationv1.GroupName, Resource: "tokenreviews", Verb: "create"},
+		authorizationv1.ResourceAttributes{Group: authorizationv1.GroupName, Resource: "subjectaccessreviews", Verb: "create"},
+	)
+}
+
+func TestTheRoleGrantsBothListAndWatchOfCredentialsThoughAnInformerRunsWithEither(t *testing.T) {
+	requireAllowed(t,
+		authorizationv1.ResourceAttributes{Group: lodiav1alpha1.GroupVersion.Group, Resource: "componentcredentials", Verb: "list"},
+		authorizationv1.ResourceAttributes{Group: lodiav1alpha1.GroupVersion.Group, Resource: "componentcredentials", Verb: "watch"},
+	)
+}
+
+func requireAllowed(t *testing.T, granted ...authorizationv1.ResourceAttributes) {
+	t.Helper()
+	for _, attributes := range granted {
 		review := &authorizationv1.SubjectAccessReview{Spec: authorizationv1.SubjectAccessReviewSpec{
 			User: asController.Impersonate.UserName, ResourceAttributes: &attributes,
 		}}

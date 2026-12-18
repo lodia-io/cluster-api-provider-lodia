@@ -55,7 +55,7 @@ jobs:
       matrix:
         include:
           - target: e2e
-            timeout: 74
+            timeout: 79
           - target: e2e-upgrade
             timeout: 56
           - target: e2e-minor

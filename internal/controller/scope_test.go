@@ -61,6 +61,13 @@ func TestTheWatchFilterReconcilesOnlyTheObjectsCarryingItsValue(t *testing.T) {
 		{"other-value", []func(*clusterv1.Cluster, *v1alpha1.LodiaControlPlane){labelled("other")}, nil},
 		{"controlplane-event", nil, func(cluster *clusterv1.Cluster) { leftoverOfAnotherOwner(t, ns, cluster.Name) }},
 		{"secret-event", []func(*clusterv1.Cluster, *v1alpha1.LodiaControlPlane){labelled("other")}, func(cluster *clusterv1.Cluster) { lodiaSecrets(t, cluster, nil) }},
+		{"credential-event", []func(*clusterv1.Cluster, *v1alpha1.LodiaControlPlane){labelled("other")}, func(cluster *clusterv1.Cluster) {
+			credential := credentialOf(cluster)
+			credential.Spec = &lodiav1alpha1.ComponentCredentialSpec{}
+			if err := k8s.Create(t.Context(), credential); err != nil {
+				t.Fatal(err)
+			}
+		}},
 	} {
 		cluster, lcp := create(t, ns, s.name, s.mutate...)
 		paused := cluster.DeepCopy()

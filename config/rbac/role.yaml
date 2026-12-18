@@ -58,6 +58,16 @@ rules:
 - apiGroups:
   - lodia.io
   resources:
+  - componentcredentials
+  verbs:
+  - create
+  - get
+  - list
+  - patch
+  - watch
+- apiGroups:
+  - lodia.io
+  resources:
   - controlplanes
   verbs:
   - create

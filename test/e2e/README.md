@@ -11,7 +11,8 @@ CI runs all three on every pull request and on `main`, each in about 12 minutes.
 
 | `make` | It proves |
 |---|---|
-| `e2e` | A worker joins through the kubeadm bootstrap provider, with a file that is filled in from the control plane's version, and a pod on it has logs. The two Secrets are Lodia's, without a key. `clusterctl move` is stopped before it creates anything. |
+| `e2e` | A worker joins through the kubeadm bootstrap provider, with a file that is filled in from the control plane's version, and a pod on it has logs. The two Secrets are Lodia's, without a key, and the tenant knows the kubeconfig's user as Cluster API's own. `clusterctl move` is stopped before it creates anything. |
+| | Once the `ComponentCredential` is deleted, Cluster API goes on with a new token, and the old one is refused. |
 | | Scaled to two and back, the `Machine` that goes is drained and its Node is deleted. |
 | | Each object has the owners and the finalizers that its kind wants, they come back when they are taken away, and after that nothing is written any more. |
 | | Deleting the `Cluster` leaves nothing behind, under Lodia's guard against deletions. |
@@ -129,9 +130,13 @@ In `e2e`:
 - **`deletion.order: Oldest`** picks the same `Machine` as the annotation does, which the MachineSet may not have read yet.
 - **The check of the drain reads events.**
   If `externalManagedControlPlane` were wrong, the `Machine` would go all the same, without a drain and with its Node left behind.
+- **The suite dials the endpoint, and not the Service that the kubeconfig names**, which only the pods of the management cluster reach.
+  The same API server answers there.
+- **`RemoteConnectionProbe` is read 90 seconds after the old token was refused.**
+  It stays `True` for [50 seconds](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/main.go#L196-L198) after the last probe that succeeded, and Cluster API may take [30](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controllers/clustercache/cluster_cache.go#L768) to connect again.
 - **The suite opens the tenant anew from the Secret.**
   Cluster API keeps the connection that it has, so a broken kubeconfig would not show.
-- **The owner references of `ControlPlane`, `Etcd` and the copied Secrets are never taken away**, because the provider does not adopt [what nobody controls](../../docs/decisions/objects-of-another-controller-are-left-alone.md).
+- **The owner references of `ControlPlane`, `ComponentCredential`, `Etcd` and the copied Secrets are never taken away**, because the provider does not adopt [what nobody controls](../../docs/decisions/objects-of-another-controller-are-left-alone.md).
 - **What Lodia and etcd-druid write does not count as a change**, when the suite looks whether the objects stand still.
   etcd-druid writes its status every 15 seconds.
 

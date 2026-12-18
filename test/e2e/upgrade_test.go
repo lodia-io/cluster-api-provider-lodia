@@ -218,7 +218,7 @@ func TestTheProviderUpgradesFromThePreviousRelease(t *testing.T) {
 			}
 			return ctx
 		}).
-		Assess("the LodiaControlPlane, the ControlPlane and the copied Secrets are the objects of before, the copies are Lodia's, and no Available moved", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+		Assess("the LodiaControlPlane, the ControlPlane, the ComponentCredential and the copied Secrets are the objects of before, the copies are Lodia's, and no Available moved", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 			if err := requireWhatTheReleaseMadeKept(ctx, k8s, key, before); err != nil {
 				t.Fatal(err)
 			}
@@ -251,7 +251,7 @@ func TestTheProviderUpgradesFromThePreviousRelease(t *testing.T) {
 			}
 			return ctx
 		}).
-		Assess("deleting the Cluster removes the LodiaControlPlane, the ControlPlane, the etcd claim, the copied Secrets and the worker's container", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+		Assess("deleting the Cluster removes the LodiaControlPlane, the ControlPlane, the ComponentCredential, the etcd claim, the copied Secrets and the worker's container", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 			owned, err := deleteTheCluster(ctx, k8s, key, 1)
 			if err != nil {
 				t.Fatal(err)

@@ -172,7 +172,7 @@ func TestAPredecessorsSecretsAreNotCopied(t *testing.T) {
 	}
 
 	for _, name := range []string{
-		lodiav1alpha1.CABundleSecret.Name(cluster.Name), lodiav1alpha1.AdminKubeconfigSecret.Name(cluster.Name), cluster.Name + "-cakey-cluster",
+		lodiav1alpha1.CABundleSecret.Name(cluster.Name), credentialSecretOf(cluster).Name, cluster.Name + "-cakey-cluster",
 	} {
 		if err := k8s.Delete(t.Context(), &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: cluster.Namespace, Name: name}}); err != nil {
 			t.Fatal(err)

@@ -84,12 +84,10 @@ func TestAClusterGetsItsControlPlaneAndTheContract(t *testing.T) {
 		t.Errorf("annotations %v lack %s", lcp.Annotations, clusterctlv1.BlockMoveAnnotation)
 	}
 
-	admin := &corev1.Secret{}
-	if err := k8s.Get(t.Context(), client.ObjectKey{Namespace: cluster.Namespace, Name: lodiav1alpha1.AdminKubeconfigSecret.Name(cluster.Name)}, admin); err != nil {
-		t.Fatal(err)
-	}
+	source := credentialSecretOf(cluster)
+	get(t, source)
 	for purpose, data := range map[secret.Purpose]map[string][]byte{
-		secret.Kubeconfig: {secret.KubeconfigDataName: admin.Data[lodiav1alpha1.KubeconfigKey]},
+		secret.Kubeconfig: {secret.KubeconfigDataName: source.Data[lodiav1alpha1.ValueKey]},
 		secret.ClusterCA:  {secret.TLSCrtDataName: issued.cert},
 	} {
 		s := secretOf(cluster, purpose)

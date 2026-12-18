@@ -29,8 +29,11 @@ var (
 	devMachine = schema.GroupVersionKind{Group: "infrastructure.cluster.x-k8s.io", Version: "v1beta2", Kind: "DevMachine"}
 
 	controlPlaneKind = lodiav1alpha1.GroupVersion.WithKind("ControlPlane")
+	credentialKind   = lodiav1alpha1.GroupVersion.WithKind("ComponentCredential")
 	etcdKind         = schema.GroupVersionKind{Group: "druid.gardener.cloud", Version: "v1alpha1", Kind: "Etcd"}
 )
+
+func credentialName(cluster string) string { return cluster + ".cluster-api" }
 
 // The Cluster has another name than the kind cluster: CAPD labels its containers as kind does, so kind would count them as its nodes.
 func clusterName(cfg *envconf.Config) (string, error) {

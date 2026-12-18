@@ -23,11 +23,8 @@ import (
 	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
-	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
-	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	"k8s.io/client-go/kubernetes"
-	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
@@ -53,6 +50,7 @@ var (
 		devMachine,
 		{Group: "bootstrap.cluster.x-k8s.io", Version: "v1beta2", Kind: "KubeadmConfig"},
 		controlPlaneKind,
+		credentialKind,
 		etcdKind,
 	}
 	datastoreClass = schema.GroupVersionKind{Group: "lodia.io", Version: "v1alpha1", Kind: "DatastoreClass"}
@@ -92,7 +90,7 @@ func dumpRESTConfig(cfg *envconf.Config) *rest.Config {
 }
 
 func dumpCluster(ctx context.Context, cfg *envconf.Config, dir string) error {
-	c, err := client.New(dumpRESTConfig(cfg), client.Options{})
+	c, err := client.New(dumpRESTConfig(cfg), client.Options{Scheme: clientScheme})
 	if err != nil {
 		return err
 	}
@@ -378,13 +376,6 @@ func configFor(t *testing.T, server string) *envconf.Config {
 	return cfg
 }
 
-var dumpScheme = func() *runtime.Scheme {
-	s := runtime.NewScheme()
-	utilruntime.Must(clientgoscheme.AddToScheme(s))
-	utilruntime.Must(apiextensionsv1.AddToScheme(s))
-	return s
-}()
-
 type dumpSetup struct {
 	cfg *envconf.Config
 	c   client.Client
@@ -415,7 +406,7 @@ func newDumpSetup(t *testing.T, tenant string) dumpSetup {
 		respond(t, w, `{"kind":"PodList","apiVersion":"v1","items":[]}`)
 	}))
 	t.Cleanup(management.Close)
-	builder := fake.NewClientBuilder().WithScheme(dumpScheme)
+	builder := fake.NewClientBuilder().WithScheme(clientScheme)
 	for _, ns := range managers {
 		builder = builder.WithObjects(&corev1.Event{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "event-in-" + ns}})
 	}
@@ -431,10 +422,7 @@ func newDumpSetup(t *testing.T, tenant string) dumpSetup {
 		Data:       map[string]string{"a-key": "config-value"},
 	})
 	if tenant != "" {
-		builder = builder.WithObjects(&corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Namespace: namespace, Name: secret.Name("capl-e2e-w", secret.Kubeconfig)},
-			Data:       map[string][]byte{secret.KubeconfigDataName: serverKubeconfig(t, tenant, "tenant")},
-		})
+		builder = builder.WithObjects(reachedAt(t, client.ObjectKey{Namespace: namespace, Name: "capl-e2e-w"}, tenant, "t")...)
 	}
 	return dumpSetup{cfg: configFor(t, management.URL), c: builder.Build(), dir: t.TempDir()}
 }
@@ -515,8 +503,7 @@ func TestTheDumpWritesTheTenantTheEventsAndTheWorkers(t *testing.T) {
 }
 
 func TestTheDumpOfSecretsConfigMapsAndCRDsHoldsTheirMetadataAlone(t *testing.T) {
-	tenant := tenantAPI(t)
-	d := newDumpSetup(t, tenant.URL)
+	d := newDumpSetup(t, tenantAPI(t).URL)
 	if err := dumpAll(t.Context(), d.cfg, d.c, d.dir); err != nil {
 		t.Fatal(err)
 	}
@@ -530,7 +517,7 @@ func TestTheDumpOfSecretsConfigMapsAndCRDsHoldsTheirMetadataAlone(t *testing.T) 
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, leaked := range []string{tenant.URL, "config-value", "an-annotation", "annotation-value"} {
+		for _, leaked := range []string{serviceOfTheTenant, "config-value", "an-annotation", "annotation-value"} {
 			if strings.Contains(string(got), leaked) {
 				t.Errorf("%s holds %q:\n%s", file, leaked, got)
 			}

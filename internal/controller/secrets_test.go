@@ -56,10 +56,10 @@ func TestASourceWithoutItsKeyDoesNotInitialize(t *testing.T) {
 	cluster, lcp, cp, r := createdControlPlane(t, "keyless")
 	setReady(t, cp)
 	lodiaSecrets(t, cluster, ownedBy(cp))
-	admin := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: cluster.Namespace, Name: lodiav1alpha1.AdminKubeconfigSecret.Name(cluster.Name)}}
-	get(t, admin)
-	admin.Data = map[string][]byte{"other": []byte("x")}
-	if err := k8s.Update(t.Context(), admin); err != nil {
+	source := credentialSecretOf(cluster)
+	get(t, source)
+	delete(source.Data, lodiav1alpha1.ValueKey)
+	if err := k8s.Update(t.Context(), source); err != nil {
 		t.Fatal(err)
 	}
 
@@ -72,11 +72,11 @@ func TestASourceWithoutItsKeyDoesNotInitialize(t *testing.T) {
 
 func TestASourceWithoutItsKeyKeepsTheLastGoodCopy(t *testing.T) {
 	cluster, lcp, _, r, issued := readyControlPlane(t, "sigma")
-	admin := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: cluster.Namespace, Name: lodiav1alpha1.AdminKubeconfigSecret.Name(cluster.Name)}}
-	get(t, admin)
-	kubeconfig := admin.Data[lodiav1alpha1.KubeconfigKey]
-	admin.Data = map[string][]byte{"other": []byte("x")}
-	if err := k8s.Update(t.Context(), admin); err != nil {
+	source := credentialSecretOf(cluster)
+	get(t, source)
+	kubeconfig := source.Data[lodiav1alpha1.ValueKey]
+	delete(source.Data, lodiav1alpha1.ValueKey)
+	if err := k8s.Update(t.Context(), source); err != nil {
 		t.Fatal(err)
 	}
 	bundle := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: cluster.Namespace, Name: lodiav1alpha1.CABundleSecret.Name(cluster.Name)}}
@@ -103,8 +103,8 @@ func TestASourceWithoutItsKeyKeepsTheLastGoodCopy(t *testing.T) {
 func TestASourceWithoutItsKeyWritesNoCopy(t *testing.T) {
 	cluster, lcp, cp, r := createdControlPlane(t, "upsilon")
 	for name, data := range map[string]map[string][]byte{
-		lodiav1alpha1.AdminKubeconfigSecret.Name(cluster.Name): {"wrong": []byte("x")},
-		lodiav1alpha1.CABundleSecret.Name(cluster.Name):        {lodiav1alpha1.CACertKey: {}},
+		credentialSecretOf(cluster).Name:                {lodiav1alpha1.KubeconfigKey: []byte("x"), lodiav1alpha1.ValueKey: {}},
+		lodiav1alpha1.CABundleSecret.Name(cluster.Name): {lodiav1alpha1.CACertKey: {}},
 	} {
 		s := &corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{Namespace: cluster.Namespace, Name: name, Labels: map[string]string{lodiav1alpha1.ControlPlaneLabel: cluster.Name}, OwnerReferences: ownedBy(cp)},
@@ -121,7 +121,7 @@ func TestASourceWithoutItsKeyWritesNoCopy(t *testing.T) {
 
 func unavailableSecret(name string) func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
 	return func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-		if _, ok := obj.(*corev1.Secret); ok && key.Name == name {
+		if key.Name == name {
 			return apierrors.NewServiceUnavailable("the API server is restarting")
 		}
 		return c.Get(ctx, key, obj, opts...)
@@ -140,7 +140,7 @@ func TestATransientReadOfASourceSecretIsReturned(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	unavailable := direct(t, interceptor.Funcs{Get: unavailableSecret(lodiav1alpha1.AdminKubeconfigSecret.Name(cluster.Name))})
+	unavailable := direct(t, interceptor.Funcs{Get: unavailableSecret(credentialSecretOf(cluster).Name)})
 	if err := pass(t.Context(), unavailable, lcp); !apierrors.IsServiceUnavailable(err) {
 		t.Fatalf("the pass returned %v", err)
 	}
@@ -203,7 +203,7 @@ func TestARenewedSourceReachesItsCopyWithoutAResync(t *testing.T) {
 		copyKey     string
 	}{
 		{lodiav1alpha1.CABundleSecret.Name(cluster.Name), lodiav1alpha1.CACertKey, secret.ClusterCA, secret.TLSCrtDataName},
-		{lodiav1alpha1.AdminKubeconfigSecret.Name(cluster.Name), lodiav1alpha1.KubeconfigKey, secret.Kubeconfig, secret.KubeconfigDataName},
+		{credentialSecretOf(cluster).Name, lodiav1alpha1.ValueKey, secret.Kubeconfig, secret.KubeconfigDataName},
 	} {
 		renewed := []byte("renewed " + c.source)
 		source := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: c.source}}

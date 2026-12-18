@@ -396,19 +396,28 @@ func lodiaSecrets(t *testing.T, cluster *clusterv1.Cluster, owners []metav1.Owne
 	if err := certificate.Generate(); err != nil {
 		t.Fatal(err)
 	}
-	kubeconfig, err := clientcmd.Write(clientcmdapi.Config{
-		Clusters:       map[string]*clientcmdapi.Cluster{cluster.Name: {Server: "https://203.0.113.10:31443", CertificateAuthorityData: certificate.KeyPair.Cert}},
-		AuthInfos:      map[string]*clientcmdapi.AuthInfo{"admin": {Token: "admin-token"}},
-		Contexts:       map[string]*clientcmdapi.Context{cluster.Name: {Cluster: cluster.Name, AuthInfo: "admin"}},
-		CurrentContext: cluster.Name,
-	})
-	if err != nil {
-		t.Fatal(err)
+	kubeconfig := func(api clientcmdapi.Cluster, user clientcmdapi.AuthInfo) []byte {
+		api.Server = lodiav1alpha1.APIServerServiceURL(cluster.Namespace, cluster.Name)
+		raw, err := clientcmd.Write(clientcmdapi.Config{
+			Clusters:       map[string]*clientcmdapi.Cluster{cluster.Name: &api},
+			AuthInfos:      map[string]*clientcmdapi.AuthInfo{"lodia-cluster-api": &user},
+			Contexts:       map[string]*clientcmdapi.Context{cluster.Name: {Cluster: cluster.Name, AuthInfo: "lodia-cluster-api"}},
+			CurrentContext: cluster.Name,
+		})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return raw
 	}
 	for name, data := range map[string]map[string][]byte{
-		lodiav1alpha1.CABundleSecret.Name(cluster.Name):        {lodiav1alpha1.CACertKey: certificate.KeyPair.Cert},
-		lodiav1alpha1.AdminKubeconfigSecret.Name(cluster.Name): {lodiav1alpha1.KubeconfigKey: kubeconfig},
-		cluster.Name + "-cakey-cluster":                        {lodiav1alpha1.TLSCertKey: certificate.KeyPair.Cert, lodiav1alpha1.TLSPrivateKeyKey: certificate.KeyPair.Key},
+		lodiav1alpha1.CABundleSecret.Name(cluster.Name): {lodiav1alpha1.CACertKey: certificate.KeyPair.Cert},
+		credentialSecretOf(cluster).Name: {
+			lodiav1alpha1.KubeconfigKey: kubeconfig(clientcmdapi.Cluster{CertificateAuthority: lodiav1alpha1.CACertKey}, clientcmdapi.AuthInfo{TokenFile: lodiav1alpha1.TokenKey}),
+			lodiav1alpha1.ValueKey:      kubeconfig(clientcmdapi.Cluster{CertificateAuthorityData: certificate.KeyPair.Cert}, clientcmdapi.AuthInfo{Token: "a-token"}),
+			lodiav1alpha1.TokenKey:      []byte("a-token"),
+			lodiav1alpha1.CACertKey:     certificate.KeyPair.Cert,
+		},
+		cluster.Name + "-cakey-cluster": {lodiav1alpha1.TLSCertKey: certificate.KeyPair.Cert, lodiav1alpha1.TLSPrivateKeyKey: certificate.KeyPair.Key},
 	} {
 		s := &corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{
@@ -439,6 +448,10 @@ func setReady(t *testing.T, cp *lodiav1alpha1.ControlPlane) {
 		Kubernetes: &lodiav1alpha1.KubernetesStatus{Version: "v1.35.8"},
 		Conditions: []metav1.Condition{
 			{
+				Type: lodiav1alpha1.ConditionAccessReady, Status: metav1.ConditionTrue, Reason: lodiav1alpha1.ReasonBound,
+				ObservedGeneration: cp.Generation, LastTransitionTime: now,
+			},
+			{
 				Type: lodiav1alpha1.ConditionReachable, Status: metav1.ConditionTrue, Reason: lodiav1alpha1.ReasonReachable,
 				Message: "the public endpoint answers /readyz", ObservedGeneration: cp.Generation, LastTransitionTime: now,
 			},
@@ -466,6 +479,14 @@ func controlPlaneOf(cluster *clusterv1.Cluster) *lodiav1alpha1.ControlPlane {
 
 func secretOf(cluster *clusterv1.Cluster, purpose secret.Purpose) *corev1.Secret {
 	return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: cluster.Namespace, Name: secret.Name(cluster.Name, purpose)}}
+}
+
+func credentialOf(cluster *clusterv1.Cluster) *lodiav1alpha1.ComponentCredential {
+	return &lodiav1alpha1.ComponentCredential{ObjectMeta: metav1.ObjectMeta{Namespace: cluster.Namespace, Name: cluster.Name + ".cluster-api"}}
+}
+
+func credentialSecretOf(cluster *clusterv1.Cluster) *corev1.Secret {
+	return &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: cluster.Namespace, Name: cluster.Name + ".cluster-api.kubeconfig"}}
 }
 
 func absent(t *testing.T, objs ...client.Object) {
@@ -511,9 +532,15 @@ func isSecretApply(obj runtime.ApplyConfiguration, name string) bool {
 	return ok && s.Name != nil && *s.Name == name
 }
 
-func isControlPlaneApply(obj runtime.ApplyConfiguration) bool {
-	_, secret := obj.(*corev1ac.SecretApplyConfiguration)
-	return !secret
+func isApplyOf(obj runtime.ApplyConfiguration, kind string) bool {
+	u, ok := obj.(interface{ GetKind() string })
+	return ok && u.GetKind() == kind
+}
+
+func isControlPlaneApply(obj runtime.ApplyConfiguration) bool { return isApplyOf(obj, "ControlPlane") }
+
+func isCredentialApply(obj runtime.ApplyConfiguration) bool {
+	return isApplyOf(obj, "ComponentCredential")
 }
 
 func condition(lcp *v1alpha1.LodiaControlPlane, conditionType string) *metav1.Condition {

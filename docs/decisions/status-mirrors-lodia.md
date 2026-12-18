@@ -35,6 +35,7 @@ Decided 2026-10-26, and what `Ready` names on 2026-11-29.
 
 ## Consequences
 
+- A cluster that starts from a `Backup` is initialized only at its release, when [its kubeconfig comes](cluster-api-gets-a-credential-of-its-own.md).
 - Without a version Cluster API makes no worker, so `status.version` has to come as soon as Lodia has one.
 - `Ready` may name a cause that lies in Lodia's `Progressing` while Lodia's own `Ready` is true.
 - If Lodia gets another reason that the owner has to fix, `ownerFixes` needs it.

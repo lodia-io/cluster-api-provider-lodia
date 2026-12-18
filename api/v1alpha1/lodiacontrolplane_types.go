@@ -20,11 +20,11 @@ const UIDAnnotation = "controlplane.lodia.io/uid"
 
 // The reasons of Ready that are the provider's own; every other one is Lodia's or Cluster API's.
 const (
-	// RefusedReason: the API server refuses the ControlPlane or a Secret that the provider writes, or, on Deleting, a step of the deletion.
+	// RefusedReason: the API server refuses an object that the provider writes, or, on Deleting, a step of the deletion.
 	// The message is the server's.
 	RefusedReason = "Refused"
 
-	// ObjectsControlledElsewhereReason: the ControlPlane or a Secret that the provider would write exists, and another controller has it, or none.
+	// ObjectsControlledElsewhereReason: an object that the provider would write exists, and another controller has it, or none.
 	// The message says which, and the provider leaves it alone.
 	ObjectsControlledElsewhereReason = "ObjectsControlledElsewhere"
 

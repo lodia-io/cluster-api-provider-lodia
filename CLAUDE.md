@@ -2,7 +2,7 @@
 
 cluster-api-provider-lodia is the Cluster API control plane provider for Lodia: a `LodiaControlPlane` per `Cluster` owns one Lodia `ControlPlane`, and worker nodes join through Cluster API's kubeadm bootstrap provider.
 The fact that frames everything: **the provider builds nothing of a control plane**.
-It writes one Lodia `ControlPlane` and two Secrets per `Cluster`, and reports Lodia's status in the form Cluster API's control plane contract reads.
+It writes one Lodia `ControlPlane`, one `ComponentCredential` and two Secrets per `Cluster`, and reports Lodia's status in the form Cluster API's control plane contract reads.
 
 ## Where truth lives
 
