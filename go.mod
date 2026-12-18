@@ -11,7 +11,7 @@ require (
 	github.com/google/go-github/v92 v92.0.0
 	github.com/spf13/pflag v1.1.0
 	go.lodia.io/cluster-api-provider-lodia/api v0.0.0-00010101000000-000000000000
-	go.lodia.io/lodia/api v0.1.0-alpha.6.0.20261218121501-fa4e6d66a8a4
+	go.lodia.io/lodia/api v0.1.0-alpha.7
 	golang.org/x/mod v0.42.0
 	k8s.io/api v0.37.3
 	k8s.io/apiextensions-apiserver v0.37.3

@@ -39,7 +39,7 @@ kubectl -n demo describe machineset,machine
 | no Machine, and `version skew policy` | The workers have another minor version. [Set the control plane's](upgrade-kubernetes.md). |
 | a Machine without bootstrap data, and `missing key data` in the log of the kubeadm bootstrap provider | Cluster API is older than [v1.15.0](install.md). |
 | the same, and `lodiacontrolplanes` is `forbidden` there | That provider has another ServiceAccount than [the variables](install.md#variables) say. |
-| a machine runs, but no Node comes | Log in and read `journalctl -u kubelet`. If you approve kubelet certificates [yourself](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.6/docs/operate/kubelet-certificates.md), see that the approver works. |
+| a machine runs, but no Node comes | Log in and read `journalctl -u kubelet`. If you approve kubelet certificates [yourself](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/operate/kubelet-certificates.md), see that the approver works. |
 
 ## New nodes call an old address
 

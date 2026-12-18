@@ -7,7 +7,7 @@ kubectl -n demo get lodiacontrolplane demo -o jsonpath=\
 '{range .status.conditions[*]}{.type}{"\t"}{.status}{"\t"}{.reason}{"\t"}{.message}{"\n"}{end}'
 ```
 
-Most reasons are Lodia's, word for word: [its page](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.6/docs/reference/conditions.md) says what each means and what to do.
+Most reasons are Lodia's, word for word: [its page](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/reference/conditions.md) says what each means and what to do.
 The tables below hold the others.
 
 While a `LodiaControlPlane` is being deleted, `Available` and `Ready` are false with the reason `Deleting`, and `Deleting` says the rest.
