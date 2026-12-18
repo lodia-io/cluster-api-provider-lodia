@@ -1,7 +1,7 @@
 # Delete a cluster
 
 There is no last snapshot.
-If you may want the cluster back, [take a `Backup`](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/guides/backup.md) first.
+If you may want the cluster back, [take a `Backup`](https://github.com/lodia-io/lodia/blob/795589c48fe326793cbd04b076586de500c29475/docs/guides/backup.md) first.
 
 Then delete the `Cluster`:
 
@@ -12,7 +12,7 @@ kubectl -n demo delete cluster demo
 Cluster API deletes the workers, and then the control plane.
 Lodia deletes a `ControlPlane` only with a confirmation, and here the provider gives it.
 
-What becomes of etcd's volumes and of the snapshots in the bucket, [the `DatastoreClass` decides](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/guides/delete.md#what-happens-to-the-data).
+What becomes of etcd's volumes and of the snapshots in the bucket, [the `DatastoreClass` decides](https://github.com/lodia-io/lodia/blob/795589c48fe326793cbd04b076586de500c29475/docs/guides/delete.md#what-happens-to-the-data).
 To keep the snapshots of this one cluster, annotate Lodia's `ControlPlane` before you delete:
 
 ```sh
@@ -60,4 +60,4 @@ Deleting the `Cluster` still works.
 ## Deleting a namespace
 
 This deletes the clusters in it without any confirmation, and etcd's volumes with them.
-Lodia shows [how to guard it](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/guides/delete.md#delete-a-namespace).
+Lodia shows [how to guard it](https://github.com/lodia-io/lodia/blob/795589c48fe326793cbd04b076586de500c29475/docs/guides/delete.md#delete-a-namespace).

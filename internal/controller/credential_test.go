@@ -22,17 +22,6 @@ import (
 	"go.lodia.io/cluster-api-provider-lodia/api/v1alpha1"
 )
 
-func setAccessReady(t *testing.T, cp *lodiav1alpha1.ControlPlane, status metav1.ConditionStatus, reason string) {
-	t.Helper()
-	get(t, cp)
-	meta.SetStatusCondition(&cp.Status.Conditions, metav1.Condition{
-		Type: lodiav1alpha1.ConditionAccessReady, Status: status, Reason: reason, ObservedGeneration: cp.Generation,
-	})
-	if err := k8s.Status().Update(t.Context(), cp); err != nil {
-		t.Fatal(err)
-	}
-}
-
 func providersCredential(t *testing.T, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane) error {
 	t.Helper()
 	credential := credentialOf(cluster)
@@ -48,39 +37,17 @@ func providersCredential(t *testing.T, cluster *clusterv1.Cluster, lcp *v1alpha1
 	return nil
 }
 
-func TestNoCredentialIsMadeUnlessAccessReadyIsTrueAtAnyGeneration(t *testing.T) {
-	cluster, lcp, cp, r := createdControlPlane(t, "early")
-	passes(t, r, lcp)
-	absent(t, credentialOf(cluster))
-	for _, status := range []metav1.ConditionStatus{metav1.ConditionFalse, metav1.ConditionUnknown} {
-		setAccessReady(t, cp, status, lodiav1alpha1.ReasonWaitingForAPIServer)
-		passes(t, r, lcp)
-		absent(t, credentialOf(cluster))
-	}
+func TestThePassThatMakesTheControlPlaneMakesTheCredential(t *testing.T) {
+	cluster, lcp := create(t, namespace(t), "together")
+	r := direct(t, interceptor.Funcs{})
+	untilBlockMove(t, r, lcp)
+	absent(t, controlPlaneOf(cluster), credentialOf(cluster))
 
-	setAccessReady(t, cp, metav1.ConditionTrue, lodiav1alpha1.ReasonBound)
-	meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionAccessReady).ObservedGeneration--
-	if err := k8s.Status().Update(t.Context(), cp); err != nil {
-		t.Fatal(err)
-	}
 	passes(t, r, lcp)
+	get(t, controlPlaneOf(cluster))
 	if err := providersCredential(t, cluster, lcp); err != nil {
 		t.Error(err)
 	}
-}
-
-func TestAccessReadyTurningTrueBringsTheCredentialWithoutAResync(t *testing.T) {
-	ns := namespace(t)
-	startManager(t, ns)
-	cluster, lcp := create(t, ns, "turns")
-	cp := controlPlaneOf(cluster)
-	eventually(t, func() error { return k8s.Get(t.Context(), client.ObjectKeyFromObject(cp), cp) })
-	setAccessReady(t, cp, metav1.ConditionFalse, lodiav1alpha1.ReasonWaitingForAPIServer)
-	settled(t, lcp)
-	absent(t, credentialOf(cluster))
-
-	setAccessReady(t, cp, metav1.ConditionTrue, lodiav1alpha1.ReasonBound)
-	eventually(t, func() error { return providersCredential(t, cluster, lcp) })
 }
 
 func TestACredentialThatAnotherHoldsIsLeftAloneAndReportedBesideAHeldCopy(t *testing.T) {
@@ -92,9 +59,7 @@ func TestACredentialThatAnotherHoldsIsLeftAloneAndReportedBesideAHeldCopy(t *tes
 		"without a controller":  {false, "ComponentCredential held.cluster-api exists without a controller"},
 	} {
 		t.Run(name, func(t *testing.T) {
-			cluster, lcp, cp, r := createdControlPlane(t, "held")
-			setReady(t, cp)
-			lodiaSecrets(t, cluster, ownedBy(cp))
+			cluster, lcp := create(t, namespace(t), "held")
 			foreign := credentialOf(cluster)
 			foreign.Spec = &lodiav1alpha1.ComponentCredentialSpec{}
 			if held.controlled {
@@ -108,7 +73,16 @@ func TestACredentialThatAnotherHoldsIsLeftAloneAndReportedBesideAHeldCopy(t *tes
 				t.Fatal(err)
 			}
 			created := foreign.ResourceVersion
+			r := direct(t, interceptor.Funcs{})
+			untilBlockMove(t, r, lcp)
 
+			if err := pass(t.Context(), r, lcp); err == nil {
+				t.Fatal("the pass returned no error")
+			}
+			cp := controlPlaneOf(cluster)
+			get(t, cp)
+			setReady(t, cp)
+			lodiaSecrets(t, cluster, ownedBy(cp))
 			if err := pass(t.Context(), r, lcp); err == nil {
 				t.Fatal("the pass returned no error")
 			}
@@ -146,7 +120,6 @@ func TestACredentialThatAnotherHoldsIsLeftAloneAndReportedBesideAHeldCopy(t *tes
 
 func TestAFailureOnTheCredentialDoesNotStopTheCopies(t *testing.T) {
 	cluster, lcp, cp, _ := createdControlPlane(t, "apart")
-	setReady(t, cp)
 	lodiaSecrets(t, cluster, ownedBy(cp))
 	credentialErr, copyErr := errors.New("the credential's write failed"), errors.New("the CA write failed")
 	failCopy := false
@@ -178,9 +151,6 @@ func TestADeletedCredentialIsAppliedAgainWithoutAResync(t *testing.T) {
 	ns := namespace(t)
 	startManager(t, ns)
 	cluster, lcp := create(t, ns, "again")
-	cp := controlPlaneOf(cluster)
-	eventually(t, func() error { return k8s.Get(t.Context(), client.ObjectKeyFromObject(cp), cp) })
-	setReady(t, cp)
 	eventually(t, func() error { return providersCredential(t, cluster, lcp) })
 	settled(t, lcp)
 
@@ -226,7 +196,6 @@ func TestOnlyAChangeOfItsOwnCredentialsGenerationStartsAPass(t *testing.T) {
 	cluster, lcp := create(t, ns, "quiet")
 	cp := controlPlaneOf(cluster)
 	eventually(t, func() error { return k8s.Get(t.Context(), client.ObjectKeyFromObject(cp), cp) })
-	setReady(t, cp)
 	lodiaSecrets(t, cluster, ownedBy(cp))
 	copied := secretOf(cluster, secret.Kubeconfig)
 	eventually(t, func() error { return k8s.Get(t.Context(), client.ObjectKeyFromObject(copied), copied) })

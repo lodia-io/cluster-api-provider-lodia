@@ -311,7 +311,7 @@ func (r *Reconciler) reconcileNormal(ctx context.Context, cluster *clusterv1.Clu
 	if cp == nil {
 		return reportWriteError(lcp, applyErr)
 	}
-	credentialErr := r.applyCredential(ctx, cluster, lcp, cp)
+	credentialErr := r.applyCredential(ctx, cluster, lcp)
 	copied, copyErr := r.copySecrets(ctx, cluster, lcp, cp)
 	copyErr = errors.Join(credentialErr, copyErr)
 	if err := report(lcp, cp, copied); err != nil {
@@ -399,12 +399,7 @@ func cidrs(blocks []string) []lodiav1alpha1.CIDR {
 
 func credentialName(controlPlane string) string { return controlPlane + "." + component }
 
-func (r *Reconciler) applyCredential(ctx context.Context, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, cp *unstructured.Unstructured) error {
-	// docs/decisions/cluster-api-gets-a-credential-of-its-own.md says why not before AccessReady.
-	accessReady, err := conditions.UnstructuredGet(cp, lodiav1alpha1.ConditionAccessReady)
-	if err != nil || accessReady == nil || accessReady.Status != metav1.ConditionTrue {
-		return err
-	}
+func (r *Reconciler) applyCredential(ctx context.Context, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane) error {
 	credential := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{"access": string(lodiav1alpha1.ComponentAccessClusterAdmin)}}}
 	credential.SetGroupVersionKind(credentialKind)
 	credential.SetName(credentialName(cluster.Name))
