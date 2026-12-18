@@ -51,7 +51,7 @@ A release is two signed, annotated tags at one commit, `vX.Y.Z` and `api/vX.Y.Z`
 [`release.yml`](.github/workflows/release.yml) runs on the first one and publishes the release.
 
 1. If the tag starts a new minor version, merge a pull request first that adds its series to `metadata.yaml`.
-2. Move the version in the pages that `git grep -l <last version> docs` lists to the new one, so that `docs/` at the tag describes that release.
+2. Move the version in the pages that `git grep -l <the version they name> docs` lists to the new one, so that `docs/` at the tag describes that release.
    Wait until CI is green for that commit on `main`.
 3. Tag it:
 
@@ -80,7 +80,7 @@ clusterctl sees the new tag through the Go proxy, and does not find its files ye
 
 - **The cause is outside the commit**, as the registry or a permission: run the failed job again.
   It runs the tag's own commit again, its `release.yml` and `Makefile` included.
-- **The cause is in the commit:** fix it on `main` and tag the next version, `v0.1.0-alpha.8` after `v0.1.0-alpha.7`.
+- **The cause is in the commit:** fix it on `main`, move the pages on to the next version as in step 2, and tag it: `v0.1.0-alpha.8` after `v0.1.0-alpha.7`.
 - **Never move or delete a pushed tag**, not even one that has no release ([why](docs/decisions/releases-through-clusterctl.md#why)).
 
 ### Signing
