@@ -51,7 +51,8 @@ A release is two signed, annotated tags at one commit, `vX.Y.Z` and `api/vX.Y.Z`
 [`release.yml`](.github/workflows/release.yml) runs on the first one and publishes the release.
 
 1. If the tag starts a new minor version, merge a pull request first that adds its series to `metadata.yaml`.
-2. Wait until CI is green for the commit on `main`.
+2. Move the version in the pages that `git grep -l <last version> docs` lists to the new one, so that `docs/` at the tag describes that release.
+   Wait until CI is green for that commit on `main`.
 3. Tag it:
 
     ```sh
@@ -70,8 +71,7 @@ A release is two signed, annotated tags at one commit, `vX.Y.Z` and `api/vX.Y.Z`
 
 6. Once the release is out, let the next one be tested against it, in a pull request:
     - download its two files with their bundles, and [verify them](docs/verify-a-release.md);
-    - write the version and the `shasum -a 256` of both into [`test/pin/previous-release.yaml`](test/pin/previous-release.yaml), and remove `upgrade` there if it is set;
-    - move the version in the pages that `git grep -l <old version> docs` lists.
+    - write the version and the `shasum -a 256` of both into [`test/pin/previous-release.yaml`](test/pin/previous-release.yaml), and remove `upgrade` there if it is set.
 
 From the push until the release is out, `clusterctl upgrade plan` fails on every management cluster that has the provider.
 clusterctl sees the new tag through the Go proxy, and does not find its files yet.

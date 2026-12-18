@@ -86,7 +86,7 @@ Beside a cluster `a`, do not name another one `a-client`: `a-client-ca` would be
 The types are a module of their own, without controller-runtime and without Cluster API's controllers:
 
 ```sh
-go get go.lodia.io/cluster-api-provider-lodia/api@v0.1.0-alpha.8
+go get go.lodia.io/cluster-api-provider-lodia/api@v0.1.0-alpha.9
 ```
 
 The package `v1alpha1` has the types, and `crds` has both CRDs as `crds.FS`.

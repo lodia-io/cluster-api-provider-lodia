@@ -58,12 +58,12 @@ The message of its credential says what it waits for:
 kubectl -n demo describe componentcredential demo.cluster-api
 ```
 
-A cluster [from a `Backup`](move.md#start-from-a-backup) gets its kubeconfig when you release it.
+A cluster [from a `Backup`](move.md#start-from-a-backup) gets its kubeconfig at most a minute after you release it and the old cluster is gone.
 
 ## The cluster works, but Cluster API says it does not
 
-Cluster API calls the Service `<cluster>-kube-apiserver` in the namespace of the cluster.
-See that a pod in `capi-system` reaches it: a NetworkPolicy or a service mesh may stand between them.
+Cluster API and its kubeadm bootstrap provider call the Service `<cluster>-kube-apiserver` in the namespace of the cluster.
+See that pods in `capi-system` and `capi-kubeadm-bootstrap-system` reach it: a NetworkPolicy or a service mesh may stand between them.
 
 ## All machines are replaced at once
 
@@ -77,7 +77,8 @@ Delete its credential:
 kubectl -n demo delete componentcredential demo.cluster-api
 ```
 
-The old token ends with it, the provider makes a new credential at once, and Cluster API goes on by itself.
+The old token is refused within ten seconds, though a watch that it opened goes on.
+The provider makes a new credential at once, and Cluster API goes on by itself.
 What somebody did with the old one [stays](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/guides/access.md#for-a-component).
 
 For a person's kubeconfig, [rotate the cluster's credentials](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/guides/rotate-credentials.md#a-leaked-kubeconfig).
