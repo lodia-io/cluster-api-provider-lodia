@@ -46,6 +46,7 @@ An empty line means that workers are still being deleted, that the `Cluster` or 
 Without its `Cluster` being deleted, the provider does not confirm.
 This is so that a wrong selector or a GitOps tool cannot delete a cluster by accident.
 The `LodiaControlPlane` then waits with `DeletionNotConfirmed`, and the cluster goes on running.
+But Cluster API loses its access to it within a week.
 
 A delete cannot be taken back.
 You can only finish it, and that deletes the running cluster.

@@ -400,8 +400,7 @@ func cidrs(blocks []string) []lodiav1alpha1.CIDR {
 func credentialName(controlPlane string) string { return controlPlane + "." + component }
 
 func (r *Reconciler) applyCredential(ctx context.Context, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, cp *unstructured.Unstructured) error {
-	// Lodia looks again at a credential that came before AccessReady only after a minute, and the first node would wait as long.
-	// https://github.com/lodia-io/lodia/blob/fa4e6d66a8a4a3fe005e0366db60b643b397d12b/internal/controller/pki/componentcredential.go#L544
+	// docs/decisions/cluster-api-gets-a-credential-of-its-own.md says why not before AccessReady.
 	accessReady, err := conditions.UnstructuredGet(cp, lodiav1alpha1.ConditionAccessReady)
 	if err != nil || accessReady == nil || accessReady.Status != metav1.ConditionTrue {
 		return err

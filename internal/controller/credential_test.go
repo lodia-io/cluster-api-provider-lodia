@@ -48,7 +48,7 @@ func providersCredential(t *testing.T, cluster *clusterv1.Cluster, lcp *v1alpha1
 	return nil
 }
 
-func TestNoCredentialIsMadeUnlessAccessReadyIsTrue(t *testing.T) {
+func TestNoCredentialIsMadeUnlessAccessReadyIsTrueAtAnyGeneration(t *testing.T) {
 	cluster, lcp, cp, r := createdControlPlane(t, "early")
 	passes(t, r, lcp)
 	absent(t, credentialOf(cluster))
@@ -59,6 +59,10 @@ func TestNoCredentialIsMadeUnlessAccessReadyIsTrue(t *testing.T) {
 	}
 
 	setAccessReady(t, cp, metav1.ConditionTrue, lodiav1alpha1.ReasonBound)
+	meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionAccessReady).ObservedGeneration--
+	if err := k8s.Status().Update(t.Context(), cp); err != nil {
+		t.Fatal(err)
+	}
 	passes(t, r, lcp)
 	if err := providersCredential(t, cluster, lcp); err != nil {
 		t.Error(err)
@@ -111,6 +115,9 @@ func TestACredentialThatAnotherHoldsIsLeftAloneAndReportedBesideAHeldCopy(t *tes
 			get(t, lcp)
 			if err := ready(lcp, metav1.ConditionFalse, v1alpha1.ObjectsControlledElsewhereReason, held.message); err != nil {
 				t.Error(err)
+			}
+			if initialized := lcp.Status.Initialization.ControlPlaneInitialized; initialized == nil || !*initialized {
+				t.Error("the cluster is not initialized")
 			}
 			get(t, foreign)
 			if foreign.ResourceVersion != created {
