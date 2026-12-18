@@ -15,7 +15,7 @@ How the provider meets Cluster API's [contract for control plane providers](http
 | [Control planes without Machines](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md#controlplane-machines) | `status.externalManagedControlPlane` is always `true` |
 | [Conditions](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md#controlplane-conditions) | `Available`, `Ready`, `Deleting` and `Paused`: [what each says](conditions.md) |
 | [Terminal failures](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md#controlplane-terminal-failures) | no such fields |
-| [Kubeconfig](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md#cluster-kubeconfig-management) | `<cluster>-kubeconfig`, with client certificates that Lodia renews |
+| [Kubeconfig](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md#cluster-kubeconfig-management) | `<cluster>-kubeconfig`, with a token that Lodia renews and [nobody else uses](../decisions/cluster-api-gets-a-credential-of-its-own.md) |
 | [Cluster certificates](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md#cluster-certificate-management) | `<cluster>-ca`, [without the key](../decisions/the-ca-secret-holds-no-key.md) |
 | [Pausing](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md#controlplane-pausing) | `spec.paused` of the `Cluster`, and the annotation `cluster.x-k8s.io/paused` |
 | [ClusterClass](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md#controlplanetemplate-controlplanetemplatelist-resource-definition) | [`LodiaControlPlaneTemplate`](../cluster-class.md) |
@@ -31,10 +31,6 @@ For [clusterctl's own contract](https://github.com/kubernetes-sigs/cluster-api/b
 | `machineTemplate`, rollouts, remediation, placement and all else about Machines | There [are none](../decisions/one-lodia-controlplane-per-cluster.md). |
 | `clusterctl move` | A hosted control plane [does not move](../decisions/hosted-control-planes-do-not-move.md). |
 
-One rule is met only in part.
-The contract wants a [kubeconfig that nobody else uses](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md#cluster-kubeconfig-management).
-This one is also Lodia's admin kubeconfig, so [a rotation](../troubleshooting.md#the-admin-kubeconfig-has-leaked) replaces it for both.
-
 ## What happens, in order
 
 ```mermaid
@@ -46,7 +42,9 @@ sequenceDiagram
   U->>C: Cluster, LodiaControlPlane, MachineDeployment
   C->>P: owner reference on the LodiaControlPlane
   P->>L: ControlPlane
-  L->>P: endpoint, kubeconfig, CA, version, Ready
+  L->>P: endpoint, CA, AccessReady
+  P->>L: ComponentCredential
+  L->>P: kubeconfig, version, Ready
   P->>C: endpoint, the two Secrets, version, initialized
   C->>C: takes the endpoint into the Cluster, once
   C->>C: makes the Machines and their bootstrap data
@@ -57,10 +55,11 @@ sequenceDiagram
 1. The provider waits for the owner reference, which Cluster API writes.
 2. It puts `block-move` and the UID on the `LodiaControlPlane`, and only then makes the `ControlPlane`.
 3. Lodia builds the control plane, with all that `kubeadm join` reads in the cluster.
-4. Once Lodia is ready and both Secrets are copied, the control plane counts as initialized.
-5. Cluster API takes the endpoint into the `Cluster`, if that is still empty.
-6. It makes Machines while a version is reported and no upgrade is on, and for workers of the same minor version.
-7. The kubeadm bootstrap provider reads `<cluster>-ca`, and makes a token in the cluster for each machine.
+4. Once `AccessReady` of the `ControlPlane` is true, the provider makes the `ComponentCredential` of Cluster API, and Lodia answers with a kubeconfig.
+5. Once Lodia is ready and both Secrets are copied, the control plane counts as initialized.
+6. Cluster API takes the endpoint into the `Cluster`, if that is still empty.
+7. It makes Machines while a version is reported and no upgrade is on, and for workers of the same minor version.
+8. The kubeadm bootstrap provider reads `<cluster>-ca`, and makes a token in the cluster for each machine.
 
 A `Cluster` without `infrastructureRef` counts as having its infrastructure, and all these steps go through.
 Its condition `InfrastructureReady` [stays `Unknown`](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_status.go#L395-L405) all the same, with "Please check controller logs for errors", and so does its `Available`.

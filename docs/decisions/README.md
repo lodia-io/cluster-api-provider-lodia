@@ -10,6 +10,7 @@ A change of mind changes the file, and git keeps the old text.
 
 - [one-lodia-controlplane-per-cluster](one-lodia-controlplane-per-cluster.md) — a `LodiaControlPlane` owns one `ControlPlane`, named after the `Cluster`, and no Machines.
 - [status-mirrors-lodia](status-mirrors-lodia.md) — which of Lodia's conditions each of the provider's takes, and why there are no replica counts.
+- [cluster-api-gets-a-credential-of-its-own](cluster-api-gets-a-credential-of-its-own.md) — where `<cluster>-kubeconfig` comes from, and why nobody else uses it.
 - [no-admission-webhooks](no-admission-webhooks.md) — the CRD's schema repeats Lodia's rules.
 
 ## What the provider does not touch

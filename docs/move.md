@@ -75,3 +75,5 @@ Follow [Lodia's guide](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.6/doc
     ```
 
     If you release Lodia's `ControlPlane` instead, `Ready` says `Refused` until you do the same here.
+
+Cluster API gets its kubeconfig at the release, once the old cluster is gone, and makes the workers after that.

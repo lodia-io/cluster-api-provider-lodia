@@ -61,14 +61,15 @@ In the namespace of the `Cluster`, and named after it:
 | Object | What it is |
 |---|---|
 | `ControlPlane` `<cluster>` | the control plane, which Lodia runs |
-| Secret `<cluster>-kubeconfig`, key `value` | full access, for Cluster API: a copy of Lodia's `<cluster>-admin-kubeconfig` |
+| `ComponentCredential` `<cluster>.cluster-api` | full access to the cluster, [for Cluster API alone](../decisions/cluster-api-gets-a-credential-of-its-own.md) |
+| Secret `<cluster>-kubeconfig`, key `value` | the kubeconfig of that credential: a copy of `value` in Lodia's `<cluster>.cluster-api.kubeconfig` |
 | Secret `<cluster>-ca`, key `tls.crt` | the CA of the API, without its key: a copy of Lodia's `<cluster>-ca-bundle` |
 
 It puts back every field that it sets, so change the `LodiaControlPlane` and not these.
 Labels and annotations of your own stay.
 
 Two clusters of one namespace can claim the same Secret.
-Beside a cluster `a`, do not name another one `a-admin`: `a-admin-kubeconfig` would be wanted by both.
+Beside a cluster `a`, do not name another one `a-client`: `a-client-ca` would be wanted by both.
 
 ## Names that you may meet
 

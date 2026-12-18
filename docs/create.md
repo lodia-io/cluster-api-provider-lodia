@@ -43,14 +43,10 @@ kubectl -n demo wait cluster/demo --for=condition=ControlPlaneInitialized --time
 
 If that takes longer, [the conditions](troubleshooting.md) say why.
 
-Then take the kubeconfig and install a network plugin:
+Then [ask Lodia for a kubeconfig](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/guides/access.md#a-kubeconfig-for-an-hour) for the cluster `demo` in the namespace `demo`, and install a network plugin.
 
-```sh
-clusterctl get kubeconfig demo -n demo > demo.kubeconfig
-```
-
-It gives full access and is the one that Cluster API itself uses.
-People should [ask Lodia for their own](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.6/docs/guides/access.md).
+`clusterctl get kubeconfig` is not for people: it prints the one of Cluster API itself, which works only inside the management cluster.
+Something else that needs access from there, such as an autoscaler, gets [a credential of its own](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/guides/access.md#for-a-component).
 
 ## Decide before you create it
 
@@ -73,10 +69,6 @@ If the address changes after that, new nodes still get the old one.
 - Behind a load balancer, [name both addresses yourself](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.6/docs/install/addresses.md), in `endpoint.loadBalancer.host` and `endpoint.loadBalancer.konnectivity.host`.
 - `nodePort` gives the address of one node, and goes with that node.
   Use it only to try things out.
-
-Cluster API calls the cluster at that same address, from inside the management cluster.
-So `loadBalancerSourceRanges` has to admit the management cluster's pods and its outgoing address.
-Behind a Gateway, its pods have to resolve the name and reach the Gateway.
 
 ## Add workers
 

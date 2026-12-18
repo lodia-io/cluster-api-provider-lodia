@@ -12,6 +12,7 @@
     "Endpoints, backups, restoring and most fields of a LodiaControlPlane are Lodia's own: look them up in the library /lodia-io/lodia too.",
     "clusterctl does not know this provider by itself: name lodia under providers in clusterctl's configuration file, as docs/install.md shows.",
     "Write a Cluster (cluster.x-k8s.io/v1beta2) and a LodiaControlPlane (controlplane.lodia.io/v1alpha1), and do not create Lodia's ControlPlane: the provider makes it. The network goes into the Cluster's clusterNetwork.",
+    "clusterctl get kubeconfig prints Cluster API's own kubeconfig, which works only inside the management cluster. A person asks Lodia for one with a KubeconfigRequest, and another component gets a ComponentCredential of its own.",
     "A LodiaControlPlane has no replicas: for a highly available control plane set highAvailability.failureTolerance to Node or Zone.",
     "To delete a cluster, delete the Cluster and never the LodiaControlPlane alone. There is no last snapshot: take a Backup first, and ask the user.",
     "Nothing takes a cluster to another management cluster: not clusterctl move, and not a Backup. Never remove the annotation clusterctl.cluster.x-k8s.io/block-move to get a move through."

@@ -36,8 +36,8 @@ When something is wrong, it takes the first of these that applies:
 |---|---|
 | `NotYetReported` | Lodia has not said anything yet. If this stays, see that Lodia runs. |
 | `LatestGenerationNotObserved` | Lodia is still taking up your last edit. |
-| `Refused` | The API server refuses Lodia's `ControlPlane` or a Secret, and the message quotes its answer. Mend the field that it names. If a running cluster cannot take the change, put the old value back. Only where no `ControlPlane` was ever made, delete the `Cluster` and create it anew. |
-| `ObjectsControlledElsewhere` | The `ControlPlane`, `<cluster>-kubeconfig` or `<cluster>-ca` belongs to something else, or to nobody. The message names it and its owner. Nothing is overwritten: delete it if it is a leftover, and the provider goes on. |
+| `Refused` | The API server refuses [an object that the provider makes](fields.md#what-the-provider-makes), and the message quotes its answer. Mend the field that it names. If a running cluster cannot take the change, put the old value back. Only where no `ControlPlane` was ever made, delete the `Cluster` and create it anew. |
+| `ObjectsControlledElsewhere` | One of those objects belongs to something else, or to nobody. The message names it and its owner. Nothing is overwritten: delete it if it is a leftover, and the provider goes on. |
 | `ControlPlaneNotFound` | Lodia's `ControlPlane` of a running cluster [is gone](../move.md#a-controlplane-that-is-gone), and is not made again. |
 | `CopyOfAnotherObject` | This object was [moved or restored](../move.md#a-copy-is-refused), and nothing is built for it. |
 
@@ -69,3 +69,4 @@ Two more fields of the status decide whether workers come:
 - `status.version` is the oldest Kubernetes version that any part of the control plane runs.
   Until there is one, or while it is behind `spec.version`, Cluster API makes no machine.
 - `status.initialization.controlPlaneInitialized` turns true once Lodia was ready and both Secrets are copied, and stays so.
+  If it does not although `Ready` is true, [ask Cluster API's credential](../troubleshooting.md#ready-is-true-but-the-cluster-is-not-initialized).

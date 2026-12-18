@@ -52,7 +52,7 @@ You can only finish it, and that deletes the running cluster.
 If you need the cluster, first take a `Backup` of its `ControlPlane`, which nothing has deleted yet, and [start a new cluster from it](move.md#start-from-a-backup).
 Then delete the `Cluster`, or confirm the `ControlPlane` with the command that the message shows.
 
-If it was deleted with `--cascade=foreground`, the Secrets `<cluster>-kubeconfig` and `<cluster>-ca` go at once.
+If it was deleted with `--cascade=foreground`, Cluster API's credential and the Secrets `<cluster>-kubeconfig` and `<cluster>-ca` go at once.
 Nothing writes them again, and no new node can join.
 Deleting the `Cluster` still works.
 

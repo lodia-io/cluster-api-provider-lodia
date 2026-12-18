@@ -49,21 +49,38 @@ This happens when a load balancer is made again, or when the node behind a `node
 The nodes that had joined before are cut off as well.
 Give the load balancer its old address back, or [replace the cluster](move.md#start-from-a-backup) by one with an address that you name.
 
+## Ready is true, but the Cluster is not initialized
+
+Cluster API's kubeconfig is not there yet.
+The message of its credential says what it waits for:
+
+```sh
+kubectl -n demo describe componentcredential demo.cluster-api
+```
+
+A cluster [from a `Backup`](move.md#start-from-a-backup) gets its kubeconfig when you release it.
+
 ## The cluster works, but Cluster API says it does not
 
-Lodia reaches the cluster from its own namespace, and Cluster API from another.
-See that a pod in `capi-system` reaches the address in `<cluster>-kubeconfig`.
-Behind a load balancer, [`loadBalancerSourceRanges`](create.md#choose-an-address-that-stays) has to admit the management cluster.
+Cluster API calls the Service `<cluster>-kube-apiserver` in the namespace of the cluster.
+See that a pod in `capi-system` reaches it: a NetworkPolicy or a service mesh may stand between them.
 
 ## All machines are replaced at once
 
 A `MachineHealthCheck` took a broken network for broken machines: [give it a limit](create.md#replace-broken-workers).
 
-## The admin kubeconfig has leaked
+## Cluster API's kubeconfig has leaked
 
-`<cluster>-kubeconfig` and Lodia's `<cluster>-admin-kubeconfig` hold the same one.
-[Rotate the client CA](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.6/docs/guides/rotate-credentials.md) with a `CredentialRotation`.
-Both Secrets then get a new one before the old one ends, so Cluster API does not notice.
+Delete its credential:
+
+```sh
+kubectl -n demo delete componentcredential demo.cluster-api
+```
+
+The old token ends with it, the provider makes a new credential at once, and Cluster API goes on by itself.
+What somebody did with the old one [stays](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/guides/access.md#for-a-component).
+
+For a person's kubeconfig, [rotate the cluster's credentials](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/guides/rotate-credentials.md#a-leaked-kubeconfig).
 
 ## An edit does nothing
 
