@@ -6,6 +6,8 @@
     - `docs/upgrade.md`, which says to name the version, since `clusterctl upgrade plan` offers no pre-release;
     - `docs/decisions/releases-through-clusterctl.md`, which says that there are only pre-releases;
     - `CONTRIBUTING.md`'s "When a run fails", whose next version is a pre-release.
+- Move the e2e to Kubernetes 1.38, `previousKubernetes` and `newestKubernetes` in `test/e2e/testdata_test.go`, once kind publishes a node image `kindest/node:v1.38.*`.
+  Until then no e2e runs a cluster on 1.38 through the provider.
 - Compare `.golangci.yml` with Lodia's copy at `LODIA_COMMIT` in `verify` and fail on any difference, once Lodia's file is the canonical one again.
   Lodia's copy differs by `modernize`'s `disable: [embedlit]`, and by the first lines of its header, which the provider words for itself.
 - Ship the kubeadm bootstrap provider's access to `LodiaControlPlane`s (`config/rbac/kubeadm_bootstrap_role.yaml`, `config/rbac/kubeadm_bootstrap_role_binding.yaml` and their lines in `config/rbac/kustomization.yaml`) as a role that the kubeadm bootstrap provider aggregates, without a binding of the provider's own.
