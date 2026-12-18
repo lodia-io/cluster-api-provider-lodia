@@ -448,10 +448,6 @@ func setReady(t *testing.T, cp *lodiav1alpha1.ControlPlane) {
 		Kubernetes: &lodiav1alpha1.KubernetesStatus{Version: "v1.35.8"},
 		Conditions: []metav1.Condition{
 			{
-				Type: lodiav1alpha1.ConditionAccessReady, Status: metav1.ConditionTrue, Reason: lodiav1alpha1.ReasonBound,
-				ObservedGeneration: cp.Generation, LastTransitionTime: now,
-			},
-			{
 				Type: lodiav1alpha1.ConditionReachable, Status: metav1.ConditionTrue, Reason: lodiav1alpha1.ReasonReachable,
 				Message: "the public endpoint answers /readyz", ObservedGeneration: cp.Generation, LastTransitionTime: now,
 			},

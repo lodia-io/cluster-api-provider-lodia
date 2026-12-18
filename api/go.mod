@@ -6,7 +6,7 @@ toolchain go1.27.5
 
 require (
 	github.com/google/go-cmp v0.7.0
-	go.lodia.io/lodia/api v0.1.0-alpha.7
+	go.lodia.io/lodia/api v0.1.0-alpha.7.0.20261218230947-795589c48fe3
 	k8s.io/apiextensions-apiserver v0.37.3
 	k8s.io/apimachinery v0.37.3
 	sigs.k8s.io/cluster-api/api v1.15.0

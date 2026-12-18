@@ -41,10 +41,8 @@ sequenceDiagram
   participant L as Lodia
   U->>C: Cluster, LodiaControlPlane, MachineDeployment
   C->>P: owner reference on the LodiaControlPlane
-  P->>L: ControlPlane
-  L->>P: endpoint, CA, AccessReady
-  P->>L: ComponentCredential
-  L->>P: kubeconfig, version, Ready
+  P->>L: ControlPlane, ComponentCredential
+  L->>P: endpoint, CA, kubeconfig, version, Ready
   P->>C: endpoint, the two Secrets, version, initialized
   C->>C: takes the endpoint into the Cluster, once
   C->>C: makes the Machines and their bootstrap data
@@ -53,13 +51,12 @@ sequenceDiagram
 ```
 
 1. The provider waits for the owner reference, which Cluster API writes.
-2. It puts `block-move` and the UID on the `LodiaControlPlane`, and only then makes the `ControlPlane`.
-3. Lodia builds the control plane, with all that `kubeadm join` reads in the cluster.
-4. Once `AccessReady` of the `ControlPlane` is true, the provider makes the `ComponentCredential` of Cluster API, and Lodia answers with a kubeconfig.
-5. Once Lodia is ready and both Secrets are copied, the control plane counts as initialized.
-6. Cluster API takes the endpoint into the `Cluster`, if that is still empty.
-7. It makes Machines while a version is reported and no upgrade is on, and for workers of the same minor version.
-8. The kubeadm bootstrap provider reads `<cluster>-ca`, and makes a token in the cluster for each machine.
+2. It puts `block-move` and the UID on the `LodiaControlPlane`, and only then makes the `ControlPlane` and the `ComponentCredential` of Cluster API.
+3. Lodia builds the control plane, with all that `kubeadm join` reads in the cluster, and a kubeconfig for the credential.
+4. Once Lodia is ready and both Secrets are copied, the control plane counts as initialized.
+5. Cluster API takes the endpoint into the `Cluster`, if that is still empty.
+6. It makes Machines while a version is reported and no upgrade is on, and for workers of the same minor version.
+7. The kubeadm bootstrap provider reads `<cluster>-ca`, and makes a token in the cluster for each machine.
 
 A `Cluster` without `infrastructureRef` counts as having its infrastructure, and all these steps go through.
 Its condition `InfrastructureReady` [stays `Unknown`](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_status.go#L395-L405) all the same, with "Please check controller logs for errors", and so does its `Available`.
