@@ -100,8 +100,9 @@ func TestReadyAtAnOlderGenerationInitializes(t *testing.T) {
 
 func TestAForbiddenWriteIsReportedAsRefused(t *testing.T) {
 	for name, target := range map[string]func(obj runtime.ApplyConfiguration) bool{
-		"the ControlPlane": isControlPlaneApply,
-		"a Secret":         func(obj runtime.ApplyConfiguration) bool { return isSecretApply(obj, "psi-ca") },
+		"the ControlPlane":        isControlPlaneApply,
+		"the ComponentCredential": isCredentialApply,
+		"a Secret":                func(obj runtime.ApplyConfiguration) bool { return isSecretApply(obj, "psi-ca") },
 	} {
 		t.Run(name, func(t *testing.T) {
 			_, lcp, _, _, _ := readyControlPlane(t, "psi")
@@ -305,9 +306,9 @@ func TestARefusedChangeStillCopiesAndReports(t *testing.T) {
 	if err := k8s.Status().Update(t.Context(), cp); err != nil {
 		t.Fatal(err)
 	}
-	renewed := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: cluster.Namespace, Name: lodiav1alpha1.AdminKubeconfigSecret.Name(cluster.Name)}}
+	renewed := credentialSecretOf(cluster)
 	get(t, renewed)
-	renewed.Data[lodiav1alpha1.KubeconfigKey] = []byte("a renewed kubeconfig")
+	renewed.Data[lodiav1alpha1.ValueKey] = []byte("a renewed kubeconfig")
 	if err := k8s.Update(t.Context(), renewed); err != nil {
 		t.Fatal(err)
 	}

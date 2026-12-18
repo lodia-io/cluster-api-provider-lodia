@@ -1,7 +1,7 @@
 # Delete a cluster
 
 There is no last snapshot.
-If you may want the cluster back, [take a `Backup`](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.6/docs/guides/backup.md) first.
+If you may want the cluster back, [take a `Backup`](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/guides/backup.md) first.
 
 Then delete the `Cluster`:
 
@@ -12,7 +12,7 @@ kubectl -n demo delete cluster demo
 Cluster API deletes the workers, and then the control plane.
 Lodia deletes a `ControlPlane` only with a confirmation, and here the provider gives it.
 
-What becomes of etcd's volumes and of the snapshots in the bucket, [the `DatastoreClass` decides](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.6/docs/guides/delete.md#what-happens-to-the-data).
+What becomes of etcd's volumes and of the snapshots in the bucket, [the `DatastoreClass` decides](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/guides/delete.md#what-happens-to-the-data).
 To keep the snapshots of this one cluster, annotate Lodia's `ControlPlane` before you delete:
 
 ```sh
@@ -46,17 +46,18 @@ An empty line means that workers are still being deleted, that the `Cluster` or 
 Without its `Cluster` being deleted, the provider does not confirm.
 This is so that a wrong selector or a GitOps tool cannot delete a cluster by accident.
 The `LodiaControlPlane` then waits with `DeletionNotConfirmed`, and the cluster goes on running.
+But Cluster API loses its access to it within a week.
 
 A delete cannot be taken back.
 You can only finish it, and that deletes the running cluster.
 If you need the cluster, first take a `Backup` of its `ControlPlane`, which nothing has deleted yet, and [start a new cluster from it](move.md#start-from-a-backup).
 Then delete the `Cluster`, or confirm the `ControlPlane` with the command that the message shows.
 
-If it was deleted with `--cascade=foreground`, the Secrets `<cluster>-kubeconfig` and `<cluster>-ca` go at once.
+If it was deleted with `--cascade=foreground`, Cluster API's credential and the Secrets `<cluster>-kubeconfig` and `<cluster>-ca` go at once.
 Nothing writes them again, and no new node can join.
 Deleting the `Cluster` still works.
 
 ## Deleting a namespace
 
 This deletes the clusters in it without any confirmation, and etcd's volumes with them.
-Lodia shows [how to guard it](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.6/docs/guides/delete.md#delete-a-namespace).
+Lodia shows [how to guard it](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/guides/delete.md#delete-a-namespace).

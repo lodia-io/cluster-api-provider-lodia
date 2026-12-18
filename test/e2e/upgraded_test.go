@@ -111,6 +111,7 @@ func whatTheProviderMade(ctx context.Context, k8s client.Reader, key client.Obje
 	for _, obj := range []client.Object{
 		&v1alpha1.LodiaControlPlane{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name}},
 		&lodiav1alpha1.ControlPlane{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name}},
+		&lodiav1alpha1.ComponentCredential{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: credentialName(key.Name)}},
 		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: secret.Name(key.Name, secret.Kubeconfig)}},
 		&corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: secret.Name(key.Name, secret.ClusterCA)}},
 	} {
@@ -419,6 +420,7 @@ type upgraded struct {
 	cluster          *clusterv1.Cluster
 	lcp              *v1alpha1.LodiaControlPlane
 	controlPlane     *lodiav1alpha1.ControlPlane
+	credential       *lodiav1alpha1.ComponentCredential
 	secrets          map[string]*corev1.Secret
 	machines         []*clusterv1.Machine
 	deployment       *appsv1.Deployment
@@ -431,7 +433,7 @@ var (
 	madeAgainAt   = metav1.NewTime(time.Date(2026, 11, 15, 1, 5, 0, 0, time.UTC))
 	upgradedKey   = scaleKey
 	upgradedNames = map[string]string{
-		"kubeconfig-source": lodiav1alpha1.AdminKubeconfigSecret.Name(upgradedKey.Name), "ca-source": lodiav1alpha1.CABundleSecret.Name(upgradedKey.Name),
+		"kubeconfig-source": "w.cluster-api.kubeconfig", "ca-source": lodiav1alpha1.CABundleSecret.Name(upgradedKey.Name),
 		"kubeconfig-copy": secret.Name(upgradedKey.Name, secret.Kubeconfig), "ca-copy": secret.Name(upgradedKey.Name, secret.ClusterCA),
 	}
 )
@@ -449,9 +451,10 @@ func newUpgraded() *upgraded {
 	}
 	controlPlane := &lodiav1alpha1.ControlPlane{ObjectMeta: meta}
 	controlPlane.UID = "control-plane"
+	credential := &lodiav1alpha1.ComponentCredential{ObjectMeta: metav1.ObjectMeta{Namespace: upgradedKey.Namespace, Name: "w.cluster-api", UID: "credential"}}
 	owner := []metav1.OwnerReference{*metav1.NewControllerRef(lcp, v1alpha1.GroupVersion.WithKind("LodiaControlPlane"))}
 	secrets := map[string]*corev1.Secret{
-		"kubeconfig-source": {Data: map[string][]byte{lodiav1alpha1.KubeconfigKey: []byte("kubeconfig")}},
+		"kubeconfig-source": {Data: map[string][]byte{lodiav1alpha1.ValueKey: []byte("kubeconfig")}},
 		"ca-source":         {Data: map[string][]byte{lodiav1alpha1.CACertKey: []byte("certificate")}},
 		"kubeconfig-copy":   {Data: map[string][]byte{secret.KubeconfigDataName: []byte("kubeconfig")}},
 		"ca-copy":           {Data: map[string][]byte{secret.TLSCrtDataName: []byte("certificate")}},
@@ -463,7 +466,7 @@ func newUpgraded() *upgraded {
 		}
 	}
 	return &upgraded{
-		cluster: cluster, lcp: lcp, controlPlane: controlPlane, secrets: secrets,
+		cluster: cluster, lcp: lcp, controlPlane: controlPlane, credential: credential, secrets: secrets,
 		machines:   []*clusterv1.Machine{machineOfDeployment("m", "machine", "node", workersName(upgradedKey.Name))},
 		deployment: managerDeployment("manager", releaseImage),
 		binding:    &rbacv1.ClusterRoleBinding{ObjectMeta: metav1.ObjectMeta{Name: grantBinding, UID: "binding"}},
@@ -472,7 +475,7 @@ func newUpgraded() *upgraded {
 
 func (u *upgraded) reader(t *testing.T) client.Client {
 	t.Helper()
-	objs := []client.Object{u.cluster, u.lcp, u.controlPlane, u.deployment}
+	objs := []client.Object{u.cluster, u.lcp, u.controlPlane, u.credential, u.deployment}
 	for _, s := range u.secrets {
 		objs = append(objs, s)
 	}
@@ -494,6 +497,7 @@ func TestWhatTheReleaseMadeIsKeptWhenTheNewManagerAdoptsItAndChangesNothingTheCl
 		{"every object is the one of before", func(*upgraded) {}, ""},
 		{"a LodiaControlPlane that was made again", func(u *upgraded) { u.lcp.UID = "again" }, `v1alpha1.LodiaControlPlane w has the UID "again", before the upgrade "lcp"`},
 		{"a ControlPlane that was made again", func(u *upgraded) { u.controlPlane.UID = "again" }, `v1alpha1.ControlPlane w has the UID "again"`},
+		{"a ComponentCredential that was made again", func(u *upgraded) { u.credential.UID = "again" }, `v1alpha1.ComponentCredential w.cluster-api has the UID "again"`},
 		{"a kubeconfig that was made again", func(u *upgraded) { u.secrets["kubeconfig-copy"].UID = "again" }, `v1.Secret w-kubeconfig has the UID "again"`},
 		{"a CA that was made again", func(u *upgraded) { u.secrets["ca-copy"].UID = "again" }, `v1.Secret w-ca has the UID "again"`},
 		{"a kubeconfig that is not Lodia's", func(u *upgraded) { u.secrets["kubeconfig-copy"].Data[secret.KubeconfigDataName] = []byte("other") }, "they differ"},
@@ -530,7 +534,7 @@ func TestWhatIsReadBeforeTheUpgradeIsWhatTheClusterHolds(t *testing.T) {
 		t.Errorf("got %+v", got)
 	}
 	wantMade := map[string]types.UID{
-		"*v1alpha1.LodiaControlPlane w": "lcp", "*v1alpha1.ControlPlane w": "control-plane", "*v1.Secret w-kubeconfig": "kubeconfig-copy", "*v1.Secret w-ca": "ca-copy",
+		"*v1alpha1.LodiaControlPlane w": "lcp", "*v1alpha1.ControlPlane w": "control-plane", "*v1alpha1.ComponentCredential w.cluster-api": "credential", "*v1.Secret w-kubeconfig": "kubeconfig-copy", "*v1.Secret w-ca": "ca-copy",
 	}
 	if !maps.Equal(got.made, wantMade) {
 		t.Errorf("the objects are %v, want %v", got.made, wantMade)

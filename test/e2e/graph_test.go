@@ -23,11 +23,11 @@ import (
 var graphKinds = []string{
 	"Cluster", "LodiaControlPlane", "DevCluster", "DevMachineTemplate", "KubeadmConfigTemplate",
 	"MachineDeployment", "MachineSet", "Machine", "DevMachine", "KubeadmConfig",
-	"ControlPlane", "Etcd", "Secret",
+	"ControlPlane", "ComponentCredential", "Etcd", "Secret",
 }
 
 // listGraph lists what clusterctl's GetOwnerGraph does, which builds a proxy of its own from a kubeconfig path.
-// The CRDs of the ControlPlane and the Etcd carry no clusterctl label, so both are added.
+// The CRDs of the ControlPlane, the ComponentCredential and the Etcd carry no clusterctl label, so all three are added.
 // Kinds without a namespace are left out: the quick start keeps those named after the Cluster, and the suite makes none:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/ownergraph.go#L70-L129
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/ownergraph.go#L119-L124
@@ -38,7 +38,7 @@ func listGraph(ctx context.Context, c client.Reader, namespace string) ([]*unstr
 	if err := c.List(ctx, crds, client.HasLabels{clusterctlv1.ClusterctlLabel}); err != nil {
 		return nil, fmt.Errorf("list the CRDs that clusterctl labelled: %w", err)
 	}
-	kinds := []schema.GroupVersionKind{corev1.SchemeGroupVersion.WithKind("Secret"), corev1.SchemeGroupVersion.WithKind("ConfigMap"), controlPlaneKind, etcdKind}
+	kinds := []schema.GroupVersionKind{corev1.SchemeGroupVersion.WithKind("Secret"), corev1.SchemeGroupVersion.WithKind("ConfigMap"), controlPlaneKind, credentialKind, etcdKind}
 	for _, item := range crds.Items {
 		crd := &apiextensionsv1.CustomResourceDefinition{}
 		if err := runtime.DefaultUnstructuredConverter.FromUnstructured(item.Object, crd); err != nil {
@@ -84,7 +84,7 @@ func describe(obj *unstructured.Unstructured) string {
 	return obj.GetKind() + " " + obj.GetName()
 }
 
-func TestTheGraphHoldsTheLabelledKindsOfTheNamespaceAndTheSecretsAndConfigMapsAndLodiasTwo(t *testing.T) {
+func TestTheGraphHoldsTheLabelledKindsOfTheNamespaceAndTheSecretsAndConfigMapsAndLodiasAndEtcdDruids(t *testing.T) {
 	q := newQuickStartNamespace()
 	want := q.described()
 	extension := clusterAPIKind("ExtensionConfig")

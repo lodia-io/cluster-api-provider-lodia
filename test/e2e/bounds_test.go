@@ -11,7 +11,7 @@ var suiteBounds = suiteBoundSet{Install: 15 * time.Minute, Dump: 2 * time.Minute
 
 type boundSet struct {
 	Apply, Initialized, Endpoint, Kindnet, Running, Ready, Konnectivity, Pod, Available, Move, Unpaused, Deleted time.Duration
-	Deployed, ScaleUp, ScaleReady, ScaleAgents, ScaleDown, Rescheduled                                           time.Duration
+	Deployed, Reissued, ScaleUp, ScaleReady, ScaleAgents, Reconnected, ScaleDown, Rescheduled                    time.Duration
 	Owners, OwnersPaused, OwnersRestored, Finalizers, FinalizersPaused, FinalizersRestored, Settled, Stable      time.Duration
 }
 
@@ -29,9 +29,11 @@ var bounds = boundSet{
 	Move:         20 * time.Second,
 	Unpaused:     30 * time.Second,
 	Deployed:     time.Minute,
+	Reissued:     2 * time.Minute,
 	ScaleUp:      3 * time.Minute,
 	ScaleReady:   3 * time.Minute,
 	ScaleAgents:  2 * time.Minute,
+	Reconnected:  3 * time.Minute,
 	ScaleDown:    3 * time.Minute,
 	Rescheduled:  2 * time.Minute,
 	Deleted:      3 * time.Minute,

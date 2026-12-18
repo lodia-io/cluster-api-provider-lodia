@@ -6,7 +6,7 @@ E2E_DIR = $(CURDIR)/work/e2e/$(E2E_CLUSTER)
 LODIA_DIR = $(CURDIR)/work/lodia
 PIN_DIR = $(CURDIR)/work/pin
 RENDER = $(CURDIR)/work/default.yaml
-LODIA_COMMIT = 7bb60d6ff03f85d70031a8e740b41bfcc3e5e6ba
+LODIA_COMMIT = 52f1c7bfb63e60caa0d8905b836be96a9950daca
 REMOVE_WORKERS = docker ps --all --quiet --filter label=io.x-k8s.kind.cluster=$(E2E_CLUSTER)-w | xargs -r docker rm --force --volumes
 KUSTOMIZE = sigs.k8s.io/kustomize/kustomize/v5@v5.7.0
 KO = github.com/google/ko@v0.19.1
@@ -136,7 +136,7 @@ e2e-lodia: ## fetch Lodia at LODIA_COMMIT, the commit go.mod pins, into $(LODIA_
 	git -C $(LODIA_DIR) checkout --quiet --force --detach $(LODIA_COMMIT)
 
 e2e: E2E_TAGS = e2e
-e2e: E2E_TIMEOUT = 64m
+e2e: E2E_TIMEOUT = 69m
 e2e: E2E_RUN =
 e2e-upgrade: E2E_CLUSTER = $(E2E_UPGRADE_CLUSTER)
 e2e-upgrade: E2E_TAGS = e2e,upgrade

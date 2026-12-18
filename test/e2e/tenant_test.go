@@ -9,8 +9,10 @@ import (
 	"net"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"sync"
 	"testing"
@@ -22,11 +24,13 @@ import (
 	"k8s.io/client-go/kubernetes"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
+	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/util/secret"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 	"sigs.k8s.io/e2e-framework/klient/k8s/resources"
 
+	"go.lodia.io/cluster-api-provider-lodia/api/v1alpha1"
 	"go.lodia.io/cluster-api-provider-lodia/test/clusterctlproxy"
 )
 
@@ -45,6 +49,11 @@ func tenantRESTConfig(ctx context.Context, k8s client.Reader, key client.ObjectK
 	if err != nil {
 		return nil, err
 	}
+	lcp := &v1alpha1.LodiaControlPlane{}
+	if err := k8s.Get(ctx, key, lcp); err != nil {
+		return nil, err
+	}
+	cfg.Host = "https://" + lcp.Spec.ControlPlaneEndpoint.String()
 	cfg.Timeout = timeout
 	cfg.QPS = clusterctlproxy.NoRateLimit
 	return cfg, nil
@@ -192,20 +201,40 @@ func tenantThatAccepts(t *testing.T, token string) string {
 	return server.URL
 }
 
+const serviceOfTheTenant = "https://the-tenant-kube-apiserver.capi-join.svc:443"
+
+func reachedAt(t *testing.T, key client.ObjectKey, server, token string) []client.Object {
+	t.Helper()
+	endpoint, err := url.Parse(server)
+	requireNoError(t, err)
+	port, err := strconv.ParseInt(endpoint.Port(), 10, 32)
+	requireNoError(t, err)
+	lcp := &v1alpha1.LodiaControlPlane{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name}}
+	lcp.Spec.ControlPlaneEndpoint = clusterv1.APIEndpoint{Host: endpoint.Hostname(), Port: int32(port)}
+	return []client.Object{lcp, &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: secret.Name(key.Name, secret.Kubeconfig)},
+		Data:       map[string][]byte{secret.KubeconfigDataName: kubeconfigWithToken(t, serviceOfTheTenant, "tenant", token)},
+	}}
+}
+
 func TestTheTenantIsOpenedAgainFromTheSecretAsTheProviderHoldsItNow(t *testing.T) {
 	key := client.ObjectKey{Namespace: namespace, Name: "c-w"}
 	name := secret.Name(key.Name, secret.Kubeconfig)
 	listNodes := func(tenant *tenantAccess) error { return tenant.client.List(t.Context(), &corev1.NodeList{}) }
-	kubeconfigOf := func(server, token string) *corev1.Secret {
-		return &corev1.Secret{
-			ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: name},
-			Data:       map[string][]byte{secret.KubeconfigDataName: kubeconfigWithToken(t, server, "tenant", token)},
-		}
+	holding := func(server, token string) client.Client {
+		return fake.NewClientBuilder().WithScheme(clientScheme).WithObjects(reachedAt(t, key, server, token)...).Build()
+	}
+	rewrite := func(k8s client.Client, token string) {
+		t.Helper()
+		copied := &corev1.Secret{}
+		requireNoError(t, k8s.Get(t.Context(), client.ObjectKey{Namespace: key.Namespace, Name: name}, copied))
+		copied.Data[secret.KubeconfigDataName] = kubeconfigWithToken(t, serviceOfTheTenant, "tenant", token)
+		requireNoError(t, k8s.Update(t.Context(), copied))
 	}
 
 	t.Run("a Secret whose credential the server accepts", func(t *testing.T) {
 		server := tenantThatAccepts(t, "good")
-		tenant, err := reopenTenant(t.Context(), fake.NewClientBuilder().WithObjects(kubeconfigOf(server, "good")).Build(), key)
+		tenant, err := reopenTenant(t.Context(), holding(server, "good"), key)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -216,14 +245,12 @@ func TestTheTenantIsOpenedAgainFromTheSecretAsTheProviderHoldsItNow(t *testing.T
 
 	t.Run("a Secret rewritten with a credential the server refuses, after a tenant was opened from it", func(t *testing.T) {
 		server := tenantThatAccepts(t, "good")
-		k8s := fake.NewClientBuilder().WithObjects(kubeconfigOf(server, "good")).Build()
+		k8s := holding(server, "good")
 		before, err := reopenTenant(t.Context(), k8s, key)
 		if err != nil {
 			t.Fatal(err)
 		}
-		if err := k8s.Update(t.Context(), kubeconfigOf(server, "revoked")); err != nil {
-			t.Fatal(err)
-		}
+		rewrite(k8s, "revoked")
 		if err := listNodes(before); err != nil {
 			t.Fatalf("the tenant that was opened before the rewrite should keep its credential: %v", err)
 		}
@@ -235,20 +262,18 @@ func TestTheTenantIsOpenedAgainFromTheSecretAsTheProviderHoldsItNow(t *testing.T
 
 	t.Run("a Secret rewritten from a credential the server refuses to one it accepts", func(t *testing.T) {
 		server := tenantThatAccepts(t, "second")
-		k8s := fake.NewClientBuilder().WithObjects(kubeconfigOf(server, "first")).Build()
+		k8s := holding(server, "first")
 		if _, err := reopenTenant(t.Context(), k8s, key); err == nil {
 			t.Fatal("the credential that the server refuses was accepted")
 		}
-		if err := k8s.Update(t.Context(), kubeconfigOf(server, "second")); err != nil {
-			t.Fatal(err)
-		}
+		rewrite(k8s, "second")
 		if _, err := reopenTenant(t.Context(), k8s, key); err != nil {
 			t.Fatalf("the rewritten Secret was not read again: %v", err)
 		}
 	})
 
 	t.Run("no Secret", func(t *testing.T) {
-		if _, err := reopenTenant(t.Context(), fake.NewClientBuilder().Build(), key); !apierrors.IsNotFound(err) {
+		if _, err := reopenTenant(t.Context(), fake.NewClientBuilder().WithScheme(clientScheme).Build(), key); !apierrors.IsNotFound(err) {
 			t.Fatalf("want a NotFound, got %v", err)
 		}
 	})
@@ -259,11 +284,7 @@ func TestEveryCallToATenantThatDoesNotAnswerFails(t *testing.T) {
 	key := client.ObjectKey{Namespace: namespace, Name: "c-w"}
 	for name, stalled := range stalledTenants {
 		t.Run(name, func(t *testing.T) {
-			url := stalled(t)
-			k8s := fake.NewClientBuilder().WithObjects(&corev1.Secret{
-				ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: secret.Name(key.Name, secret.Kubeconfig)},
-				Data:       map[string][]byte{secret.KubeconfigDataName: serverKubeconfig(t, url, "tenant")},
-			}).Build()
+			k8s := fake.NewClientBuilder().WithScheme(clientScheme).WithObjects(reachedAt(t, key, stalled(t), "t")...).Build()
 			tenant := openTenant(t.Context(), t, k8s, key, timeout)
 			if tenant.cfg.Timeout != timeout {
 				t.Fatalf("the tenant's rest config has the timeout %s, want %s", tenant.cfg.Timeout, timeout)

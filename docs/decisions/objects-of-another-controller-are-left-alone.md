@@ -4,7 +4,7 @@ Decided 2026-10-26.
 
 ## Decision
 
-- **A `ControlPlane`, `<cluster>-kubeconfig` or `<cluster>-ca` that something else controls, or nothing, is not touched.**
+- **A `ControlPlane`, `ComponentCredential`, `<cluster>-kubeconfig` or `<cluster>-ca` that something else controls, or nothing, is not touched.**
   The provider reports `ObjectsControlledElsewhere` and never adopts it.
 - It copies a Secret of Lodia's only if its own `ControlPlane` controls that Secret.
 - **Once a cluster was initialized, a `ControlPlane` that is gone is not made again.**
@@ -25,9 +25,9 @@ Decided 2026-10-26.
 
 ## Consequences
 
-- If somebody removes the owner reference from the `ControlPlane` or a Secret, the provider does not put it back, and the garbage collector will not delete that object.
+- If somebody removes the owner reference from one of these objects, the provider does not put it back, and the garbage collector will not delete that object.
 - A deletion leaves a `ControlPlane` of something else in place.
 
 ## Code
 
-- `internal/controller/lodiacontrolplane.go` — `currentControlPlane`, `initialized`, `copySecrets` and `applySecret`, held by `foreign_test.go` and `races_test.go`.
+- `internal/controller/lodiacontrolplane.go` — `current`, `initialized` and `copySecrets`, held by `foreign_test.go`, `credential_test.go` and `races_test.go`.

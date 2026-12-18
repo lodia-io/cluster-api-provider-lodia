@@ -59,16 +59,24 @@ const (
 	Name             = "lodiacontrolplane"
 	FieldManager     = "cluster-api-provider-lodia"
 	LeaderElectionID = "controlplane.lodia.io"
+
+	component = "cluster-api"
 )
 
 // +kubebuilder:rbac:groups=controlplane.lodia.io,resources=lodiacontrolplanes,verbs=get;list;watch;patch
 // +kubebuilder:rbac:groups=controlplane.lodia.io,resources=lodiacontrolplanes/status,verbs=patch
 // +kubebuilder:rbac:groups=controlplane.lodia.io,resources=lodiacontrolplanes/finalizers,verbs=update
 // +kubebuilder:rbac:groups=lodia.io,resources=controlplanes,verbs=get;list;watch;create;patch;delete
+// +kubebuilder:rbac:groups=lodia.io,resources=componentcredentials,verbs=get;list;watch;create;patch
 // +kubebuilder:rbac:groups=cluster.x-k8s.io,resources=clusters,verbs=get;list;watch
 // +kubebuilder:rbac:groups="",resources=secrets,verbs=get;list;watch;create;patch
 // +kubebuilder:rbac:groups=authentication.k8s.io,resources=tokenreviews,verbs=create
 // +kubebuilder:rbac:groups=authorization.k8s.io,resources=subjectaccessreviews,verbs=create
+
+var (
+	controlPlaneKind = lodiav1alpha1.GroupVersion.WithKind("ControlPlane")
+	credentialKind   = lodiav1alpha1.GroupVersion.WithKind("ComponentCredential")
+)
 
 var ownedConditions = patch.WithOwnedConditions{Conditions: []string{clusterv1.ReadyCondition, clusterv1.AvailableCondition, clusterv1.DeletingCondition}}
 
@@ -173,7 +181,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager, c Config) error {
 		if err := r.Get(ctx, client.ObjectKey{Namespace: namespace, Name: name}, cluster); err != nil {
 			return nil
 		}
-		// A ControlPlane and its Secrets carry no watch-filter label, so the Cluster's counts.
+		// A ControlPlane, its Secrets and the credential carry no watch-filter label, so the Cluster's counts.
 		if c.WatchFilterValue != "" && !capilabels.HasWatchLabel(cluster, c.WatchFilterValue) {
 			return nil
 		}
@@ -192,10 +200,19 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager, c Config) error {
 			handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, o client.Object) []reconcile.Request {
 				return forCluster(ctx, o.GetNamespace(), o.GetName())
 			})).
+		Watches(&lodiav1alpha1.ComponentCredential{},
+			handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, o client.Object) []reconcile.Request {
+				cp, _, _ := strings.Cut(o.GetName(), ".")
+				if o.GetName() != credentialName(cp) {
+					return nil
+				}
+				return forCluster(ctx, o.GetNamespace(), cp)
+			}),
+			builder.WithPredicates(predicate.GenerationChangedPredicate{})).
 		WatchesMetadata(&corev1.Secret{},
 			handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, o client.Object) []reconcile.Request {
 				cp := o.GetLabels()[lodiav1alpha1.ControlPlaneLabel]
-				if o.GetName() != lodiav1alpha1.AdminKubeconfigSecret.Name(cp) && o.GetName() != lodiav1alpha1.CABundleSecret.Name(cp) {
+				if o.GetName() != lodiav1alpha1.ComponentCredentialSecretName(credentialName(cp)) && o.GetName() != lodiav1alpha1.CABundleSecret.Name(cp) {
 					return nil
 				}
 				return forCluster(ctx, o.GetNamespace(), cp)
@@ -272,7 +289,7 @@ func (r *Reconciler) reconcileNormal(ctx context.Context, cluster *clusterv1.Clu
 	lcp.Status.ExternalManagedControlPlane = new(true)
 	setNotDeleting(lcp)
 
-	current, err := r.currentControlPlane(ctx, lcp, cluster.Name)
+	current, err := r.current(ctx, lcp, controlPlaneKind, cluster.Name)
 	if err != nil {
 		return reportWriteError(lcp, err)
 	}
@@ -294,7 +311,9 @@ func (r *Reconciler) reconcileNormal(ctx context.Context, cluster *clusterv1.Clu
 	if cp == nil {
 		return reportWriteError(lcp, applyErr)
 	}
+	credentialErr := r.applyCredential(ctx, cluster, lcp, cp)
 	copied, copyErr := r.copySecrets(ctx, cluster, lcp, cp)
+	copyErr = errors.Join(credentialErr, copyErr)
 	if err := report(lcp, cp, copied); err != nil {
 		return errors.Join(err, applyErr, copyErr)
 	}
@@ -310,16 +329,16 @@ func (r *Reconciler) annotate(ctx context.Context, lcp *v1alpha1.LodiaControlPla
 	return r.Patch(ctx, annotated, client.MergeFromWithOptions(lcp, client.MergeFromWithOptimisticLock{}))
 }
 
-func (r *Reconciler) currentControlPlane(ctx context.Context, lcp *v1alpha1.LodiaControlPlane, name string) (*unstructured.Unstructured, error) {
+func (r *Reconciler) current(ctx context.Context, lcp *v1alpha1.LodiaControlPlane, kind schema.GroupVersionKind, name string) (*unstructured.Unstructured, error) {
 	current := &unstructured.Unstructured{}
-	current.SetGroupVersionKind(lodiav1alpha1.GroupVersion.WithKind("ControlPlane"))
+	current.SetGroupVersionKind(kind)
 	switch err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: lcp.Namespace, Name: name}, current); {
 	case apierrors.IsNotFound(err):
 		return nil, nil
 	case err != nil:
 		return nil, err
 	case !metav1.IsControlledBy(current, lcp):
-		return nil, &controlledElsewhereError{kind: "ControlPlane", object: current}
+		return nil, &controlledElsewhereError{object: current}
 	}
 	return current, nil
 }
@@ -351,19 +370,23 @@ func (r *Reconciler) applyControlPlane(ctx context.Context, cluster *clusterv1.C
 	}
 
 	cp := &unstructured.Unstructured{Object: map[string]any{"spec": spec}}
-	cp.SetGroupVersionKind(lodiav1alpha1.GroupVersion.WithKind("ControlPlane"))
-	cp.SetNamespace(cluster.Namespace)
+	cp.SetGroupVersionKind(controlPlaneKind)
 	cp.SetName(cluster.Name)
 	if current != nil {
 		// With the UID, a ControlPlane gone since the read fails the apply instead of being created anew.
 		cp.SetUID(current.GetUID())
 	}
-	cp.SetLabels(map[string]string{clusterv1.ClusterNameLabel: cluster.Name})
-	cp.SetOwnerReferences([]metav1.OwnerReference{*metav1.NewControllerRef(lcp, v1alpha1.GroupVersion.WithKind("LodiaControlPlane"))})
-	if err := r.Apply(ctx, client.ApplyConfigurationFromUnstructured(cp), client.FieldOwner(FieldManager), client.ForceOwnership); err != nil {
+	if err := r.applyOwned(ctx, cluster, lcp, cp); err != nil {
 		return nil, err
 	}
 	return cp, nil
+}
+
+func (r *Reconciler) applyOwned(ctx context.Context, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, u *unstructured.Unstructured) error {
+	u.SetNamespace(cluster.Namespace)
+	u.SetLabels(map[string]string{clusterv1.ClusterNameLabel: cluster.Name})
+	u.SetOwnerReferences([]metav1.OwnerReference{*metav1.NewControllerRef(lcp, v1alpha1.GroupVersion.WithKind("LodiaControlPlane"))})
+	return r.Apply(ctx, client.ApplyConfigurationFromUnstructured(u), client.FieldOwner(FieldManager), client.ForceOwnership)
 }
 
 func cidrs(blocks []string) []lodiav1alpha1.CIDR {
@@ -374,21 +397,38 @@ func cidrs(blocks []string) []lodiav1alpha1.CIDR {
 	return out
 }
 
+func credentialName(controlPlane string) string { return controlPlane + "." + component }
+
+func (r *Reconciler) applyCredential(ctx context.Context, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, cp *unstructured.Unstructured) error {
+	// docs/decisions/cluster-api-gets-a-credential-of-its-own.md says why not before AccessReady.
+	accessReady, err := conditions.UnstructuredGet(cp, lodiav1alpha1.ConditionAccessReady)
+	if err != nil || accessReady == nil || accessReady.Status != metav1.ConditionTrue {
+		return err
+	}
+	credential := &unstructured.Unstructured{Object: map[string]any{"spec": map[string]any{"access": string(lodiav1alpha1.ComponentAccessClusterAdmin)}}}
+	credential.SetGroupVersionKind(credentialKind)
+	credential.SetName(credentialName(cluster.Name))
+	if _, err := r.current(ctx, lcp, credentialKind, credential.GetName()); err != nil {
+		return err
+	}
+	return r.applyOwned(ctx, cluster, lcp, credential)
+}
+
 func (r *Reconciler) copySecrets(ctx context.Context, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, cp *unstructured.Unstructured) (bool, error) {
 	copies := []struct {
-		from    lodiav1alpha1.Secret
+		from    string
 		fromKey string
 		to      secret.Purpose
 		toKey   string
 	}{
-		{lodiav1alpha1.AdminKubeconfigSecret, lodiav1alpha1.KubeconfigKey, secret.Kubeconfig, secret.KubeconfigDataName},
-		{lodiav1alpha1.CABundleSecret, lodiav1alpha1.CACertKey, secret.ClusterCA, secret.TLSCrtDataName},
+		{lodiav1alpha1.ComponentCredentialSecretName(credentialName(cluster.Name)), lodiav1alpha1.ValueKey, secret.Kubeconfig, secret.KubeconfigDataName},
+		{lodiav1alpha1.CABundleSecret.Name(cluster.Name), lodiav1alpha1.CACertKey, secret.ClusterCA, secret.TLSCrtDataName},
 	}
 	applied := 0
 	var errs []error
 	for _, c := range copies {
 		source := &corev1.Secret{}
-		if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: cluster.Namespace, Name: c.from.Name(cluster.Name)}, source); apierrors.IsNotFound(err) {
+		if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: cluster.Namespace, Name: c.from}, source); apierrors.IsNotFound(err) {
 			continue
 		} else if err != nil {
 			errs = append(errs, err)
@@ -408,12 +448,7 @@ func (r *Reconciler) copySecrets(ctx context.Context, cluster *clusterv1.Cluster
 }
 
 func (r *Reconciler) applySecret(ctx context.Context, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, name string, data map[string][]byte) error {
-	current := &corev1.Secret{}
-	if err := r.APIReader.Get(ctx, client.ObjectKey{Namespace: cluster.Namespace, Name: name}, current); err == nil {
-		if !metav1.IsControlledBy(current, lcp) {
-			return &controlledElsewhereError{kind: "Secret", object: current}
-		}
-	} else if !apierrors.IsNotFound(err) {
+	if _, err := r.current(ctx, lcp, corev1.SchemeGroupVersion.WithKind("Secret"), name); err != nil {
 		return err
 	}
 	owner := metav1.NewControllerRef(lcp, v1alpha1.GroupVersion.WithKind("LodiaControlPlane"))
@@ -507,19 +542,18 @@ func reportWriteError(lcp *v1alpha1.LodiaControlPlane, err error) error {
 }
 
 type controlledElsewhereError struct {
-	kind   string
-	object client.Object
+	object *unstructured.Unstructured
 }
 
 func (e *controlledElsewhereError) Error() string {
 	if owner := metav1.GetControllerOf(e.object); owner != nil {
-		return fmt.Sprintf("%s %s is controlled by %s %s (uid %s)", e.kind, e.object.GetName(), owner.Kind, owner.Name, owner.UID)
+		return fmt.Sprintf("%s %s is controlled by %s %s (uid %s)", e.object.GetKind(), e.object.GetName(), owner.Kind, owner.Name, owner.UID)
 	}
-	return fmt.Sprintf("%s %s exists without a controller", e.kind, e.object.GetName())
+	return fmt.Sprintf("%s %s exists without a controller", e.object.GetKind(), e.object.GetName())
 }
 
 func (r *Reconciler) reconcileDelete(ctx context.Context, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane) error {
-	cp, err := r.currentControlPlane(ctx, lcp, cluster.Name)
+	cp, err := r.current(ctx, lcp, controlPlaneKind, cluster.Name)
 	var elsewhere *controlledElsewhereError
 	switch {
 	case cp == nil && (err == nil || errors.As(err, &elsewhere)):
@@ -627,7 +661,7 @@ func reportDeletionError(lcp *v1alpha1.LodiaControlPlane, err error) error {
 }
 
 func (r *Reconciler) confirmTheGoneClustersControlPlane(ctx context.Context, lcp *v1alpha1.LodiaControlPlane) error {
-	cp, err := r.currentControlPlane(ctx, lcp, ownerClusterName(lcp))
+	cp, err := r.current(ctx, lcp, controlPlaneKind, ownerClusterName(lcp))
 	var elsewhere *controlledElsewhereError
 	switch {
 	case errors.As(err, &elsewhere):

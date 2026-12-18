@@ -26,16 +26,16 @@ import (
 
 func requireCopies(ctx context.Context, k8s client.Reader, key client.ObjectKey, lcp *v1alpha1.LodiaControlPlane) error {
 	for _, c := range []struct {
-		from    lodiav1alpha1.Secret
+		from    string
 		fromKey string
 		purpose secret.Purpose
 		toKey   string
 	}{
-		{lodiav1alpha1.AdminKubeconfigSecret, lodiav1alpha1.KubeconfigKey, secret.Kubeconfig, secret.KubeconfigDataName},
-		{lodiav1alpha1.CABundleSecret, lodiav1alpha1.CACertKey, secret.ClusterCA, secret.TLSCrtDataName},
+		{lodiav1alpha1.ComponentCredentialSecretName(credentialName(key.Name)), lodiav1alpha1.ValueKey, secret.Kubeconfig, secret.KubeconfigDataName},
+		{lodiav1alpha1.CABundleSecret.Name(key.Name), lodiav1alpha1.CACertKey, secret.ClusterCA, secret.TLSCrtDataName},
 	} {
 		source, copied := &corev1.Secret{}, &corev1.Secret{}
-		if err := k8s.Get(ctx, client.ObjectKey{Namespace: key.Namespace, Name: c.from.Name(key.Name)}, source); err != nil {
+		if err := k8s.Get(ctx, client.ObjectKey{Namespace: key.Namespace, Name: c.from}, source); err != nil {
 			return err
 		}
 		if err := k8s.Get(ctx, client.ObjectKey{Namespace: key.Namespace, Name: secret.Name(key.Name, c.purpose)}, copied); err != nil {
@@ -70,13 +70,13 @@ func TestTheCopiesAreLodiasSecretsWithTheContractsTypeAndLabel(t *testing.T) {
 	owner := []metav1.OwnerReference{*metav1.NewControllerRef(lcp, v1alpha1.GroupVersion.WithKind("LodiaControlPlane"))}
 	secrets := func(change func(map[string]*corev1.Secret)) client.Reader {
 		all := map[string]*corev1.Secret{
-			"kubeconfig-source": {Data: map[string][]byte{lodiav1alpha1.KubeconfigKey: []byte("kubeconfig")}},
+			"kubeconfig-source": {Data: map[string][]byte{lodiav1alpha1.ValueKey: []byte("kubeconfig"), lodiav1alpha1.KubeconfigKey: []byte("the mounted form")}},
 			"ca-source":         {Data: map[string][]byte{lodiav1alpha1.CACertKey: []byte("certificate")}},
 			"kubeconfig-copy":   {Data: map[string][]byte{secret.KubeconfigDataName: []byte("kubeconfig")}},
 			"ca-copy":           {Data: map[string][]byte{secret.TLSCrtDataName: []byte("certificate")}},
 		}
 		names := map[string]string{
-			"kubeconfig-source": lodiav1alpha1.AdminKubeconfigSecret.Name(key.Name), "ca-source": lodiav1alpha1.CABundleSecret.Name(key.Name),
+			"kubeconfig-source": "c.cluster-api.kubeconfig", "ca-source": lodiav1alpha1.CABundleSecret.Name(key.Name),
 			"kubeconfig-copy": secret.Name(key.Name, secret.Kubeconfig), "ca-copy": secret.Name(key.Name, secret.ClusterCA),
 		}
 		for id, s := range all {
@@ -99,6 +99,9 @@ func TestTheCopiesAreLodiasSecretsWithTheContractsTypeAndLabel(t *testing.T) {
 		{"copies of Lodia's Secrets", "", func(map[string]*corev1.Secret) {}},
 		{"a kubeconfig of other bytes", "they differ", func(s map[string]*corev1.Secret) {
 			s["kubeconfig-copy"].Data[secret.KubeconfigDataName] = []byte("other")
+		}},
+		{"the kubeconfig that names the files of a mount", "they differ", func(s map[string]*corev1.Secret) {
+			s["kubeconfig-copy"].Data[secret.KubeconfigDataName] = []byte("the mounted form")
 		}},
 		{"a certificate of other bytes", "they differ", func(s map[string]*corev1.Secret) { s["ca-copy"].Data[secret.TLSCrtDataName] = []byte("other") }},
 		{"a source with nothing in it", "holds no", func(s map[string]*corev1.Secret) {

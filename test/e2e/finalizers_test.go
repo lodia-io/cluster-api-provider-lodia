@@ -67,6 +67,8 @@ func expectedFinalizers(obj *unstructured.Unstructured, referenced sets.Set[stri
 		return []string{devMachineFinalizer}
 	case "ControlPlane":
 		return []string{lodiav1alpha1.DatastoreFinalizer}
+	case "ComponentCredential":
+		return []string{lodiav1alpha1.ComponentCredentialFinalizer}
 	case "Etcd":
 		return []string{druidFinalizer}
 	case "Secret":
@@ -135,13 +137,16 @@ func TestEveryObjectOfTheGraphHoldsExactlyTheFinalizersItsKindWants(t *testing.T
 		{"Lodia's ControlPlane with a finalizer of the provider's beside it", func(q *quickStartNamespace) {
 			q.first("ControlPlane").SetFinalizers([]string{lodiav1alpha1.DatastoreFinalizer, v1alpha1.Finalizer})
 		}, "unexpected finalizers for ControlPlane w"},
+		{"the ComponentCredential without PKI's finalizer", func(q *quickStartNamespace) {
+			q.first("ComponentCredential").SetFinalizers(nil)
+		}, "unexpected finalizers for ComponentCredential w.cluster-api: expected [lodia.io/component-credential], found []"},
 		{"the Etcd without etcd-druid's finalizer", func(q *quickStartNamespace) { q.first("Etcd").SetFinalizers(nil) }, "unexpected finalizers for Etcd"},
 		{"a Secret that the Etcd references without etcd-druid's finalizer", func(q *quickStartNamespace) {
 			q.get("Secret", "w-etcd-ca-1").SetFinalizers(nil)
 		}, "unexpected finalizers for Secret w-etcd-ca-1: expected [druid.gardener.cloud/etcd-druid], found []"},
 		{"a Secret that the Etcd does not reference with etcd-druid's finalizer", func(q *quickStartNamespace) {
-			q.get("Secret", lodiav1alpha1.AdminKubeconfigSecret.Name("w")).SetFinalizers([]string{druidFinalizer})
-		}, "unexpected finalizers for Secret w-admin-kubeconfig"},
+			q.get("Secret", "w.cluster-api.kubeconfig").SetFinalizers([]string{druidFinalizer})
+		}, "unexpected finalizers for Secret w.cluster-api.kubeconfig"},
 		{"a copy that the provider holds with a finalizer", func(q *quickStartNamespace) {
 			q.get("Secret", "w-kubeconfig").SetFinalizers([]string{v1alpha1.Finalizer})
 		}, "unexpected finalizers for Secret w-kubeconfig"},

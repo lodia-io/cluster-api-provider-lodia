@@ -41,6 +41,7 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 		deleted *clusterv1.Machine
 		kept    *clusterv1.Machine
 		settled snapshot
+		refused time.Time
 	)
 	f := features.New("a worker joins a cluster of Lodia's control plane").
 		Setup(func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
@@ -88,7 +89,7 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 			})
 			return ctx
 		}).
-		Assess("the provider copied Lodia's kubeconfig and the CA's certificate, never its key, and owns both", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+		Assess("the provider copied the kubeconfig of Cluster API's ComponentCredential and the CA's certificate, never its key, and owns both", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 			lcp := &v1alpha1.LodiaControlPlane{}
 			if err := k8s.Get(ctx, key, lcp); err != nil {
 				t.Fatal(err)
@@ -107,6 +108,12 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 			until(ctx, t, bounds.Kindnet, "kindnet is applied", func(ctx context.Context) error {
 				return decoder.DecodeEach(ctx, bytes.NewReader(rendered), ignoreExisting(decoder.CreateHandler(tenant.resources)))
 			})
+			return ctx
+		}).
+		Assess("the tenant knows the user of the copied kubeconfig as Cluster API's own ServiceAccount", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+			if err := requireIdentity(ctx, tenant); err != nil {
+				t.Fatal(err)
+			}
 			return ctx
 		}).
 		Assess("the Machine is Running with a nodeRef, and Lodia reported the version the MachineSet's preflight reads", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
@@ -222,6 +229,20 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 			})
 			return ctx
 		}).
+		Assess("once the ComponentCredential is deleted, the provider makes it again, the copy holds a new token, and the tenant refuses the old one", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+			if err := k8s.Delete(ctx, &lodiav1alpha1.ComponentCredential{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: credentialName(key.Name)}}); err != nil {
+				t.Fatal(err)
+			}
+			until(ctx, t, bounds.Reissued, "the copy holds a new token, and the old one is refused", func(ctx context.Context) error {
+				reissued, err := requireReissued(ctx, k8s, key, tenant)
+				if err != nil {
+					return err
+				}
+				tenant, refused = reissued, time.Now()
+				return nil
+			})
+			return ctx
+		}).
 		Assess("scaled to 2, the second Machine is Running with a nodeRef", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 			if err := scaleWorkers(ctx, k8s, key, 2); err != nil {
 				t.Fatal(err)
@@ -250,6 +271,12 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 		Assess("the konnectivity agents are ready on both Nodes", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 			until(ctx, t, bounds.ScaleAgents, "the konnectivity agents are ready on both Nodes", func(ctx context.Context) error {
 				return requireAgents(ctx, tenant, 2)
+			})
+			return ctx
+		}).
+		Assess("Cluster API reaches the tenant with the new token: RemoteConnectionProbe is True when a connection lost with the old one would show", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+			until(ctx, t, bounds.Reconnected, "RemoteConnectionProbe is True", func(ctx context.Context) error {
+				return requireReconnected(ctx, k8s, key, refused)
 			})
 			return ctx
 		}).
@@ -295,7 +322,7 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 			})
 			return ctx
 		}).
-		Assess("every object of the namespace has the owners that its kind wants, Lodia's ControlPlane and the two copied Secrets among them", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+		Assess("every object of the namespace has the owners that its kind wants, Lodia's ControlPlane, the ComponentCredential and the two copied Secrets among them", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 			until(ctx, t, bounds.Owners, "every object has the owners that its kind wants", func(ctx context.Context) error {
 				return requireOwners(ctx, k8s, key)
 			})
@@ -342,7 +369,7 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 			}
 			return ctx
 		}).
-		Assess("deleting the Cluster removes the LodiaControlPlane, the ControlPlane, the etcd claim, the copied Secrets and the worker's container", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+		Assess("deleting the Cluster removes the LodiaControlPlane, the ControlPlane, the ComponentCredential, the etcd claim, the copied Secrets and the worker's container", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 			owned, err := deleteTheCluster(ctx, k8s, key, 1)
 			if err != nil {
 				t.Fatal(err)

@@ -25,7 +25,5 @@
   That test holds the flag names meanwhile.
 - Weigh a `RollingOut` condition on the `LodiaControlPlane`, which Cluster API reads into the `Cluster`'s `RollingOut` ([control-plane.md](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L743-L744), [cluster_controller_status.go](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_status.go#L903-L911)), for a change Lodia's `Progressing` reports as rolling or as stopped.
   Cluster API's status proposal surfaces a blocked operation in that operation's own condition ([proposal](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/proposals/20240916-improve-status-in-CAPI-resources.md?plain=1#L1041-L1043)), while the provider's `Ready` names what stops a change ([status-mirrors-lodia](docs/decisions/status-mirrors-lodia.md)).
-- Decide whether Cluster API gets a kubeconfig of its own.
-  The contract [wants one](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md#cluster-kubeconfig-management) that nobody else uses, and `<cluster>-kubeconfig` is Lodia's admin kubeconfig, so a rotation replaces it for both.
 - Decide what the provider does once Lodia can hibernate a tenant.
   The API is then down on purpose, while Cluster API reports the `Cluster` as unavailable and a `MachineHealthCheck` replaces every node.

@@ -178,7 +178,7 @@ func TestAMinorStepHoldsNewWorkersUntilLodiaRunsIt(t *testing.T) {
 			})
 			return ctx
 		}).
-		Assess("deleting the Cluster removes the LodiaControlPlane, the ControlPlane, the etcd claim, the copied Secrets and both workers' containers", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+		Assess("deleting the Cluster removes the LodiaControlPlane, the ControlPlane, the ComponentCredential, the etcd claim, the copied Secrets and both workers' containers", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 			var err error
 			if owned, err = deleteTheCluster(ctx, k8s, key, 2); err != nil {
 				t.Fatal(err)

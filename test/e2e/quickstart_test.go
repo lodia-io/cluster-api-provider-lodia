@@ -105,10 +105,13 @@ func newQuickStartNamespace() *quickStartNamespace {
 	etcd := ownerRef(etcdKind, name+"-etcd", true)
 	certificates := []string{name + "-etcd-ca-1", name + "-etcd-server-1"}
 	controlPlane := withFinalizers(object(controlPlaneKind, name, lcp), lodiav1alpha1.DatastoreFinalizer)
-	controlPlane.SetManagedFields([]metav1.ManagedFieldsEntry{
-		{Manager: controller.FieldManager, Operation: metav1.ManagedFieldsOperationApply, APIVersion: controlPlaneKind.GroupVersion().String(), FieldsType: "FieldsV1", Time: &metav1.Time{Time: time.Unix(1000, 0)}, FieldsV1: metav1.NewFieldsV1(`{"f:spec":{"f:version":{}}}`)},
-		{Manager: "lodia", Operation: metav1.ManagedFieldsOperationUpdate, APIVersion: controlPlaneKind.GroupVersion().String(), FieldsType: "FieldsV1", Subresource: "status", Time: &metav1.Time{Time: time.Unix(1000, 0)}, FieldsV1: metav1.NewFieldsV1(`{"f:status":{}}`)},
-	})
+	credential := withFinalizers(object(credentialKind, name+".cluster-api", lcp), lodiav1alpha1.ComponentCredentialFinalizer)
+	for obj, fields := range map[*unstructured.Unstructured]string{controlPlane: `{"f:spec":{"f:version":{}}}`, credential: `{"f:spec":{"f:access":{}}}`} {
+		obj.SetManagedFields([]metav1.ManagedFieldsEntry{
+			{Manager: controller.FieldManager, Operation: metav1.ManagedFieldsOperationApply, APIVersion: lodiav1alpha1.GroupVersion.String(), FieldsType: "FieldsV1", Time: &metav1.Time{Time: time.Unix(1000, 0)}, FieldsV1: metav1.NewFieldsV1(fields)},
+			{Manager: "lodia", Operation: metav1.ManagedFieldsOperationUpdate, APIVersion: lodiav1alpha1.GroupVersion.String(), FieldsType: "FieldsV1", Subresource: "status", Time: &metav1.Time{Time: time.Unix(1000, 0)}, FieldsV1: metav1.NewFieldsV1(`{"f:status":{}}`)},
+		})
+	}
 	druidEtcd := withFinalizers(object(etcdKind, name+"-etcd", lodiaCP), druidFinalizer)
 	if err := unstructured.SetNestedField(druidEtcd.Object, map[string]any{
 		"etcd": map[string]any{
@@ -147,6 +150,7 @@ func newQuickStartNamespace() *quickStartNamespace {
 		withFinalizers(object(devKind("DevMachine"), name+"-md-0-abc-1", machine), devMachineFinalizer),
 		object(bootstrapv1.GroupVersion.WithKind("KubeadmConfig"), name+"-md-0-abc-1", machine),
 		controlPlane,
+		credential,
 		druidEtcd,
 
 		object(secrets, secret.Name(name, secret.Kubeconfig), lcp),
@@ -154,7 +158,7 @@ func newQuickStartNamespace() *quickStartNamespace {
 		object(secrets, name+"-md-0-abc-1", ownerRef(bootstrapv1.GroupVersion.WithKind("KubeadmConfig"), name+"-md-0-abc-1", true)),
 		withFinalizers(object(secrets, certificates[0], lodiaCP), druidFinalizer),
 		withFinalizers(object(secrets, certificates[1], lodiaCP), druidFinalizer),
-		object(secrets, lodiav1alpha1.AdminKubeconfigSecret.Name(name), lodiaCP),
+		object(secrets, name+".cluster-api.kubeconfig", lodiaCP),
 		object(configMaps, name+"-egress-selector", lodiaCP),
 		object(configMaps, name+"-etcd-config", etcd),
 	)

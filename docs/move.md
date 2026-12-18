@@ -10,7 +10,7 @@ Never remove that annotation to get a move through.
 Lodia's `ControlPlane` would stay behind without an owner, and the provider on the other side would refuse the copy.
 
 A `Backup` does not take a cluster there either: `restoreFrom` names one in the same namespace.
-A cluster that moves is [on Lodia's roadmap](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.6/docs/roadmap.md).
+A cluster that moves is [on Lodia's roadmap](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/roadmap.md).
 
 ## After a move that was refused
 
@@ -57,7 +57,7 @@ Delete the `Cluster` and create it anew, [from a `Backup`](#start-from-a-backup)
 
 ## Start from a Backup
 
-Follow [Lodia's guide](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.6/docs/guides/replace.md), with two differences:
+Follow [Lodia's guide](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/guides/replace.md), with two differences:
 
 - Make and delete clusters by their `Cluster`, and name the `Backup` in the new `LodiaControlPlane`:
 
@@ -75,3 +75,5 @@ Follow [Lodia's guide](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.6/doc
     ```
 
     If you release Lodia's `ControlPlane` instead, `Ready` says `Refused` until you do the same here.
+
+Cluster API gets its kubeconfig at the release, once the old cluster is gone, and makes the workers after that.

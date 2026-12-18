@@ -54,7 +54,7 @@ func expectedOwners(cluster string, obj *unstructured.Unstructured) ([][]metav1.
 		return [][]metav1.OwnerReference{{controlledBySet}}, true
 	case "DevMachine", "KubeadmConfig":
 		return [][]metav1.OwnerReference{{controlledByMachine}}, true
-	case "ControlPlane":
+	case "ControlPlane", "ComponentCredential":
 		return [][]metav1.OwnerReference{{controlledByProvider}}, true
 	case "Etcd":
 		return [][]metav1.OwnerReference{{controlledByControlPlan}}, true
@@ -186,6 +186,12 @@ func TestEveryObjectOfTheGraphHasTheOwnersItsKindWants(t *testing.T) {
 		{"Lodia's ControlPlane controlled by the Cluster", func(q *quickStartNamespace) {
 			q.first("ControlPlane").SetOwnerReferences([]metav1.OwnerReference{ownerRef(clusterAPIKind("Cluster"), "w", true)})
 		}, "unexpected ownerReferences for ControlPlane w"},
+		{"the ComponentCredential without the owner that the provider's apply writes", func(q *quickStartNamespace) {
+			q.first("ComponentCredential").SetOwnerReferences(nil)
+		}, "unexpected ownerReferences for ComponentCredential w.cluster-api"},
+		{"the ComponentCredential controlled by Lodia's ControlPlane", func(q *quickStartNamespace) {
+			q.first("ComponentCredential").SetOwnerReferences([]metav1.OwnerReference{ownerRef(controlPlaneKind, "w", true)})
+		}, "unexpected ownerReferences for ComponentCredential w.cluster-api"},
 		{"the Etcd without the ControlPlane", func(q *quickStartNamespace) { q.first("Etcd").SetOwnerReferences(nil) }, "unexpected ownerReferences for Etcd"},
 		{"the kubeconfig copy without the LodiaControlPlane", func(q *quickStartNamespace) {
 			q.get("Secret", copied).SetOwnerReferences(nil)
@@ -200,11 +206,11 @@ func TestEveryObjectOfTheGraphHasTheOwnersItsKindWants(t *testing.T) {
 			q.get("Secret", secret.Name(quickStartKey.Name, secret.ClusterCA)).SetOwnerReferences([]metav1.OwnerReference{ownerRef(bootstrapv1.GroupVersion.WithKind("KubeadmConfig"), "k", true)})
 		}, "unexpected ownerReferences for Secret w-ca"},
 		{"a Secret of Lodia's without an owner", func(q *quickStartNamespace) {
-			q.get("Secret", lodiav1alpha1.AdminKubeconfigSecret.Name("w")).SetOwnerReferences(nil)
-		}, "unexpected ownerReferences for Secret w-admin-kubeconfig"},
+			q.get("Secret", "w.cluster-api.kubeconfig").SetOwnerReferences(nil)
+		}, "unexpected ownerReferences for Secret w.cluster-api.kubeconfig"},
 		{"a Secret of Lodia's controlled by the LodiaControlPlane", func(q *quickStartNamespace) {
-			q.get("Secret", lodiav1alpha1.AdminKubeconfigSecret.Name("w")).SetOwnerReferences([]metav1.OwnerReference{ownerRef(v1alpha1.GroupVersion.WithKind("LodiaControlPlane"), "w", true)})
-		}, "unexpected ownerReferences for Secret w-admin-kubeconfig"},
+			q.get("Secret", "w.cluster-api.kubeconfig").SetOwnerReferences([]metav1.OwnerReference{ownerRef(v1alpha1.GroupVersion.WithKind("LodiaControlPlane"), "w", true)})
+		}, "unexpected ownerReferences for Secret w.cluster-api.kubeconfig"},
 		{"the bootstrap data without the KubeadmConfig", func(q *quickStartNamespace) {
 			q.get("Secret", "w-md-0-abc-1").SetOwnerReferences(nil)
 		}, "unexpected ownerReferences for Secret w-md-0-abc-1"},

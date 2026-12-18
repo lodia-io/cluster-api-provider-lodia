@@ -39,7 +39,7 @@ kubectl -n demo describe machineset,machine
 | no Machine, and `version skew policy` | The workers have another minor version. [Set the control plane's](upgrade-kubernetes.md). |
 | a Machine without bootstrap data, and `missing key data` in the log of the kubeadm bootstrap provider | Cluster API is older than [v1.15.0](install.md). |
 | the same, and `lodiacontrolplanes` is `forbidden` there | That provider has another ServiceAccount than [the variables](install.md#variables) say. |
-| a machine runs, but no Node comes | Log in and read `journalctl -u kubelet`. If you approve kubelet certificates [yourself](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.6/docs/operate/kubelet-certificates.md), see that the approver works. |
+| a machine runs, but no Node comes | Log in and read `journalctl -u kubelet`. If you approve kubelet certificates [yourself](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/operate/kubelet-certificates.md), see that the approver works. |
 
 ## New nodes call an old address
 
@@ -49,21 +49,39 @@ This happens when a load balancer is made again, or when the node behind a `node
 The nodes that had joined before are cut off as well.
 Give the load balancer its old address back, or [replace the cluster](move.md#start-from-a-backup) by one with an address that you name.
 
+## Ready is true, but the Cluster is not initialized
+
+Cluster API's kubeconfig is not there yet.
+The message of its credential says what it waits for:
+
+```sh
+kubectl -n demo describe componentcredential demo.cluster-api
+```
+
+A cluster [from a `Backup`](move.md#start-from-a-backup) gets its kubeconfig at most a minute after you release it and the old cluster is gone.
+
 ## The cluster works, but Cluster API says it does not
 
-Lodia reaches the cluster from its own namespace, and Cluster API from another.
-See that a pod in `capi-system` reaches the address in `<cluster>-kubeconfig`.
-Behind a load balancer, [`loadBalancerSourceRanges`](create.md#choose-an-address-that-stays) has to admit the management cluster.
+Cluster API and its kubeadm bootstrap provider call the Service `<cluster>-kube-apiserver` in the namespace of the cluster.
+See that pods in `capi-system` and `capi-kubeadm-bootstrap-system` reach it: a NetworkPolicy or a service mesh may stand between them.
 
 ## All machines are replaced at once
 
 A `MachineHealthCheck` took a broken network for broken machines: [give it a limit](create.md#replace-broken-workers).
 
-## The admin kubeconfig has leaked
+## Cluster API's kubeconfig has leaked
 
-`<cluster>-kubeconfig` and Lodia's `<cluster>-admin-kubeconfig` hold the same one.
-[Rotate the client CA](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.6/docs/guides/rotate-credentials.md) with a `CredentialRotation`.
-Both Secrets then get a new one before the old one ends, so Cluster API does not notice.
+Delete its credential:
+
+```sh
+kubectl -n demo delete componentcredential demo.cluster-api
+```
+
+The old token is refused within ten seconds, though a watch that it opened goes on.
+The provider makes a new credential at once, and Cluster API goes on by itself.
+What somebody did with the old one [stays](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/guides/access.md#for-a-component).
+
+For a person's kubeconfig, [rotate the cluster's credentials](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.7/docs/guides/rotate-credentials.md#a-leaked-kubeconfig).
 
 ## An edit does nothing
 

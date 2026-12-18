@@ -39,8 +39,8 @@ type snapshot map[string]stamp
 
 // Lodia and etcd-druid write by themselves, so the resourceVersion of what is theirs says nothing of the provider.
 // etcd-druid writes the Etcd's status every 15 seconds.
-// So the ControlPlane is stamped by the provider's own entry of managedFields, which only an apply that changes something moves.
-// What that controls is stamped by its UID: PKI adds a time to <cp>-client-ca some minutes after the cluster is up:
+// So the ControlPlane and the ComponentCredential are stamped by the provider's own entry of managedFields, which only an apply that changes something moves.
+// What the ControlPlane controls is stamped by its UID: PKI adds a time to <cp>-client-ca some minutes after the cluster is up:
 // https://github.com/gardener/etcd-druid/blob/v0.39.0/internal/controller/etcd/reconciler.go#L147
 // https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/internal/controller/datastore/etcd.go#L452-L462
 // https://github.com/lodia-io/lodia/blob/323b9bfd7f24f051b3fd284b9cbc62962e5ff967/internal/controller/pki/trust.go#L52-L79
@@ -53,7 +53,7 @@ func snapshotOf(ctx context.Context, c client.Reader, namespace string) (snapsho
 	for _, obj := range graph {
 		switch obj.GroupVersionKind() {
 		case etcdKind:
-		case controlPlaneKind:
+		case controlPlaneKind, credentialKind:
 			var entries []string
 			for _, entry := range obj.GetManagedFields() {
 				if entry.Manager != controller.FieldManager {
@@ -257,6 +257,16 @@ func TestTheStampsHoldWhatTheProviderWritesAndNotWhatLodiaAndEtcdDruidDo(t *test
 				})
 			}
 		}, "ControlPlane w: the managedFields entry of cluster-api-provider-lodia changed", ""},
+		{"Lodia writes the ComponentCredential's status", func(kind string, obj *unstructured.Unstructured) {
+			if kind == "ComponentCredential" {
+				obj.SetResourceVersion("written")
+			}
+		}, "", ""},
+		{"the provider's apply changes the ComponentCredential", func(kind string, obj *unstructured.Unstructured) {
+			if kind == "ComponentCredential" {
+				providersEntry(obj, func(e *metav1.ManagedFieldsEntry) { e.Time = &metav1.Time{Time: time.Unix(2000, 0)} })
+			}
+		}, "ComponentCredential w.cluster-api: the managedFields entry of cluster-api-provider-lodia changed", ""},
 		{"a Machine is written", func(kind string, obj *unstructured.Unstructured) {
 			if kind == "Machine" {
 				obj.SetResourceVersion("written")
@@ -268,15 +278,15 @@ func TestTheStampsHoldWhatTheProviderWritesAndNotWhatLodiaAndEtcdDruidDo(t *test
 			}
 		}, "Secret w-kubeconfig: the resourceVersion", ""},
 		{"Lodia writes a Secret of its own", func(kind string, obj *unstructured.Unstructured) {
-			if kind == "Secret" && obj.GetName() == "w-admin-kubeconfig" {
+			if kind == "Secret" && obj.GetName() == "w.cluster-api.kubeconfig" {
 				obj.SetResourceVersion("written")
 			}
 		}, "", ""},
 		{"a Secret of Lodia's is made again", func(kind string, obj *unstructured.Unstructured) {
-			if kind == "Secret" && obj.GetName() == "w-admin-kubeconfig" {
+			if kind == "Secret" && obj.GetName() == "w.cluster-api.kubeconfig" {
 				obj.SetUID("another")
 			}
-		}, "Secret w-admin-kubeconfig: the UID changed", ""},
+		}, "Secret w.cluster-api.kubeconfig: the UID changed", ""},
 		{"the LodiaControlPlane is written", func(kind string, obj *unstructured.Unstructured) {
 			if kind == "LodiaControlPlane" {
 				obj.SetResourceVersion("written")
@@ -291,7 +301,12 @@ func TestTheStampsHoldWhatTheProviderWritesAndNotWhatLodiaAndEtcdDruidDo(t *test
 			if kind == "ControlPlane" {
 				obj.SetManagedFields(nil)
 			}
-		}, "", "has no entry of cluster-api-provider-lodia in managedFields"},
+		}, "", "ControlPlane w has no entry of cluster-api-provider-lodia in managedFields"},
+		{"the ComponentCredential has no entry of the provider's", func(kind string, obj *unstructured.Unstructured) {
+			if kind == "ComponentCredential" {
+				obj.SetManagedFields(nil)
+			}
+		}, "", "ComponentCredential w.cluster-api has no entry of cluster-api-provider-lodia in managedFields"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

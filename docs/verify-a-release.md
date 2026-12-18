@@ -9,7 +9,7 @@ You also need the [GitHub CLI](https://cli.github.com) v2.102.0 or later: an old
 Download the files and their signatures, and read the image's digest:
 
 ```sh
-TAG=v0.1.0-alpha.8
+TAG=v0.1.0-alpha.9
 REPO=lodia-io/cluster-api-provider-lodia
 gh release download "$TAG" -R "$REPO"
 IMAGE=ghcr.io/$REPO@$(grep -o 'sha256:[0-9a-f]\{64\}' control-plane-components.yaml)
