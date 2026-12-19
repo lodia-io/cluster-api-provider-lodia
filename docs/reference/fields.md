@@ -5,7 +5,7 @@ This page says where each one goes.
 
 ## The spec
 
-A `LodiaControlPlane` has the fields of [Lodia's `ControlPlane`](https://github.com/lodia-io/lodia/blob/f556a8f8ef9af7ff8df160622ea73fc98162f9ae/docs/reference/api.md), with the same rules and the same messages:
+A `LodiaControlPlane` has the fields of [Lodia's `ControlPlane`](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/reference/api.md), with the same rules and the same messages:
 
 | Field | What it sets |
 |---|---|
@@ -86,7 +86,7 @@ Beside a cluster `a`, do not name another one `a-client`: `a-client-ca` would be
 The types are a module of their own, without controller-runtime and without Cluster API's controllers:
 
 ```sh
-go get go.lodia.io/cluster-api-provider-lodia/api@v0.1.0-alpha.9
+go get go.lodia.io/cluster-api-provider-lodia/api@v0.1.0-alpha.10
 ```
 
 The package `v1alpha1` has the types, and `crds` has both CRDs as `crds.FS`.
