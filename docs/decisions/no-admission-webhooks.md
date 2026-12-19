@@ -4,7 +4,7 @@ Decided 2026-10-26.
 
 ## Decision
 
-- Every rule is CEL in the CRD's schema, as [in Lodia](https://github.com/lodia-io/lodia/blob/f556a8f8ef9af7ff8df160622ea73fc98162f9ae/docs/decisions/no-admission-webhooks.md).
+- Every rule is CEL in the CRD's schema, as [in Lodia](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/decisions/no-admission-webhooks.md).
 - The fields that go to Lodia have the types of `go.lodia.io/lodia/api`, so the rules on those types come along.
 - The rules that Lodia puts on its `spec` as a whole are repeated in the provider's CRD.
   A test fails when the two schemas differ.

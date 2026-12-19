@@ -2,8 +2,7 @@
 
 The management cluster needs two things:
 
-- **Lodia v0.1.0-alpha.7**, the release that the provider's v0.1.0-alpha.9 is built and tested with: [install it](https://github.com/lodia-io/lodia/blob/f556a8f8ef9af7ff8df160622ea73fc98162f9ae/docs/install/README.md) before the provider.
-  [A build of the provider's `main`](#a-build-of-main) needs a newer one.
+- **Lodia [v0.1.0-alpha.8](https://github.com/lodia-io/lodia/releases/tag/v0.1.0-alpha.8)**, the release that this one is built and tested with: [install it](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/install/README.md) before the provider.
 - **Cluster API v1.15.0 or later**, with its kubeadm bootstrap provider.
   With an older one [no worker joins](decisions/the-ca-secret-holds-no-key.md).
   If it is not there yet, the steps below install it.
@@ -27,7 +26,7 @@ clusterctl init --control-plane lodia --infrastructure <yours>
 ```
 
 This takes the newest release.
-`--control-plane lodia:v0.1.0-alpha.9` takes the one that you name.
+`--control-plane lodia:v0.1.0-alpha.10` takes the one that you name.
 
 Wait until it runs:
 
@@ -41,11 +40,11 @@ Next, [create a cluster](create.md).
 ## A build of `main`
 
 Each change is also published once it is merged and tested, so you can try it before its release.
-With Cluster API already there, install the build of Lodia that `main` is tested with, then the provider's newest build:
+With Cluster API already there, install the Lodia that `main` is tested with, then the provider's newest build:
 
 ```sh
-helm upgrade --install lodia oci://ghcr.io/lodia-io/charts-dev/lodia \
-  --version 0.0.0-20261219165706-f556a8f8ef9a \
+helm upgrade --install lodia oci://ghcr.io/lodia-io/charts/lodia \
+  --version 0.1.0-alpha.8 \
   -n lodia-system --create-namespace --wait
 clusterctl generate yaml \
   --from https://raw.githubusercontent.com/lodia-io/cluster-api-provider-lodia/builds/control-plane-components.yaml |
@@ -116,7 +115,7 @@ metadata:
   name: lodia
   namespace: cluster-api-provider-lodia-system
 spec:
-  version: v0.1.0-alpha.9
+  version: v0.1.0-alpha.10
   fetchConfig:
     url: https://github.com/lodia-io/cluster-api-provider-lodia/releases/latest/control-plane-components.yaml
 ```
