@@ -87,3 +87,47 @@ jobs:
           name: ${{ matrix.target }}-artifacts
           path: work/e2e/*/artifacts
           if-no-files-found: ignore
+
+  publish:
+    needs: [verify, e2e]
+    if: github.event_name == 'push'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      packages: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@b7ad1dad31e06c5925ef5d2fc7ad053ef454303e # v7.0.0
+        with:
+          go-version-file: go.mod
+      - uses: sigstore/cosign-installer@756fe2d284c7292c4e9b62c8a28f1e5629c59532 # v4.1.3
+        with:
+          cosign-release: v3.1.4
+      - name: Name the build
+        run: echo "IMAGE_TAG=$(make --no-print-directory main-tag)" >> "$GITHUB_ENV"
+      - name: Log in to the registry
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: make release-login
+      - name: Push the image and render the components YAML
+        run: make release-components IMAGE_TAG="$IMAGE_TAG"
+      - name: Check the image and pull it without credentials
+        run: |
+          image="$(make --no-print-directory release-image IMAGE_TAG="$IMAGE_TAG")"
+          DOCKER_CONFIG="$(mktemp -d)" docker pull "$image"
+      - name: Sign the image and the release files
+        run: make release-sign IMAGE_TAG="$IMAGE_TAG"
+      - name: Verify the signatures as a user does
+        run: make release-verify-signatures IMAGE_TAG="$IMAGE_TAG" RELEASE_WORKFLOW=lodia-io/cluster-api-provider-lodia/.github/workflows/ci.yml RELEASE_REF=refs/heads/main
+      - name: Publish the components YAML
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh auth setup-git
+          git config --global user.name 'github-actions[bot]'
+          git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          make publish-build IMAGE_TAG="$IMAGE_TAG"

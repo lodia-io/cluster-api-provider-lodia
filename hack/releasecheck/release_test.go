@@ -46,7 +46,12 @@ type workflow struct {
 
 func readRelease(t *testing.T) workflow {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "release.yml"))
+	return readWorkflow(t, "release.yml")
+}
+
+func readWorkflow(t *testing.T, name string) workflow {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", name))
 	if err != nil {
 		t.Fatal(err)
 	}
