@@ -8,9 +8,9 @@ Decided 2026-12-18.
   Lodia answers with a token of a ServiceAccount in the cluster, `kube-system/lodia-cluster-api`, in a Secret.
   Its key `value` is copied to `<cluster>-kubeconfig`.
 - **It is made together with the `ControlPlane`.**
-  Lodia issues its token [as soon as the cluster gives access](https://github.com/lodia-io/lodia/blob/795589c48fe326793cbd04b076586de500c29475/docs/decisions/a-credential-per-component.md).
+  Lodia issues its token [as soon as the cluster gives access](https://github.com/lodia-io/lodia/blob/b4542c84060ce7eeed7147f599c9070c00f87d7f/docs/decisions/a-credential-per-component.md).
 - **Nobody else uses it.**
-  People ask Lodia with a `KubeconfigRequest`, and every other component gets [a `ComponentCredential` of its own](https://github.com/lodia-io/lodia/blob/795589c48fe326793cbd04b076586de500c29475/docs/guides/access.md#for-a-component).
+  People ask Lodia with a `KubeconfigRequest`, and every other component gets [a `ComponentCredential` of its own](https://github.com/lodia-io/lodia/blob/b4542c84060ce7eeed7147f599c9070c00f87d7f/docs/guides/access.md#for-a-component).
 
 ## Why
 

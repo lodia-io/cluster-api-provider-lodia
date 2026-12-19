@@ -15,7 +15,7 @@ Decided 2026-11-23.
 
 ## Why
 
-- Lodia's guard is there for a wrong selector or a GitOps prune ([who-is-trusted](https://github.com/lodia-io/lodia/blob/795589c48fe326793cbd04b076586de500c29475/docs/decisions/who-is-trusted.md)).
+- Lodia's guard is there for a wrong selector or a GitOps prune ([who-is-trusted](https://github.com/lodia-io/lodia/blob/b4542c84060ce7eeed7147f599c9070c00f87d7f/docs/decisions/who-is-trusted.md)).
   These delete a `LodiaControlPlane` as easily as a `ControlPlane`, so to confirm every deletion would only move the hole one object up.
 - Deleting the `Cluster` is how a person asks Cluster API to delete its control plane.
 - The confirmation has to come before the finalizer goes.

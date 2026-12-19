@@ -145,7 +145,7 @@ func installLodia(ctx context.Context, cfg *envconf.Config) error {
 		return err
 	}
 	args := []string{"--install", "--create-namespace"}
-	for _, build := range []struct{ values, command string }{{"image", "./cmd/lodia"}, {"signerImage", "./cmd/lodia-signer"}, {"tunnelImage", "./cmd/lodia-tunnel"}} {
+	for _, build := range []struct{ values, command string }{{"image", "./cmd/lodia"}, {"signerImage", "./cmd/lodia-signer"}, {"execImage", "./cmd/lodia-exec"}} {
 		out, err := ko(ctx, cfg, lodia, []string{"VERSION=" + version}, build.command)
 		if err != nil {
 			return err
