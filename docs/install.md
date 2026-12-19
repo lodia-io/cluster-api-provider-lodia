@@ -49,10 +49,10 @@ helm upgrade --install lodia oci://ghcr.io/lodia-io/charts-dev/lodia \
   -n lodia-system --create-namespace --wait
 clusterctl generate yaml \
   --from https://raw.githubusercontent.com/lodia-io/cluster-api-provider-lodia/builds/control-plane-components.yaml |
-  kubectl apply --server-side -f -
+  kubectl apply --server-side --force-conflicts -f -
 ```
 
-The second command takes the newest build.
+The second command takes the newest build, also over a release that clusterctl installed.
 The tag of its image says which one that was, such as `v0.0.0-20261219151413-5849ded8b0d8`: the time of the change and its commit.
 To stay with a build, keep its file, or take it from [the branch's history](https://github.com/lodia-io/cluster-api-provider-lodia/commits/builds).
 

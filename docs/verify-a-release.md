@@ -59,12 +59,11 @@ For those, cosign takes a pattern in place of `--certificate-identity`:
 The branch `builds` holds the bundle beside the file:
 
 ```sh
-REPO=lodia-io/cluster-api-provider-lodia
-FILE=control-plane-components.yaml
-curl -fsSLO "https://raw.githubusercontent.com/$REPO/builds/$FILE" \
-  -fsSLO "https://raw.githubusercontent.com/$REPO/builds/$FILE.sigstore.json"
+REPO=https://github.com/lodia-io/cluster-api-provider-lodia
+FILE=builds/control-plane-components.yaml
+git clone --depth 1 --branch builds "$REPO" builds
 cosign verify-blob "$FILE" --bundle "$FILE.sigstore.json" \
-  --certificate-identity "https://github.com/$REPO/.github/workflows/ci.yml@refs/heads/main" \
+  --certificate-identity "$REPO/.github/workflows/ci.yml@refs/heads/main" \
   --certificate-oidc-issuer https://token.actions.githubusercontent.com
 ```
 

@@ -7,7 +7,6 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -90,29 +89,39 @@ func TestABuildOfMainIsPublishedAsAReleaseIsButForItsNameAndTheComponentsAddress
 				`make publish-build IMAGE_TAG="$IMAGE_TAG"` + "\n",
 		},
 	}
-	job := readWorkflow(t, ciWorkflow).Jobs[publishJob]
+	w := readWorkflow(t, ciWorkflow)
+	job := w.Jobs[publishJob]
 
 	if diff := cmp.Diff(want, job.Steps); diff != "" {
 		t.Errorf("the steps of the job (-want +got):\n%s", diff)
 	}
-	if job.Env != nil || job.ContinueOnError != nil {
-		t.Errorf("the job sets the environment %v and continue-on-error %v, want neither", job.Env, job.ContinueOnError)
+	if w.Env != nil || job.Env != nil {
+		t.Errorf("the workflow sets the environment %v and the job %v, which every make call of the job reads", w.Env, job.Env)
+	}
+	if job.ContinueOnError != nil {
+		t.Errorf("the job sets continue-on-error %v, so a build that failed leaves the run green", job.ContinueOnError)
 	}
 }
 
 func TestABuildOfMainHasThePseudoVersionOfACommitWithNoReleaseBeforeIt(t *testing.T) {
-	stamp, commit, _ := strings.Cut(gitOutput(t, root, "log", "-1", "--format=%ct %H"), " ")
-	seconds, err := strconv.ParseInt(stamp, 10, 64)
-	if err != nil {
-		t.Fatal(err)
+	repo := t.TempDir()
+	gitOutput(t, repo, "init", "--quiet", "--bare")
+	for key, value := range map[string]string{
+		"GIT_AUTHOR_NAME": "test", "GIT_AUTHOR_EMAIL": "test@example.invalid", "GIT_AUTHOR_DATE": "2026-12-18T09:00:00+02:00",
+		"GIT_COMMITTER_NAME": "test", "GIT_COMMITTER_EMAIL": "test@example.invalid", "GIT_COMMITTER_DATE": "2026-12-19T01:37:26+02:00",
+	} {
+		t.Setenv(key, value)
 	}
+	commit := gitOutput(t, repo, "commit-tree", "-m", "A change", gitOutput(t, repo, "hash-object", "-t", "tree", "-w", os.DevNull))
+	gitOutput(t, repo, "update-ref", "HEAD", commit)
 
+	t.Setenv("GIT_DIR", repo)
 	t.Setenv("TZ", "America/New_York")
 	got, stderr, err := runMake(t, "main-tag")
 	if err != nil {
 		t.Fatalf("%v\n%s", err, stderr)
 	}
-	if want := module.PseudoVersion("v0", "", time.Unix(seconds, 0).UTC(), commit[:12]); strings.TrimSpace(got) != want {
+	if want := module.PseudoVersion("v0", "", time.Date(2026, time.December, 18, 23, 37, 26, 0, time.UTC), commit[:12]); strings.TrimSpace(got) != want {
 		t.Errorf("main-tag prints %q, want %q", got, want)
 	}
 }
@@ -132,6 +141,7 @@ func TestTheSignaturesOfABuildOfMainNameCI(t *testing.T) {
 func TestTheBranchBuildsMovesOnlyToANewerBuild(t *testing.T) {
 	const (
 		start = "Say what this branch holds"
+		edit  = "Say it better"
 		older = "v0.0.0-20261218230947-fffffffffffd"
 		build = "v0.0.0-20261219143726-b4542c84060c"
 		newer = "v0.0.0-20261220090000-0123456789ab"
@@ -146,10 +156,15 @@ func TestTheBranchBuildsMovesOnlyToANewerBuild(t *testing.T) {
 		{"a build after an older one", []string{older, build}, []string{build, older, start}, 1},
 		{"a build that is published again", []string{build, build}, []string{build, build, start}, 1},
 		{"a build whose run ended after a newer one's", []string{newer, build}, []string{newer, start}, 0},
+		{"a build after a newer one and an edit by hand", []string{newer, edit, build}, []string{edit, newer, start}, 0},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			remote, out := remoteWithBuilds(t, start), t.TempDir()
 			for run, tag := range tt.published {
+				if tag == edit {
+					gitOutput(t, remote, "update-ref", "refs/heads/builds", commitOnBuilds(t, remote, edit))
+					continue
+				}
 				for _, file := range []string{componentsYML, bundleJSON} {
 					if err := os.WriteFile(filepath.Join(out, file), fmt.Appendf(nil, "%s of run %d", file, run), 0o644); err != nil {
 						t.Fatal(err)
@@ -172,13 +187,64 @@ func TestTheBranchBuildsMovesOnlyToANewerBuild(t *testing.T) {
 	}
 }
 
-func TestABuildIsNotPublishedToARemoteWithoutTheBranch(t *testing.T) {
-	remote := t.TempDir()
-	gitOutput(t, remote, "init", "--quiet", "--bare")
+func TestABuildFailsWhenANewerOneComesBeforeItsPush(t *testing.T) {
+	remote, out, hooks := remoteWithBuilds(t, "Say what this branch holds"), releaseOf(t), t.TempDir()
+	newer := commitOnBuilds(t, remote, "v0.0.0-20261220090000-0123456789ab")
+	hook := "#!/bin/sh\nunset GIT_DIR GIT_INDEX_FILE\ngit -C '" + remote + "' update-ref refs/heads/builds " + newer + "\n"
+	if err := os.WriteFile(filepath.Join(hooks, "post-commit"), []byte(hook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("GIT_CONFIG_COUNT", "1")
+	t.Setenv("GIT_CONFIG_KEY_0", "core.hooksPath")
+	t.Setenv("GIT_CONFIG_VALUE_0", hooks)
 
-	if out, _, err := runMake(t, "publish-build", "BUILDS_REMOTE="+remote, "RELEASE_DIR="+t.TempDir(), "IMAGE_TAG=v0.0.0-20261219143726-b4542c84060c"); err == nil {
+	_, stderr, err := runMake(t, "publish-build", "BUILDS_REMOTE="+remote, "RELEASE_DIR="+out, "IMAGE_TAG=v0.0.0-20261219143726-b4542c84060c")
+
+	if err == nil || !strings.Contains(stderr, "[rejected]") {
+		t.Errorf("publish-build ended with %v, want its push rejected:\n%s", err, stderr)
+	}
+	if got := gitOutput(t, remote, "rev-parse", "builds"); got != newer {
+		t.Errorf("the branch is at %s, want the newer build's %s", got, newer)
+	}
+}
+
+func TestABuildIsNotPublishedToARemoteWithoutTheBranch(t *testing.T) {
+	remote := remoteWithBuilds(t, "Say what this branch holds")
+	gitOutput(t, remote, "update-ref", "-d", "refs/heads/builds")
+
+	if out, _, err := runMake(t, "publish-build", "BUILDS_REMOTE="+remote, "RELEASE_DIR="+releaseOf(t), "IMAGE_TAG=v0.0.0-20261219143726-b4542c84060c"); err == nil {
 		t.Errorf("publish-build succeeded:\n%s", out)
 	}
+	if refs := gitOutput(t, remote, "for-each-ref"); refs != "" {
+		t.Errorf("the remote has got the refs\n%s", refs)
+	}
+}
+
+func TestABuildIsPublishedToTheRepository(t *testing.T) {
+	out, stderr, err := runMake(t, "-n", "publish-build", "IMAGE_TAG=v0.0.0-20261219143726-b4542c84060c")
+	if err != nil {
+		t.Fatalf("%v\n%s", err, stderr)
+	}
+
+	if want := "git clone --quiet --branch builds --single-branch https://github.com/lodia-io/cluster-api-provider-lodia.git "; !strings.Contains(out, want) {
+		t.Errorf("want %q in:\n%s", want, out)
+	}
+}
+
+func releaseOf(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	for _, file := range []string{componentsYML, bundleJSON} {
+		if err := os.WriteFile(filepath.Join(dir, file), []byte(file), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return dir
+}
+
+func commitOnBuilds(t *testing.T, remote, subject string) string {
+	t.Helper()
+	return gitOutput(t, remote, "commit-tree", "-p", "builds", "-m", subject, "builds^{tree}")
 }
 
 func remoteWithBuilds(t *testing.T, subject string) string {
