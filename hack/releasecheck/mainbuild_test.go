@@ -46,7 +46,7 @@ func TestOnlyAPushToMainPublishesABuild(t *testing.T) {
 	if diff := cmp.Diff(map[string]any{"pull_request": nil, "push": map[string]any{"branches": []any{"main"}}}, w.On); diff != "" {
 		t.Errorf("the triggers (-want +got):\n%s", diff)
 	}
-	if got, want := w.Jobs[publishJob].If, "github.event_name == 'push'"; got != want {
+	if got, want := w.Jobs[publishJob].If, "github.event_name == 'push' && github.repository == 'lodia-io/cluster-api-provider-lodia'"; got != want {
 		t.Errorf("the job runs if %q, want %q", got, want)
 	}
 	granted := map[string]map[string]string{"workflow": w.Permissions}
@@ -64,37 +64,43 @@ func TestOnlyAPushToMainPublishesABuild(t *testing.T) {
 }
 
 func TestABuildOfMainIsPublishedAsAReleaseIsButForItsNameAndTheComponentsAddress(t *testing.T) {
-	asInRelease := map[string]string{}
+	release := map[string]step{}
 	for _, s := range readRelease(t).Jobs["release"].Steps {
-		asInRelease[s.Name] = strings.ReplaceAll(s.Run, "$GITHUB_REF_NAME", "$IMAGE_TAG")
+		action, _, _ := strings.Cut(s.Uses, "@")
+		s.Run = strings.ReplaceAll(s.Run, "$GITHUB_REF_NAME", "$IMAGE_TAG")
+		release[action+s.Name] = s
 	}
-	var got []string
-	for _, s := range readWorkflow(t, ciWorkflow).Jobs[publishJob].Steps {
-		if s.If != nil || s.ContinueOnError != nil {
-			t.Errorf("the step %q has an if or a continue-on-error, so a failed step may not stop the job", s.Name)
-		}
-		if s.Run != "" {
-			got = append(got, s.Run)
-		}
+	source, verify := release["actions/checkout"], release["Verify the signatures as a user does"]
+	source.With = map[string]any{"persist-credentials": false}
+	verify.Run += " RELEASE_WORKFLOW=lodia-io/cluster-api-provider-lodia/.github/workflows/ci.yml RELEASE_REF=refs/heads/main"
+	want := []step{
+		source, release["actions/setup-go"], release["sigstore/cosign-installer"],
+		{Name: "Name the build", Run: `echo "IMAGE_TAG=$(make --no-print-directory main-tag)" >> "$GITHUB_ENV"`},
+		release["Log in to the registry"],
+		release["Push the image and render the components YAML"],
+		release["Check the image and pull it without credentials"],
+		release["Sign the image and the release files"],
+		verify,
+		{
+			Name: "Publish the components YAML",
+			Env:  map[string]string{"GH_TOKEN": "${{ github.token }}"},
+			Run: "gh auth setup-git\n" +
+				"git config --global user.name 'github-actions[bot]'\n" +
+				"git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'\n" +
+				`make publish-build IMAGE_TAG="$IMAGE_TAG"` + "\n",
+		},
 	}
+	job := readWorkflow(t, ciWorkflow).Jobs[publishJob]
 
-	if diff := cmp.Diff([]string{
-		`echo "IMAGE_TAG=$(make --no-print-directory main-tag)" >> "$GITHUB_ENV"`,
-		asInRelease["Log in to the registry"],
-		asInRelease["Push the image and render the components YAML"],
-		asInRelease["Check the image and pull it without credentials"],
-		asInRelease["Sign the image and the release files"],
-		asInRelease["Verify the signatures as a user does"] + " RELEASE_WORKFLOW=lodia-io/cluster-api-provider-lodia/.github/workflows/ci.yml RELEASE_REF=refs/heads/main",
-		"gh auth setup-git\n" +
-			"git config --global user.name 'github-actions[bot]'\n" +
-			"git config --global user.email '41898282+github-actions[bot]@users.noreply.github.com'\n" +
-			`make publish-build IMAGE_TAG="$IMAGE_TAG"` + "\n",
-	}, got); diff != "" {
-		t.Errorf("what the job runs (-want +got):\n%s", diff)
+	if diff := cmp.Diff(want, job.Steps); diff != "" {
+		t.Errorf("the steps of the job (-want +got):\n%s", diff)
+	}
+	if job.Env != nil || job.ContinueOnError != nil {
+		t.Errorf("the job sets the environment %v and continue-on-error %v, want neither", job.Env, job.ContinueOnError)
 	}
 }
 
-func TestABuildOfMainHasThePseudoVersionThatGoGivesItsCommit(t *testing.T) {
+func TestABuildOfMainHasThePseudoVersionOfACommitWithNoReleaseBeforeIt(t *testing.T) {
 	stamp, commit, _ := strings.Cut(gitOutput(t, root, "log", "-1", "--format=%ct %H"), " ")
 	seconds, err := strconv.ParseInt(stamp, 10, 64)
 	if err != nil {

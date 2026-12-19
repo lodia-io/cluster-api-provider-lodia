@@ -14,7 +14,7 @@ Decided 2026-11-11.
   A new minor version enters it by a pull request before its first tag.
 - The release job signs the image and the files, attests how they were built, and then checks both [as a user would](../verify-a-release.md), before it publishes.
 - **Each commit of `main` is published, too**, once all of `ci.yml` is green at it, as Lodia's are: the same image and components, signed.
-  Its version is the one that [Go would give it](https://go.dev/ref/mod#pseudo-versions), `v0.0.0-<time>-<commit>`, and its components go to the branch `builds`.
+  Its version is `v0.0.0-<time>-<commit>`, [Go's form](https://go.dev/ref/mod#pseudo-versions) for a commit with no release before it, and its components go to the branch `builds`.
   It is [for trying things out](../install.md#a-build-of-main), and nothing deletes it.
 - There are only pre-releases until Lodia has a stable release and the provider is built on it.
 - Renovate moves dependencies, but not Lodia's API, Cluster API, or what Cluster API pins.
@@ -51,7 +51,7 @@ Decided 2026-11-11.
 ## Code
 
 - `.github/workflows/release.yml` and the `release-*` targets of the `Makefile`, held by `hack/releasecheck/release_test.go`.
-- The job `publish` of `.github/workflows/ci.yml` and the target `publish-build`, held by `hack/releasecheck/mainbuild_test.go`.
+- The job `publish` of `.github/workflows/ci.yml` and the target `publish-build` — the build of each commit of `main`, held by `hack/releasecheck/mainbuild_test.go`.
 - `hack/releasecheck` — `make release-check` and the check of `metadata.yaml`.
 - `test/components/upgrade.go` — compares the render with the last release, for what an upgrade would leave behind or fail on.
 - `.github/renovate.json5`.

@@ -48,7 +48,7 @@ Two more things run only there:
 ## Builds of `main`
 
 The job `publish` of [`ci.yml`](.github/workflows/ci.yml) publishes each commit of `main` at which all other jobs passed ([how to install one](docs/install.md#a-build-of-main)).
-When that job fails for a cause outside the commit, run it again: a release needs the whole run green.
+When that job fails for a cause outside the commit, re-run it: a release needs the whole run green.
 
 Pin Lodia only at a commit that Lodia has published, since [the install page](docs/install.md#a-build-of-main) names its chart.
 
