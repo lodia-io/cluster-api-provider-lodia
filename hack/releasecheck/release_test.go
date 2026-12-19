@@ -36,17 +36,23 @@ type workflow struct {
 	Env         map[string]string `json:"env"`
 	Permissions map[string]string `json:"permissions"`
 	Jobs        map[string]struct {
-		Needs       any               `json:"needs"`
-		Env         map[string]string `json:"env"`
-		If          string            `json:"if"`
-		Permissions map[string]string `json:"permissions"`
-		Steps       []step            `json:"steps"`
+		Needs           any               `json:"needs"`
+		Env             map[string]string `json:"env"`
+		If              string            `json:"if"`
+		ContinueOnError any               `json:"continue-on-error"`
+		Permissions     map[string]string `json:"permissions"`
+		Steps           []step            `json:"steps"`
 	} `json:"jobs"`
 }
 
 func readRelease(t *testing.T) workflow {
 	t.Helper()
-	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "release.yml"))
+	return readWorkflow(t, "release.yml")
+}
+
+func readWorkflow(t *testing.T, name string) workflow {
+	t.Helper()
+	raw, err := os.ReadFile(filepath.Join(root, ".github", "workflows", name))
 	if err != nil {
 		t.Fatal(err)
 	}

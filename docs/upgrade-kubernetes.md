@@ -22,7 +22,7 @@ With a [ClusterClass](cluster-class.md) you set `spec.topology.version` of the `
 
 ## What happens meanwhile
 
-- Lodia [tries a new minor version on a copy](https://github.com/lodia-io/lodia/blob/b4542c84060ce7eeed7147f599c9070c00f87d7f/docs/guides/upgrade-kubernetes.md) before it changes anything, and takes a `Backup` if there is a bucket.
+- Lodia [tries a new minor version on a copy](https://github.com/lodia-io/lodia/blob/f556a8f8ef9af7ff8df160622ea73fc98162f9ae/docs/guides/upgrade-kubernetes.md) before it changes anything, and takes a `Backup` if there is a bucket.
   If you skip minor versions, it goes through each of them in turn.
 - The workers that you have go on running.
 - Cluster API makes no new machine until the upgrade is done.
@@ -57,5 +57,5 @@ Then `status.version` can be newer than `spec.version`, and that is fine: worker
 
 A new release of Lodia waits for a cluster's maintenance window, if it has one, and for its turn among the others.
 An edit of the spec lets it in at once.
-To let it in without one, [annotate](https://github.com/lodia-io/lodia/blob/b4542c84060ce7eeed7147f599c9070c00f87d7f/docs/install/upgrade.md#how-it-reaches-your-clusters) Lodia's `ControlPlane`, which has the `Cluster`'s name.
+To let it in without one, [annotate](https://github.com/lodia-io/lodia/blob/f556a8f8ef9af7ff8df160622ea73fc98162f9ae/docs/install/upgrade.md#how-it-reaches-your-clusters) Lodia's `ControlPlane`, which has the `Cluster`'s name.
 The provider does not pass annotations on from the `LodiaControlPlane`.

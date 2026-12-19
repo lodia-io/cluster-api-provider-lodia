@@ -12,6 +12,8 @@ import (
 	"strings"
 	"testing"
 
+	"golang.org/x/mod/module"
+
 	"go.lodia.io/cluster-api-provider-lodia/api/v1alpha1"
 )
 
@@ -64,5 +66,38 @@ func TestTheDocsNameNoOtherNameOfTheGroupThanTheAPIDefines(t *testing.T) {
 				t.Errorf("%s names `%s`, which the API does not define", doc, name)
 			}
 		}
+	}
+}
+
+func TestTheInstallPageTakesTheChartOfTheLodiaThatMainIsBuiltOn(t *testing.T) {
+	root := filepath.Join("..", "..")
+	gomod, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	pin := lodiaPin.FindSubmatch(gomod)
+	if pin == nil {
+		t.Fatalf("go.mod does not name Lodia as %s", lodiaPin)
+	}
+	version := string(pin[1])
+	chart := "oci://ghcr.io/lodia-io/charts/lodia \\\n  --version " + strings.TrimPrefix(version, "v") + " "
+	if module.IsPseudoVersion(version) {
+		at, err := module.PseudoVersionTime(version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		rev, err := module.PseudoVersionRev(version)
+		if err != nil {
+			t.Fatal(err)
+		}
+		chart = "oci://ghcr.io/lodia-io/charts-dev/lodia \\\n  --version " + strings.TrimPrefix(module.PseudoVersion("v0", "", at, rev), "v") + " "
+	}
+
+	page, err := os.ReadFile(filepath.Join(root, "docs", "install.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(page), chart) {
+		t.Errorf("docs/install.md does not install %q, the chart of %s that go.mod pins", chart, version)
 	}
 }

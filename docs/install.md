@@ -2,8 +2,8 @@
 
 The management cluster needs two things:
 
-- **Lodia v0.1.0-alpha.7**, the release that the provider's v0.1.0-alpha.9 is built and tested with: [install it](https://github.com/lodia-io/lodia/blob/b4542c84060ce7eeed7147f599c9070c00f87d7f/docs/install/README.md) before the provider.
-  A build of the provider's `main` needs Lodia at [b4542c84](https://github.com/lodia-io/lodia/tree/b4542c84060ce7eeed7147f599c9070c00f87d7f), which is in no release yet.
+- **Lodia v0.1.0-alpha.7**, the release that the provider's v0.1.0-alpha.9 is built and tested with: [install it](https://github.com/lodia-io/lodia/blob/f556a8f8ef9af7ff8df160622ea73fc98162f9ae/docs/install/README.md) before the provider.
+  [A build of the provider's `main`](#a-build-of-main) needs a newer one.
 - **Cluster API v1.15.0 or later**, with its kubeadm bootstrap provider.
   With an older one [no worker joins](decisions/the-ca-secret-holds-no-key.md).
   If it is not there yet, the steps below install it.
@@ -37,6 +37,27 @@ kubectl -n cluster-api-provider-lodia-system wait deployment --all \
 ```
 
 Next, [create a cluster](create.md).
+
+## A build of `main`
+
+Each change is also published once it is merged and tested, so you can try it before its release.
+With Cluster API already there, install the build of Lodia that `main` is tested with, then the provider's newest build:
+
+```sh
+helm upgrade --install lodia oci://ghcr.io/lodia-io/charts-dev/lodia \
+  --version 0.0.0-20261219165706-f556a8f8ef9a \
+  -n lodia-system --create-namespace --wait
+clusterctl generate yaml \
+  --from https://raw.githubusercontent.com/lodia-io/cluster-api-provider-lodia/builds/control-plane-components.yaml |
+  kubectl apply --server-side --force-conflicts -f -
+```
+
+The second command takes the newest build, also over a release that clusterctl installed.
+The tag of its image says which one that was, such as `v0.0.0-20261219151413-5849ded8b0d8`: the time of the change and its commit.
+To stay with a build, keep its file, or take it from [the branch's history](https://github.com/lodia-io/cluster-api-provider-lodia/commits/builds).
+
+Use these builds for trying things out only.
+They get no fixes, `clusterctl upgrade` does not see them, and the next release may not take over the clusters that they made.
 
 ## Variables
 

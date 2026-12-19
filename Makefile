@@ -6,7 +6,7 @@ E2E_DIR = $(CURDIR)/work/e2e/$(E2E_CLUSTER)
 LODIA_DIR = $(CURDIR)/work/lodia
 PIN_DIR = $(CURDIR)/work/pin
 RENDER = $(CURDIR)/work/default.yaml
-LODIA_COMMIT = b4542c84060ce7eeed7147f599c9070c00f87d7f
+LODIA_COMMIT = f556a8f8ef9af7ff8df160622ea73fc98162f9ae
 REMOVE_WORKERS = docker ps --all --quiet --filter label=io.x-k8s.kind.cluster=$(E2E_CLUSTER)-w | xargs -r docker rm --force --volumes
 KUSTOMIZE = sigs.k8s.io/kustomize/kustomize/v5@v5.7.0
 KO = github.com/google/ko@v0.19.1
@@ -20,8 +20,10 @@ RELEASE_DIR ?= out
 GITHUB_REPO = lodia-io/cluster-api-provider-lodia
 RELEASE_IMAGE = go run ./hack/releasecheck image --repository=$(IMAGE_REPOSITORY) --tag=$(IMAGE_TAG) $(RELEASE_DIR)/control-plane-components.yaml
 RELEASE_WORKFLOW = $(GITHUB_REPO)/.github/workflows/release.yml
-VERIFY_IDENTITY = --certificate-identity https://github.com/$(RELEASE_WORKFLOW)@refs/tags/$(IMAGE_TAG) --certificate-oidc-issuer https://token.actions.githubusercontent.com
-VERIFY_ATTESTATION = -R $(GITHUB_REPO) --signer-workflow $(RELEASE_WORKFLOW) --source-ref refs/tags/$(IMAGE_TAG)
+RELEASE_REF = refs/tags/$(IMAGE_TAG)
+VERIFY_IDENTITY = --certificate-identity https://github.com/$(RELEASE_WORKFLOW)@$(RELEASE_REF) --certificate-oidc-issuer https://token.actions.githubusercontent.com
+VERIFY_ATTESTATION = -R $(GITHUB_REPO) --signer-workflow $(RELEASE_WORKFLOW) --source-ref $(RELEASE_REF)
+BUILDS_REMOTE ?= https://github.com/$(GITHUB_REPO).git
 GENERATED = api/v1alpha1/zz_generated.deepcopy.go api/crds/*.yaml config/rbac/role.yaml
 
 .PHONY: generate
@@ -67,6 +69,21 @@ release-components: render ## write $(RELEASE_DIR)/control-plane-components.yaml
 release-image: ## print the image that $(RELEASE_DIR)/control-plane-components.yaml names, after requiring it to be the only one, $(IMAGE_REPOSITORY):$(IMAGE_TAG) with a digest
 	@$(RELEASE_IMAGE)
 
+.PHONY: main-tag
+main-tag: ## print the IMAGE_TAG under which ci.yml publishes the build of HEAD, a commit of main: the pseudo-version that Go gives a commit with no release before it, which sorts by the commit's time
+	@TZ=UTC0 git log -1 --abbrev=12 --date=format-local:%Y%m%d%H%M%S --format=v0.0.0-%cd-%h
+
+.PHONY: publish-build
+publish-build: ## commit $(RELEASE_DIR)/control-plane-components.yaml and its bundle to the branch builds of $(BUILDS_REMOTE) as IMAGE_TAG, a tag that main-tag printed, unless that branch holds a newer build
+	dir="$$(mktemp -d)" && git clone --quiet --branch builds --single-branch $(BUILDS_REMOTE) "$$dir" && \
+	last="$$(git -C "$$dir" log -1 --grep='^v0\.0\.0-' --format=%s)" && \
+	newest="$$(printf '%s\n' "$$last" $(IMAGE_TAG) | LC_ALL=C sort | tail -n 1)" && \
+	if [ "$$newest" != $(IMAGE_TAG) ]; then echo "the branch builds holds $$last, which is newer than $(IMAGE_TAG)"; exit 0; fi && \
+	cp $(RELEASE_DIR)/control-plane-components.yaml $(RELEASE_DIR)/control-plane-components.yaml.sigstore.json "$$dir" && \
+	git -C "$$dir" add control-plane-components.yaml control-plane-components.yaml.sigstore.json && \
+	git -C "$$dir" commit --quiet -m $(IMAGE_TAG) && \
+	git -C "$$dir" push --quiet origin builds
+
 .PHONY: release-login
 release-login: ## log in to the registry of $(IMAGE_REPOSITORY) as $$GITHUB_ACTOR with $$GITHUB_TOKEN, which ko pushes with
 	@printf '%s' "$$GITHUB_TOKEN" | go run $(KO) login $(firstword $(subst /, ,$(IMAGE_REPOSITORY))) --username "$$GITHUB_ACTOR" --password-stdin
@@ -78,7 +95,7 @@ release-sign: ## sign keyless, with the workflow's OIDC token, the image that re
 	cosign sign-blob --yes --bundle $(RELEASE_DIR)/metadata.yaml.sigstore.json metadata.yaml
 
 .PHONY: release-verify-signatures
-release-verify-signatures: ## run what a user runs for the tag IMAGE_TAG, with the signer pinned to release.yml at refs/tags/$(IMAGE_TAG): cosign verify of the image's index by its digest and of each image that the index lists, then cosign verify-blob of $(RELEASE_DIR)/control-plane-components.yaml and metadata.yaml
+release-verify-signatures: ## run what a user runs for the tag IMAGE_TAG, with the signer pinned to RELEASE_WORKFLOW at RELEASE_REF, which are release.yml and refs/tags/$(IMAGE_TAG) unless set: cosign verify of the image's index by its digest and of each image that the index lists, then cosign verify-blob of $(RELEASE_DIR)/control-plane-components.yaml and metadata.yaml
 	image="$$($(RELEASE_IMAGE))" && \
 	ref=$(IMAGE_REPOSITORY)@$${image##*@} && \
 	cosign verify $(VERIFY_IDENTITY) $$ref && \

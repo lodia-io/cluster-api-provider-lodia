@@ -13,6 +13,9 @@ Decided 2026-11-11.
 - **`metadata.yaml` only grows.**
   A new minor version enters it by a pull request before its first tag.
 - The release job signs the image and the files, attests how they were built, and then checks both [as a user would](../verify-a-release.md), before it publishes.
+- **Each commit of `main` is published, too**, once all of `ci.yml` is green at it, as Lodia's are: the same image and components, signed.
+  Its version is `v0.0.0-<time>-<commit>`, [Go's form](https://go.dev/ref/mod#pseudo-versions) for a commit with no release before it, and its components go to the branch `builds`.
+  It is [for trying things out](../install.md#a-build-of-main), and nothing deletes it.
 - There are only pre-releases until Lodia has a stable release and the provider is built on it.
 - Renovate moves dependencies, but not Lodia's API, Cluster API, or what Cluster API pins.
 
@@ -25,9 +28,12 @@ Decided 2026-11-11.
   So everything that can be checked is checked before the push.
 - Lodia's pre-releases rename fields that pass through the provider.
 - A new version of Lodia or of Cluster API also moves `LODIA_COMMIT`, what the e2e installs and the links of the docs, which Renovate cannot do.
+- A fix on `main` helps nobody until the next release, unless it can be installed.
+  CloudNativePG, too, [commits the manifests of its `main`](https://github.com/cloudnative-pg/cloudnative-pg/blob/3658afdca567fa63410b6b6c9212bc4de91383f7/.github/workflows/continuous-delivery.yml), to a repository of their own.
 
 ## Rejected
 
+- **A GitHub release for the newest build:** its tag would move with each merge, and `git fetch --tags`, which `make release-check` runs, fails on a tag that moved.
 - **A Helm chart**, as Lodia has: clusterctl reads a file of manifests.
 - **release-please:** the line in `metadata.yaml` would still be written by hand.
 - **A private repository until the first stable release:** everybody would need a token for `clusterctl upgrade`, whichever provider they upgrade.
@@ -45,6 +51,7 @@ Decided 2026-11-11.
 ## Code
 
 - `.github/workflows/release.yml` and the `release-*` targets of the `Makefile`, held by `hack/releasecheck/release_test.go`.
+- The job `publish` of `.github/workflows/ci.yml` and the target `publish-build` — the build of each commit of `main`, held by `hack/releasecheck/mainbuild_test.go`.
 - `hack/releasecheck` — `make release-check` and the check of `metadata.yaml`.
 - `test/components/upgrade.go` — compares the render with the last release, for what an upgrade would leave behind or fail on.
 - `.github/renovate.json5`.

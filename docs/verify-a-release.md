@@ -52,3 +52,19 @@ For those, cosign takes a pattern in place of `--certificate-identity`:
 ```sh
 --certificate-identity-regexp '^https://github\.com/lodia-io/cluster-api-provider-lodia/\.github/workflows/release\.yml@refs/tags/v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$'
 ```
+
+## A build of `main`
+
+[These builds](install.md#a-build-of-main) are signed as well, by another workflow, and have no attestation.
+The branch `builds` holds the bundle beside the file:
+
+```sh
+REPO=https://github.com/lodia-io/cluster-api-provider-lodia
+FILE=builds/control-plane-components.yaml
+git clone --depth 1 --branch builds "$REPO" builds
+cosign verify-blob "$FILE" --bundle "$FILE.sigstore.json" \
+  --certificate-identity "$REPO/.github/workflows/ci.yml@refs/heads/main" \
+  --certificate-oidc-issuer https://token.actions.githubusercontent.com
+```
+
+The file names its image by digest, and `cosign verify` takes the same identity for that.
