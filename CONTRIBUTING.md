@@ -76,7 +76,8 @@ A release is two signed, annotated tags at one commit, `vX.Y.Z` and `api/vX.Y.Z`
     git push --atomic origin vX.Y.Z api/vX.Y.Z
     ```
 
-6. Once the release is out, let the next one be tested against it, in a pull request:
+6. Once the release is out, write the notes above those that `release.yml` made (`gh release edit vX.Y.Z --notes-file <file>`): `## What is new`, what a user gains, each with its pull request, then `## Before you upgrade`, what a user has to do or will see.
+7. Let the next release be tested against it, in a pull request:
     - download its two files with their bundles, and [verify them](docs/verify-a-release.md);
     - write the version and the `shasum -a 256` of both into [`test/pin/previous-release.yaml`](test/pin/previous-release.yaml), and remove `upgrade` there if it is set.
 
