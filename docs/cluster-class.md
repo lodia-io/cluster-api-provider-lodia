@@ -52,7 +52,7 @@ These are for control planes made of Machines, and a `LodiaControlPlane` has no 
 ## Change a class
 
 An edit of the class, or of its template, reaches every cluster of the class.
-Lodia takes it for an edit by the owner: it starts at once, outside every [maintenance window](https://github.com/lodia-io/lodia/blob/795589c48fe326793cbd04b076586de500c29475/docs/guides/upgrade-kubernetes.md#maintenance-windows), and in all those clusters together.
+Lodia takes it for an edit by the owner: it starts at once, outside every [maintenance window](https://github.com/lodia-io/lodia/blob/b4542c84060ce7eeed7147f599c9070c00f87d7f/docs/guides/upgrade-kubernetes.md#maintenance-windows), and in all those clusters together.
 
 To go one by one, make a second class and move each cluster to it, by `spec.topology.classRef.name`.
 
