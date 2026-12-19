@@ -39,7 +39,7 @@ kubectl -n demo describe machineset,machine
 | no Machine, and `version skew policy` | The workers have another minor version. [Set the control plane's](upgrade-kubernetes.md). |
 | a Machine without bootstrap data, and `missing key data` in the log of the kubeadm bootstrap provider | Cluster API is older than [v1.15.0](install.md). |
 | the same, and `lodiacontrolplanes` is `forbidden` there | That provider has another ServiceAccount than [the variables](install.md#variables) say. |
-| a machine runs, but no Node comes | Log in and read `journalctl -u kubelet`. If you approve kubelet certificates [yourself](https://github.com/lodia-io/lodia/blob/b4542c84060ce7eeed7147f599c9070c00f87d7f/docs/operate/kubelet-certificates.md), see that the approver works. |
+| a machine runs, but no Node comes | Log in and read `journalctl -u kubelet`. If you approve kubelet certificates [yourself](https://github.com/lodia-io/lodia/blob/f556a8f8ef9af7ff8df160622ea73fc98162f9ae/docs/operate/kubelet-certificates.md), see that the approver works. |
 
 ## New nodes call an old address
 
@@ -79,9 +79,9 @@ kubectl -n demo delete componentcredential demo.cluster-api
 
 The old token is refused within ten seconds, though a watch that it opened goes on.
 The provider makes a new credential at once, and Cluster API goes on by itself.
-What somebody did with the old one [stays](https://github.com/lodia-io/lodia/blob/b4542c84060ce7eeed7147f599c9070c00f87d7f/docs/guides/access.md#for-a-component).
+What somebody did with the old one [stays](https://github.com/lodia-io/lodia/blob/f556a8f8ef9af7ff8df160622ea73fc98162f9ae/docs/guides/access.md#for-a-component).
 
-For a person's kubeconfig, [rotate the cluster's credentials](https://github.com/lodia-io/lodia/blob/b4542c84060ce7eeed7147f599c9070c00f87d7f/docs/guides/rotate-credentials.md#a-leaked-kubeconfig).
+For a person's kubeconfig, [rotate the cluster's credentials](https://github.com/lodia-io/lodia/blob/f556a8f8ef9af7ff8df160622ea73fc98162f9ae/docs/guides/rotate-credentials.md#a-leaked-kubeconfig).
 
 ## An edit does nothing
 
