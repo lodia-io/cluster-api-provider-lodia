@@ -13,8 +13,9 @@ Decided 2026-11-11.
 - **`metadata.yaml` only grows.**
   A new minor version enters it by a pull request before its first tag.
 - The release job signs the image and the files, attests how they were built, and then checks both [as a user would](../verify-a-release.md), before it publishes.
-- **Each commit of `main` is published, too**, once all of `ci.yml` is green at it: the signed image, and the components on the branch `builds`, which holds nothing else.
-  It is [for trying things out](../install.md#a-build-of-main).
+- **Each commit of `main` is published, too**, once all of `ci.yml` is green at it, as Lodia's are: the same image and components, signed.
+  Its version is the one that [Go would give it](https://go.dev/ref/mod#pseudo-versions), `v0.0.0-<time>-<commit>`, and its components go to the branch `builds`.
+  It is [for trying things out](../install.md#a-build-of-main), and nothing deletes it.
 - There are only pre-releases until Lodia has a stable release and the provider is built on it.
 - Renovate moves dependencies, but not Lodia's API, Cluster API, or what Cluster API pins.
 

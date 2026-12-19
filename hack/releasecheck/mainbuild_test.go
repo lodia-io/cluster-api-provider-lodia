@@ -17,14 +17,13 @@ import (
 )
 
 const (
-	ciFile        = "ci.yml"
 	publishJob    = "publish"
 	componentsYML = "control-plane-components.yaml"
 	bundleJSON    = componentsYML + ".sigstore.json"
 )
 
 func TestABuildOfMainWaitsForEveryOtherJobOfCI(t *testing.T) {
-	w := readWorkflow(t, ciFile)
+	w := readWorkflow(t, ciWorkflow)
 
 	waits := map[string]bool{}
 	for _, name := range w.Jobs[publishJob].Needs.([]any) {
@@ -37,12 +36,12 @@ func TestABuildOfMainWaitsForEveryOtherJobOfCI(t *testing.T) {
 		}
 	}
 	if diff := cmp.Diff(want, waits); diff != "" {
-		t.Errorf("the jobs that %s of %s needs (-want +got):\n%s", publishJob, ciFile, diff)
+		t.Errorf("the jobs that %s of %s needs (-want +got):\n%s", publishJob, ciWorkflow, diff)
 	}
 }
 
 func TestOnlyAPushToMainPublishesABuild(t *testing.T) {
-	w := readWorkflow(t, ciFile)
+	w := readWorkflow(t, ciWorkflow)
 
 	if diff := cmp.Diff(map[string]any{"pull_request": nil, "push": map[string]any{"branches": []any{"main"}}}, w.On); diff != "" {
 		t.Errorf("the triggers (-want +got):\n%s", diff)
@@ -64,13 +63,13 @@ func TestOnlyAPushToMainPublishesABuild(t *testing.T) {
 	}
 }
 
-func TestABuildOfMainIsMadeAsAReleaseIsAndPublishedLast(t *testing.T) {
+func TestABuildOfMainIsPublishedAsAReleaseIsButForItsNameAndTheComponentsAddress(t *testing.T) {
 	asInRelease := map[string]string{}
 	for _, s := range readRelease(t).Jobs["release"].Steps {
 		asInRelease[s.Name] = strings.ReplaceAll(s.Run, "$GITHUB_REF_NAME", "$IMAGE_TAG")
 	}
 	var got []string
-	for _, s := range readWorkflow(t, ciFile).Jobs[publishJob].Steps {
+	for _, s := range readWorkflow(t, ciWorkflow).Jobs[publishJob].Steps {
 		if s.If != nil || s.ContinueOnError != nil {
 			t.Errorf("the step %q has an if or a continue-on-error, so a failed step may not stop the job", s.Name)
 		}
@@ -119,7 +118,7 @@ func TestTheSignaturesOfABuildOfMainNameCI(t *testing.T) {
 	}
 
 	const identity = "--certificate-identity https://github.com/lodia-io/cluster-api-provider-lodia/.github/workflows/ci.yml@refs/heads/main "
-	if pinned, named := strings.Count(out, identity), strings.Count(out, "--certificate-identity "); named == 0 || pinned != named {
+	if named, pinned := strings.Count(out, "--certificate-identity "), strings.Count(out, identity); named == 0 || pinned != named {
 		t.Errorf("%d of %d identities are %s in:\n%s", pinned, named, identity, out)
 	}
 }

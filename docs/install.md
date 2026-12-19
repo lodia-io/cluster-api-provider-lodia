@@ -52,7 +52,8 @@ clusterctl generate yaml \
   kubectl apply --server-side -f -
 ```
 
-The tag of the Deployment's image says which build that was: the time of the change and its commit.
+The second command takes the newest build.
+The tag of its image says which one that was, such as `v0.0.0-20261219151413-5849ded8b0d8`: the time of the change and its commit.
 To stay with a build, keep its file, or take it from [the branch's history](https://github.com/lodia-io/cluster-api-provider-lodia/commits/builds).
 
 Use these builds for trying things out only.
