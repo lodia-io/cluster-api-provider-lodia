@@ -88,6 +88,9 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 				methods = append(methods, fmt.Sprintf("%s %.0f", method, sent[method]))
 			}
 			t.Logf("the provider sent %s from the creation of the Cluster until ControlPlaneInitialized", strings.Join(methods, ", "))
+			if sent["PATCH"] < appliedObjects {
+				t.Errorf("the provider sent %.0f PATCH requests until ControlPlaneInitialized, want at least %d, one for each object that it applies: nothing was measured", sent["PATCH"], appliedObjects)
+			}
 			if n := sent["GET"] + sent["PATCH"]; n > initializedRequests {
 				t.Errorf("the provider sent %.0f GET and PATCH requests until ControlPlaneInitialized, want at most %d", n, initializedRequests)
 			}
@@ -413,11 +416,11 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 	testenv.Test(t, f)
 }
 
-// The PUTs are the leader's Lease.
-const initializedRequests = 60
+const (
+	initializedRequests = 60
+	appliedObjects      = 4
+)
 
-// The suite installs the manager with its metrics served without TLS, since a request through the API server's proxy carries no token.
-// The metric has no label for the resource, so the requests are told apart by their method alone.
 func providerRequests(ctx context.Context, cfg *envconf.Config) (map[string]float64, error) {
 	bounded, cancel := within(ctx, clientRequestTimeout)
 	defer cancel()

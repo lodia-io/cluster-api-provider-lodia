@@ -115,7 +115,8 @@ The install:
   Some platforms run it, and the provider's rights have to be enough there.
 - **The provider serves its metrics without TLS and authentication** (`CAPI_INSECURE_DIAGNOSTICS`).
   A request through the API server's proxy carries no token, and the suite reads `rest_client_requests_total` that way.
-  From the creation of the `Cluster` until `ControlPlaneInitialized` the provider may send at most 60 GET and PATCH requests, and the PUTs are the leader's Lease.
+  From the creation of the `Cluster` until `ControlPlaneInitialized` the provider may send at most 60 GET and PATCH requests.
+  The PUTs are the leader's Lease, and they are left out by their method, since the metric does not name the resource.
 
 The cluster:
 
