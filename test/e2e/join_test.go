@@ -10,11 +10,15 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/prometheus/common/expfmt"
+	"github.com/prometheus/common/model"
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -43,7 +47,7 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 		kept    *clusterv1.Machine
 		settled snapshot
 		refused time.Time
-		before  requestCounts
+		before  map[string]float64
 	)
 	f := features.New("a worker joins a cluster of Lodia's control plane").
 		Setup(func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
@@ -77,7 +81,16 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			t.Logf("the provider sent %s from the creation of the Cluster until ControlPlaneInitialized", after.since(before))
+			sent := map[string]float64{}
+			var methods []string
+			for _, method := range slices.Sorted(maps.Keys(after)) {
+				sent[method] = after[method] - before[method]
+				methods = append(methods, fmt.Sprintf("%s %.0f", method, sent[method]))
+			}
+			t.Logf("the provider sent %s from the creation of the Cluster until ControlPlaneInitialized", strings.Join(methods, ", "))
+			if n := sent["GET"] + sent["PATCH"]; n > initializedRequests {
+				t.Errorf("the provider sent %.0f GET and PATCH requests until ControlPlaneInitialized, want at most %d", n, initializedRequests)
+			}
 			return ctx
 		}).
 		Assess("the Cluster's endpoint is the one Lodia published", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
@@ -400,8 +413,12 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 	testenv.Test(t, f)
 }
 
+// The PUTs are the leader's Lease.
+const initializedRequests = 60
+
 // The suite installs the manager with its metrics served without TLS, since a request through the API server's proxy carries no token.
-func providerRequests(ctx context.Context, cfg *envconf.Config) (requestCounts, error) {
+// The metric has no label for the resource, so the requests are told apart by their method alone.
+func providerRequests(ctx context.Context, cfg *envconf.Config) (map[string]float64, error) {
 	bounded, cancel := within(ctx, clientRequestTimeout)
 	defer cancel()
 	k8s, err := newClient(cfg)
@@ -423,5 +440,22 @@ func providerRequests(ctx context.Context, cfg *envconf.Config) (requestCounts, 
 	if err != nil {
 		return nil, fmt.Errorf("read the provider's metrics: %w", endedBy(bounded, err))
 	}
-	return parseRequests(raw)
+	parser := expfmt.NewTextParser(model.UTF8Validation)
+	families, err := parser.TextToMetricFamilies(bytes.NewReader(raw))
+	if err != nil {
+		return nil, fmt.Errorf("parse the provider's metrics: %w", err)
+	}
+	family, ok := families["rest_client_requests_total"]
+	if !ok {
+		return nil, errors.New("the provider's metrics hold no rest_client_requests_total")
+	}
+	counts := map[string]float64{}
+	for _, m := range family.GetMetric() {
+		for _, l := range m.GetLabel() {
+			if l.GetName() == "method" {
+				counts[l.GetValue()] += m.GetCounter().GetValue()
+			}
+		}
+	}
+	return counts, nil
 }
