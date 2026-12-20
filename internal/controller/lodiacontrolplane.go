@@ -49,7 +49,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 	"sigs.k8s.io/controller-runtime/pkg/handler"
 	"sigs.k8s.io/controller-runtime/pkg/healthz"
-	"sigs.k8s.io/controller-runtime/pkg/predicate"
 	"sigs.k8s.io/controller-runtime/pkg/reconcile"
 
 	"go.lodia.io/cluster-api-provider-lodia/api/v1alpha1"
@@ -215,7 +214,7 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager, c Config) error {
 			handler.EnqueueRequestsFromMapFunc(func(_ context.Context, o client.Object) []reconcile.Request {
 				return lodiaControlPlaneOf(o.(*clusterv1.Cluster))
 			}),
-			builder.WithPredicates(watched, predicate.GenerationChangedPredicate{})).
+			builder.WithPredicates(watched)).
 		Watches(controlPlane("", ""), namedAfterACluster("")).
 		WatchesMetadata(&lodiav1alpha1.ComponentCredential{}, namedAfterACluster(credentialName(""))).
 		WatchesMetadata(&corev1.Secret{}, namedAfterACluster(
