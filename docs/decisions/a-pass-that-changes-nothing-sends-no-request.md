@@ -33,6 +33,8 @@ Decided 2026-12-20.
 - A copy that somebody changes or deletes is put right at once.
 - The memory of the provider grows with the number of Secrets that it may watch.
 - That time has whole seconds, so an older apply that lands in the same second as the newer one is not noticed.
+- The API server makes the record [before mutating admission](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/endpoints/handlers/patch.go#L708), so a field that a webhook changes is not noticed.
+  Once the webhook is gone, such a field is put right when the input changes or the provider starts again.
 
 ## Code
 
