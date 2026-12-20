@@ -13,6 +13,9 @@ Decided 2026-10-26, and what `Ready` names on 2026-11-29.
 - **`controlPlaneInitialized` is set once**, when Lodia's `Ready` is first true and both Secrets are copied.
 - `status.version` is Lodia's `status.kubernetes.version`, the oldest that any part runs.
 - **There is no `spec.replicas`**, no scale subresource, no selector and no counter.
+- **An update of a `ControlPlane` brings a pass only when it changes what a pass reads of it or applies to it.**
+  That is its generation, deletion timestamp, owner references, the Cluster's label, the confirmation of its deletion, `status.endpoint`, `status.kubernetes.version` and the conditions `Ready`, `Reachable` and `Progressing`.
+  A creation, a deletion and the resync bring one as before.
 
 ## Why
 
@@ -39,8 +42,10 @@ Decided 2026-10-26, and what `Ready` names on 2026-11-29.
 - Without a version Cluster API makes no worker, so `status.version` has to come as soon as Lodia has one.
 - `Ready` may name a cause that lies in Lodia's `Progressing` while Lodia's own `Ready` is true.
 - If Lodia gets another reason that the owner has to fix, `ownerFixes` needs it.
+- If a pass reads another part of the `ControlPlane`, `readsChanged` needs it, or that part changes without a pass.
 - A ClusterClass must not set [what stands for replicas](../cluster-class.md#what-to-leave-out).
 
 ## Code
 
 - `internal/controller/lodiacontrolplane.go` — `report` and `ownerFixes`, held by `report_internal_test.go` and `report_test.go`.
+- `internal/controller/reads.go` — `readsChanged`, held by `reads_internal_test.go`.

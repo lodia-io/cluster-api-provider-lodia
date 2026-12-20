@@ -205,7 +205,8 @@ func (r *Reconciler) SetupWithManager(mgr ctrl.Manager, c Config) error {
 		Watches(&lodiav1alpha1.ControlPlane{},
 			handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, o client.Object) []reconcile.Request {
 				return forCluster(ctx, o.GetNamespace(), o.GetName())
-			})).
+			}),
+			builder.WithPredicates(readsChanged())).
 		Watches(&lodiav1alpha1.ComponentCredential{},
 			handler.EnqueueRequestsFromMapFunc(func(ctx context.Context, o client.Object) []reconcile.Request {
 				cp, _, _ := strings.Cut(o.GetName(), ".")
