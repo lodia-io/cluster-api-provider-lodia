@@ -448,12 +448,8 @@ func providerRequests(ctx context.Context, cfg *envconf.Config) (map[string]floa
 	if err != nil {
 		return nil, fmt.Errorf("parse the provider's metrics: %w", err)
 	}
-	family, ok := families["rest_client_requests_total"]
-	if !ok {
-		return nil, errors.New("the provider's metrics hold no rest_client_requests_total")
-	}
 	counts := map[string]float64{}
-	for _, m := range family.GetMetric() {
+	for _, m := range families["rest_client_requests_total"].GetMetric() {
 		for _, l := range m.GetLabel() {
 			if l.GetName() == "method" {
 				counts[l.GetValue()] += m.GetCounter().GetValue()

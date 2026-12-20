@@ -477,7 +477,7 @@ func (r *Reconciler) copySecrets(ctx context.Context, cluster *clusterv1.Cluster
 	if err := r.Get(ctx, client.ObjectKeyFromObject(issued), issued); err != nil {
 		return false, client.IgnoreNotFound(err)
 	}
-	from := fmt.Sprintf("%s/%s/%s", cp.GetUID(), issued.UID, issued.ResourceVersion)
+	from := fmt.Sprintf("%s/%s", cp.GetUID(), issued.ResourceVersion)
 	var source *corev1.Secret
 	var errs []error
 	for _, c := range []struct {
