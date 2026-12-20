@@ -10,14 +10,19 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"maps"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
 
+	"github.com/prometheus/common/expfmt"
+	"github.com/prometheus/common/model"
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	clusterctl "sigs.k8s.io/cluster-api/cmd/clusterctl/client"
 	"sigs.k8s.io/cluster-api/util/secret"
@@ -42,6 +47,7 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 		kept    *clusterv1.Machine
 		settled snapshot
 		refused time.Time
+		before  map[string]float64
 	)
 	f := features.New("a worker joins a cluster of Lodia's control plane").
 		Setup(func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
@@ -56,6 +62,10 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 			return ctx
 		}).
 		Assess("the objects are applied, and the DevCluster, whose infrastructure the suite manages, is marked provisioned", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+			var err error
+			if before, err = providerRequests(ctx, cfg, k8s); err != nil {
+				t.Fatal(err)
+			}
 			bounded, cancel := within(ctx, bounds.Apply)
 			defer cancel()
 			if err := applyTheCluster(bounded, cfg, k8s, key, treeTestdata, newestKubernetes); err != nil {
@@ -67,6 +77,23 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 			until(ctx, t, bounds.Initialized, "ControlPlaneInitialized is True", func(ctx context.Context) error {
 				return requireInitialized(ctx, k8s, key)
 			})
+			after, err := providerRequests(ctx, cfg, k8s)
+			if err != nil {
+				t.Fatal(err)
+			}
+			sent := map[string]float64{}
+			var methods []string
+			for _, method := range slices.Sorted(maps.Keys(after)) {
+				sent[method] = after[method] - before[method]
+				methods = append(methods, fmt.Sprintf("%s %.0f", method, sent[method]))
+			}
+			t.Logf("the provider sent %s from the creation of the Cluster until ControlPlaneInitialized", strings.Join(methods, ", "))
+			if sent["PATCH"] < appliedObjects {
+				t.Errorf("the provider sent %.0f PATCH requests until ControlPlaneInitialized, want at least %d, one for each object that it applies: nothing was measured", sent["PATCH"], appliedObjects)
+			}
+			if n := sent["GET"] + sent["PATCH"]; n > initializedRequests {
+				t.Errorf("the provider sent %.0f GET and PATCH requests until ControlPlaneInitialized, want at most %d", n, initializedRequests)
+			}
 			return ctx
 		}).
 		Assess("the Cluster's endpoint is the one Lodia published", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
@@ -387,4 +414,43 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 		}).
 		Feature()
 	testenv.Test(t, f)
+}
+
+const (
+	initializedRequests = 60
+	appliedObjects      = 4
+)
+
+func providerRequests(ctx context.Context, cfg *envconf.Config, k8s client.Reader) (map[string]float64, error) {
+	bounded, cancel := within(ctx, clientRequestTimeout)
+	defer cancel()
+	pods := &corev1.PodList{}
+	if err := k8s.List(bounded, pods, client.InNamespace(providerNamespace), client.MatchingLabels{"control-plane": "controller-manager"}); err != nil {
+		return nil, fmt.Errorf("list the provider's pods: %w", endedBy(bounded, err))
+	}
+	if len(pods.Items) != 1 {
+		return nil, fmt.Errorf("%d pods of the provider's manager, want 1", len(pods.Items))
+	}
+	clientset, err := kubernetes.NewForConfig(cfg.Client().RESTConfig())
+	if err != nil {
+		return nil, err
+	}
+	raw, err := clientset.CoreV1().Pods(providerNamespace).ProxyGet("http", pods.Items[0].Name, "8443", "metrics", nil).DoRaw(bounded)
+	if err != nil {
+		return nil, fmt.Errorf("read the provider's metrics: %w", endedBy(bounded, err))
+	}
+	parser := expfmt.NewTextParser(model.UTF8Validation)
+	families, err := parser.TextToMetricFamilies(bytes.NewReader(raw))
+	if err != nil {
+		return nil, fmt.Errorf("parse the provider's metrics: %w", err)
+	}
+	counts := map[string]float64{}
+	for _, m := range families["rest_client_requests_total"].GetMetric() {
+		for _, l := range m.GetLabel() {
+			if l.GetName() == "method" {
+				counts[l.GetValue()] += m.GetCounter().GetValue()
+			}
+		}
+	}
+	return counts, nil
 }

@@ -9,14 +9,14 @@ Decided 2026-10-26.
 - It copies a Secret of Lodia's only if its own `ControlPlane` controls that Secret.
 - **Once a cluster was initialized, a `ControlPlane` that is gone is not made again.**
   The provider reports `ControlPlaneNotFound`.
-- All of this is decided on what the API server says, past the cache.
+- All of this is decided on what the API server says, past the cache, before each write: [a pass that has nothing to change sends no request](a-pass-that-changes-nothing-sends-no-request.md).
   The apply carries the UID that was read, so it fails if the `ControlPlane` went in between.
 
 ## Why
 
 - A `Cluster` that had another control plane provider still has that one's Secrets under the same names.
   The garbage collector may take a while to delete them.
-- The cache may lag behind, and of Secrets it holds only those with Lodia's label.
+- The cache may lag behind, and of Secrets it holds only the metadata.
 
 ## Rejected
 

@@ -214,6 +214,7 @@ func installProviders(ctx context.Context, cfg *envconf.Config) error {
 	configPath, err := writeRepository(repositoryDir(cfg), providers, map[string]string{
 		"LODIA_KUBEADM_BOOTSTRAP_SA_NAMESPACE": kubeadmBootstrapNamespace,
 		"LODIA_KUBEADM_BOOTSTRAP_SA_NAME":      kubeadmBootstrapAccount,
+		"CAPI_INSECURE_DIAGNOSTICS":            "true",
 	})
 	if err != nil {
 		return err

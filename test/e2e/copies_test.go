@@ -25,19 +25,19 @@ import (
 )
 
 func requireCopies(ctx context.Context, k8s client.Reader, key client.ObjectKey, lcp *v1alpha1.LodiaControlPlane) error {
+	source := &corev1.Secret{}
+	if err := k8s.Get(ctx, client.ObjectKey{Namespace: key.Namespace, Name: lodiav1alpha1.ComponentCredentialSecretName(credentialName(key.Name))}, source); err != nil {
+		return err
+	}
 	for _, c := range []struct {
-		from    string
 		fromKey string
 		purpose secret.Purpose
 		toKey   string
 	}{
-		{lodiav1alpha1.ComponentCredentialSecretName(credentialName(key.Name)), lodiav1alpha1.ValueKey, secret.Kubeconfig, secret.KubeconfigDataName},
-		{lodiav1alpha1.CABundleSecret.Name(key.Name), lodiav1alpha1.CACertKey, secret.ClusterCA, secret.TLSCrtDataName},
+		{lodiav1alpha1.ValueKey, secret.Kubeconfig, secret.KubeconfigDataName},
+		{lodiav1alpha1.CACertKey, secret.ClusterCA, secret.TLSCrtDataName},
 	} {
-		source, copied := &corev1.Secret{}, &corev1.Secret{}
-		if err := k8s.Get(ctx, client.ObjectKey{Namespace: key.Namespace, Name: c.from}, source); err != nil {
-			return err
-		}
+		copied := &corev1.Secret{}
 		if err := k8s.Get(ctx, client.ObjectKey{Namespace: key.Namespace, Name: secret.Name(key.Name, c.purpose)}, copied); err != nil {
 			return err
 		}
@@ -70,14 +70,14 @@ func TestTheCopiesAreLodiasSecretsWithTheContractsTypeAndLabel(t *testing.T) {
 	owner := []metav1.OwnerReference{*metav1.NewControllerRef(lcp, v1alpha1.GroupVersion.WithKind("LodiaControlPlane"))}
 	secrets := func(change func(map[string]*corev1.Secret)) client.Reader {
 		all := map[string]*corev1.Secret{
-			"kubeconfig-source": {Data: map[string][]byte{lodiav1alpha1.ValueKey: []byte("kubeconfig"), lodiav1alpha1.KubeconfigKey: []byte("the mounted form")}},
-			"ca-source":         {Data: map[string][]byte{lodiav1alpha1.CACertKey: []byte("certificate")}},
-			"kubeconfig-copy":   {Data: map[string][]byte{secret.KubeconfigDataName: []byte("kubeconfig")}},
-			"ca-copy":           {Data: map[string][]byte{secret.TLSCrtDataName: []byte("certificate")}},
+			"source": {Data: map[string][]byte{
+				lodiav1alpha1.ValueKey: []byte("kubeconfig"), lodiav1alpha1.KubeconfigKey: []byte("the mounted form"), lodiav1alpha1.CACertKey: []byte("certificate"),
+			}},
+			"kubeconfig-copy": {Data: map[string][]byte{secret.KubeconfigDataName: []byte("kubeconfig")}},
+			"ca-copy":         {Data: map[string][]byte{secret.TLSCrtDataName: []byte("certificate")}},
 		}
 		names := map[string]string{
-			"kubeconfig-source": "c.cluster-api.kubeconfig", "ca-source": lodiav1alpha1.CABundleSecret.Name(key.Name),
-			"kubeconfig-copy": secret.Name(key.Name, secret.Kubeconfig), "ca-copy": secret.Name(key.Name, secret.ClusterCA),
+			"source": "c.cluster-api.kubeconfig", "kubeconfig-copy": secret.Name(key.Name, secret.Kubeconfig), "ca-copy": secret.Name(key.Name, secret.ClusterCA),
 		}
 		for id, s := range all {
 			s.Namespace, s.Name = key.Namespace, names[id]
@@ -105,7 +105,7 @@ func TestTheCopiesAreLodiasSecretsWithTheContractsTypeAndLabel(t *testing.T) {
 		}},
 		{"a certificate of other bytes", "they differ", func(s map[string]*corev1.Secret) { s["ca-copy"].Data[secret.TLSCrtDataName] = []byte("other") }},
 		{"a source with nothing in it", "holds no", func(s map[string]*corev1.Secret) {
-			s["ca-source"].Data[lodiav1alpha1.CACertKey] = nil
+			s["source"].Data[lodiav1alpha1.CACertKey] = nil
 			s["ca-copy"].Data[secret.TLSCrtDataName] = nil
 		}},
 		{"the CA's key beside the certificate", "alone", func(s map[string]*corev1.Secret) { s["ca-copy"].Data[secret.TLSKeyDataName] = []byte("key") }},
@@ -124,7 +124,7 @@ func TestTheCopiesAreLodiasSecretsWithTheContractsTypeAndLabel(t *testing.T) {
 			s["ca-copy"].OwnerReferences = []metav1.OwnerReference{ref}
 		}},
 		{"no copy", "not found", func(s map[string]*corev1.Secret) { delete(s, "ca-copy") }},
-		{"no source", "not found", func(s map[string]*corev1.Secret) { delete(s, "kubeconfig-source") }},
+		{"no source", "not found", func(s map[string]*corev1.Secret) { delete(s, "source") }},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

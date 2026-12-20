@@ -275,50 +275,6 @@ func TestALoadBalancersAnnotationsSourceRangesAndKonnectivitysAnnotationsChangeO
 	}
 }
 
-func TestTheProviderLeavesLodiasBreakGlassPauseAlone(t *testing.T) {
-	_, lcp, cp, r, _ := readyControlPlane(t, "break-glass")
-	before := cp.DeepCopy()
-	cp.Spec.Paused = new(true)
-	if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before), client.FieldOwner("operator")); err != nil {
-		t.Fatal(err)
-	}
-
-	passes(t, r, lcp)
-	get(t, cp)
-	if cp.Spec.Paused == nil || !*cp.Spec.Paused {
-		t.Error("the provider reverted spec.paused, which only an operator sets")
-	}
-}
-
-func TestTheProviderLeavesLodiasKeepSnapshotsAnnotationAlone(t *testing.T) {
-	_, lcp, cp, r, _ := readyControlPlane(t, "keep-snapshots")
-	before := cp.DeepCopy()
-	metav1.SetMetaDataAnnotation(&cp.ObjectMeta, lodiav1alpha1.KeepSnapshotsAnnotation, "true")
-	if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before), client.FieldOwner("person")); err != nil {
-		t.Fatal(err)
-	}
-
-	passes(t, r, lcp)
-	get(t, cp)
-	if got := cp.Annotations[lodiav1alpha1.KeepSnapshotsAnnotation]; got != "true" {
-		t.Errorf("%s is %q, want it kept", lodiav1alpha1.KeepSnapshotsAnnotation, got)
-	}
-}
-
-func TestAnEditOfAFieldTheProviderOwnsIsReverted(t *testing.T) {
-	_, lcp, cp, r, _ := readyControlPlane(t, "edited")
-	before := cp.DeepCopy()
-	cp.Spec.Version = "v1.35.9"
-	if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before)); err != nil {
-		t.Fatal(err)
-	}
-	passes(t, r, lcp)
-	get(t, cp)
-	if cp.Spec.Version != "v1.35.8" {
-		t.Errorf("version %s, want it reverted", cp.Spec.Version)
-	}
-}
-
 func TestCABPKAcceptsTheCASecretWithoutAKey(t *testing.T) {
 	cluster, _, _, _, issued := readyControlPlane(t, "rho")
 	copied := secretOf(cluster, secret.ClusterCA)

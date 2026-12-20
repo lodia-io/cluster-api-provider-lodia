@@ -6,7 +6,7 @@ Decided 2026-12-18.
 
 - **The provider makes the `ComponentCredential` `<cluster>.cluster-api`, with `access: ClusterAdmin`.**
   Lodia answers with a token of a ServiceAccount in the cluster, `kube-system/lodia-cluster-api`, in a Secret.
-  Its key `value` is copied to `<cluster>-kubeconfig`.
+  Its key `value` is copied to `<cluster>-kubeconfig`, and its key `ca.crt` to `<cluster>-ca`.
 - **It is made together with the `ControlPlane`.**
   Lodia issues its token [as soon as the cluster gives access](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/decisions/a-credential-per-component.md).
 - **Nobody else uses it.**
@@ -29,7 +29,9 @@ Decided 2026-12-18.
 - The kubeconfig names the API server's Service, so it works only inside the management cluster.
 - A cluster that starts from a `Backup` gets its token at the release.
   `controlPlaneInitialized` turns true then, and the workers come after it.
-- While the provider is stopped, the cluster is paused, or its `LodiaControlPlane` waits to be deleted, the copy does not follow a renewal.
+- What Lodia writes into that Secret is copied at once, into both copies.
+  A new CA of the cluster, which only a person can put in, gets there [within ten minutes](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/internal/controller/pki/componentcredential.go).
+- While the provider is stopped, the cluster is paused, or its `LodiaControlPlane` waits to be deleted, the copies do not follow a renewal.
   Cluster API then keeps its access for six days, or for at least half of a shorter `service-account-max-token-expiration`.
 
 ## Code

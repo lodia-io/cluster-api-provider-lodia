@@ -248,22 +248,6 @@ func TestTheFlagsDefaultToClusterAPIsValues(t *testing.T) {
 	}
 }
 
-func TestTheCacheKeepsLodiasSecretsAndFailsAReadOfATypeItHasNoInformerFor(t *testing.T) {
-	options := parsed(t).manager.Cache
-	if !options.ReaderFailOnMissingInformer {
-		t.Error("a typed read of a type with no informer starts one, which for a Secret holds the data of every one labelled for Lodia")
-	}
-	selectors := 0
-	for object, byObject := range options.ByObject {
-		if _, ok := object.(*corev1.Secret); ok && byObject.Label != nil && byObject.Label.String() == lodiav1alpha1.ControlPlaneLabel {
-			selectors++
-		}
-	}
-	if selectors != 1 {
-		t.Errorf("%d Secret selectors on Lodia's label, want 1", selectors)
-	}
-}
-
 func TestTheManagerLeadsOnTheLeaseTheRoleNamesInThePodsNamespace(t *testing.T) {
 	for _, args := range [][]string{{"--leader-elect=true"}, {"--leader-elect=true", "--namespace=tenants"}} {
 		options := parsed(t, args...).manager

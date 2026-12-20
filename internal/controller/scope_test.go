@@ -130,7 +130,7 @@ func TestAPairThatDisagreesOnTheWatchLabelIsReconciledAtLeastOnce(t *testing.T) 
 	}{
 		"only the Cluster carries the label": {
 			mutate: func(cluster *clusterv1.Cluster, _ *v1alpha1.LodiaControlPlane) { cluster.Labels = label(mine) },
-			then:   onlyAChangeOfTheClustersSpecStartsAPass,
+			then:   aChangeOfItsClustersMetadataStartsAPass,
 		},
 		"only the LodiaControlPlane carries the label": {
 			mutate: func(_ *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane) { lcp.Labels[clusterv1.WatchLabel] = mine },
@@ -161,30 +161,17 @@ func TestAPairThatDisagreesOnTheWatchLabelIsReconciledAtLeastOnce(t *testing.T) 
 	}
 }
 
-func onlyAChangeOfTheClustersSpecStartsAPass(t *testing.T, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane) {
+func aChangeOfItsClustersMetadataStartsAPass(t *testing.T, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane) {
 	t.Helper()
 	touched := cluster.DeepCopy()
 	touched.Annotations = map[string]string{"touched": "true"}
 	if err := k8s.Patch(t.Context(), touched, client.MergeFrom(cluster)); err != nil {
 		t.Fatal(err)
 	}
-	consistently(t, func() error {
-		get(t, lcp)
-		if condition(lcp, clusterv1.PausedCondition) != nil {
-			return errors.New("a change of its Cluster's metadata reached it")
-		}
-		return nil
-	})
-
-	unpaused := cluster.DeepCopy()
-	unpaused.Spec.Paused = new(false)
-	if err := k8s.Patch(t.Context(), unpaused, client.MergeFrom(cluster)); err != nil {
-		t.Fatal(err)
-	}
 	eventually(t, func() error {
 		get(t, lcp)
 		if condition(lcp, clusterv1.PausedCondition) == nil {
-			return errors.New("a change of its Cluster's spec did not reach it")
+			return errors.New("a change of its Cluster's metadata did not reach it")
 		}
 		return nil
 	})
