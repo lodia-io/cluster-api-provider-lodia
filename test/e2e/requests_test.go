@@ -4,7 +4,6 @@
 package e2e
 
 import (
-	"context"
 	"fmt"
 	"maps"
 	"regexp"
@@ -12,11 +11,6 @@ import (
 	"strconv"
 	"strings"
 	"testing"
-
-	corev1 "k8s.io/api/core/v1"
-	"k8s.io/client-go/kubernetes"
-	"sigs.k8s.io/controller-runtime/pkg/client"
-	"sigs.k8s.io/e2e-framework/pkg/envconf"
 )
 
 // The metric has no label for the resource, so the requests are told apart by their method alone.
@@ -61,32 +55,6 @@ func (c requestCounts) String() string {
 		methods = append(methods, fmt.Sprintf("%s %.0f", method, c[method]))
 	}
 	return fmt.Sprintf("%.0f requests (%s)", c.total(), strings.Join(methods, ", "))
-}
-
-// The suite installs the manager with its metrics served without TLS, since a request through the API server's proxy carries no token.
-func providerRequests(ctx context.Context, cfg *envconf.Config) (requestCounts, error) {
-	bounded, cancel := within(ctx, clientRequestTimeout)
-	defer cancel()
-	k8s, err := newClient(cfg)
-	if err != nil {
-		return nil, err
-	}
-	pods := &corev1.PodList{}
-	if err := k8s.List(bounded, pods, client.InNamespace(providerNamespace), client.MatchingLabels{"control-plane": "controller-manager"}); err != nil {
-		return nil, fmt.Errorf("list the provider's pods: %w", endedBy(bounded, err))
-	}
-	if len(pods.Items) != 1 {
-		return nil, fmt.Errorf("%d pods of the provider's manager, want 1", len(pods.Items))
-	}
-	clientset, err := kubernetes.NewForConfig(cfg.Client().RESTConfig())
-	if err != nil {
-		return nil, err
-	}
-	raw, err := clientset.CoreV1().Pods(providerNamespace).ProxyGet("http", pods.Items[0].Name, "8443", "metrics", nil).DoRaw(bounded)
-	if err != nil {
-		return nil, fmt.Errorf("read the provider's metrics: %w", endedBy(bounded, err))
-	}
-	return parseRequests(raw)
 }
 
 func TestTheRequestsOfTheProviderAreCountedByMethodAndCodeAndHostAreSummed(t *testing.T) {

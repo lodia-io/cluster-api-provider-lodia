@@ -18,6 +18,7 @@ import (
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/client-go/kubernetes"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	clusterctl "sigs.k8s.io/cluster-api/cmd/clusterctl/client"
 	"sigs.k8s.io/cluster-api/util/secret"
@@ -397,4 +398,30 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 		}).
 		Feature()
 	testenv.Test(t, f)
+}
+
+// The suite installs the manager with its metrics served without TLS, since a request through the API server's proxy carries no token.
+func providerRequests(ctx context.Context, cfg *envconf.Config) (requestCounts, error) {
+	bounded, cancel := within(ctx, clientRequestTimeout)
+	defer cancel()
+	k8s, err := newClient(cfg)
+	if err != nil {
+		return nil, err
+	}
+	pods := &corev1.PodList{}
+	if err := k8s.List(bounded, pods, client.InNamespace(providerNamespace), client.MatchingLabels{"control-plane": "controller-manager"}); err != nil {
+		return nil, fmt.Errorf("list the provider's pods: %w", endedBy(bounded, err))
+	}
+	if len(pods.Items) != 1 {
+		return nil, fmt.Errorf("%d pods of the provider's manager, want 1", len(pods.Items))
+	}
+	clientset, err := kubernetes.NewForConfig(cfg.Client().RESTConfig())
+	if err != nil {
+		return nil, err
+	}
+	raw, err := clientset.CoreV1().Pods(providerNamespace).ProxyGet("http", pods.Items[0].Name, "8443", "metrics", nil).DoRaw(bounded)
+	if err != nil {
+		return nil, fmt.Errorf("read the provider's metrics: %w", endedBy(bounded, err))
+	}
+	return parseRequests(raw)
 }
