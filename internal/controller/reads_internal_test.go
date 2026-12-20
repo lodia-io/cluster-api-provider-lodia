@@ -4,6 +4,7 @@
 package controller
 
 import (
+	"slices"
 	"testing"
 	"time"
 
@@ -71,7 +72,7 @@ func TestOnlyAChangeOfWhatAPassReadsOfAControlPlaneBringsAPass(t *testing.T) {
 		"the status of Reachable":            {func(cp *lodiav1alpha1.ControlPlane) { cp.Status.Conditions[1].Status = metav1.ConditionFalse }, true},
 		"the reason of Progressing":          {func(cp *lodiav1alpha1.ControlPlane) { cp.Status.Conditions[2].Reason = "Else" }, true},
 		"Progressing, removed": {func(cp *lodiav1alpha1.ControlPlane) {
-			cp.Status.Conditions = append(cp.Status.Conditions[:2], cp.Status.Conditions[3:]...)
+			cp.Status.Conditions = slices.Delete(cp.Status.Conditions, 2, 3)
 		}, true},
 	} {
 		t.Run(name, func(t *testing.T) {
