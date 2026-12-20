@@ -31,22 +31,24 @@ func TestAFailureOnOneSecretDoesNotStopTheOther(t *testing.T) {
 
 	kubeconfigErr, caErr := errors.New("the kubeconfig write failed"), errors.New("the CA write failed")
 	failing := map[string]error{"chi-kubeconfig": kubeconfigErr}
-	broken := direct(t, interceptor.Funcs{
-		Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
-			if s, ok := obj.(*corev1ac.SecretApplyConfiguration); ok && failing[*s.Name] != nil {
-				return failing[*s.Name]
-			}
-			return c.Apply(ctx, obj, opts...)
-		},
-	})
-	if err := pass(t.Context(), broken, lcp); !errors.Is(err, kubeconfigErr) {
+	broken := func() *controller.Reconciler {
+		return direct(t, interceptor.Funcs{
+			Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+				if s, ok := obj.(*corev1ac.SecretApplyConfiguration); ok && failing[*s.Name] != nil {
+					return failing[*s.Name]
+				}
+				return c.Apply(ctx, obj, opts...)
+			},
+		})
+	}
+	if err := pass(t.Context(), broken(), lcp); !errors.Is(err, kubeconfigErr) {
 		t.Fatalf("the pass returned %v", err)
 	}
 	absent(t, secretOf(cluster, secret.Kubeconfig))
 	get(t, secretOf(cluster, secret.ClusterCA))
 
 	failing["chi-ca"] = caErr
-	err := pass(t.Context(), broken, lcp)
+	err := pass(t.Context(), broken(), lcp)
 	if !errors.Is(err, kubeconfigErr) || !errors.Is(err, caErr) {
 		t.Fatalf("the pass returned %v, want both errors", err)
 	}

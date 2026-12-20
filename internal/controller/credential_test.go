@@ -20,6 +20,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"go.lodia.io/cluster-api-provider-lodia/api/v1alpha1"
+	"go.lodia.io/cluster-api-provider-lodia/internal/controller"
 )
 
 func providersCredential(t *testing.T, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane) error {
@@ -123,26 +124,28 @@ func TestAFailureOnTheCredentialDoesNotStopTheCopies(t *testing.T) {
 	lodiaSecrets(t, cluster, ownedBy(cp))
 	credentialErr, copyErr := errors.New("the credential's write failed"), errors.New("the CA write failed")
 	failCopy := false
-	failing := direct(t, interceptor.Funcs{
-		Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
-			switch {
-			case isCredentialApply(obj):
-				return credentialErr
-			case failCopy && isSecretApply(obj, "apart-ca"):
-				return copyErr
-			}
-			return c.Apply(ctx, obj, opts...)
-		},
-	})
+	failing := func() *controller.Reconciler {
+		return direct(t, interceptor.Funcs{
+			Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+				switch {
+				case isCredentialApply(obj):
+					return credentialErr
+				case failCopy && isSecretApply(obj, "apart-ca"):
+					return copyErr
+				}
+				return c.Apply(ctx, obj, opts...)
+			},
+		})
+	}
 
-	if err := pass(t.Context(), failing, lcp); !errors.Is(err, credentialErr) {
+	if err := pass(t.Context(), failing(), lcp); !errors.Is(err, credentialErr) {
 		t.Fatalf("the pass returned %v", err)
 	}
 	get(t, secretOf(cluster, secret.Kubeconfig))
 	get(t, secretOf(cluster, secret.ClusterCA))
 
 	failCopy = true
-	if err := pass(t.Context(), failing, lcp); !errors.Is(err, credentialErr) || !errors.Is(err, copyErr) {
+	if err := pass(t.Context(), failing(), lcp); !errors.Is(err, credentialErr) || !errors.Is(err, copyErr) {
 		t.Fatalf("the pass returned %v, want both errors", err)
 	}
 }
