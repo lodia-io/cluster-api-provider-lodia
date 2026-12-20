@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
-	corev1 "k8s.io/api/core/v1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -39,7 +38,7 @@ func TestANameLodiaRefusesIsReportedAndNothingIsCreated(t *testing.T) {
 	absent(t, controlPlaneOf(cluster), secretOf(cluster, secret.Kubeconfig), secretOf(cluster, secret.ClusterCA))
 }
 
-func TestInitializationWaitsForBothSecrets(t *testing.T) {
+func TestInitializationWaitsForTheCredentialsSecret(t *testing.T) {
 	cluster, lcp, cp, r := createdControlPlane(t, "omega")
 	setReady(t, cp)
 	notInitialized := func() {
@@ -47,7 +46,7 @@ func TestInitializationWaitsForBothSecrets(t *testing.T) {
 		passes(t, r, lcp)
 		get(t, lcp)
 		if i := lcp.Status.Initialization.ControlPlaneInitialized; i != nil {
-			t.Errorf("initialized without both Secrets: %+v", lcp.Status)
+			t.Errorf("initialized without the credential's Secret: %+v", lcp.Status)
 		}
 		if err := ready(lcp, metav1.ConditionTrue, lodiav1alpha1.ReasonReady, ""); err != nil {
 			t.Error(err)
@@ -55,26 +54,12 @@ func TestInitializationWaitsForBothSecrets(t *testing.T) {
 	}
 	notInitialized()
 
-	issued := lodiaSecrets(t, cluster, ownedBy(cp))
-	bundle := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: cluster.Namespace, Name: lodiav1alpha1.CABundleSecret.Name(cluster.Name)}}
-	if err := k8s.Delete(t.Context(), bundle); err != nil {
-		t.Fatal(err)
-	}
-	notInitialized()
-	get(t, secretOf(cluster, secret.Kubeconfig))
-
-	restored := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Namespace: cluster.Namespace, Name: bundle.Name, Labels: map[string]string{lodiav1alpha1.ControlPlaneLabel: cluster.Name}, OwnerReferences: ownedBy(cp)},
-		Data:       map[string][]byte{lodiav1alpha1.CACertKey: issued.cert},
-	}
-	if err := k8s.Create(t.Context(), restored); err != nil {
-		t.Fatal(err)
-	}
+	lodiaSecrets(t, cluster, ownedBy(cp))
 	passes(t, r, lcp)
 	get(t, lcp)
 	initialized(t, lcp)
 
-	if err := k8s.Delete(t.Context(), restored); err != nil {
+	if err := k8s.Delete(t.Context(), credentialSecretOf(cluster)); err != nil {
 		t.Fatal(err)
 	}
 	passes(t, r, lcp)

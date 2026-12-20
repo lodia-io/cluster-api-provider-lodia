@@ -1,0 +1,38 @@
+# A pass that has nothing to change sends no request
+
+Decided 2026-12-20.
+
+## Decision
+
+- **What the provider writes is watched:** the `ControlPlane`, the `ComponentCredential` and both copies, and so is the Secret that the copies come from.
+- **An object is applied when its input has changed, or when somebody has changed what the provider applied.**
+  The provider remembers the input of its last apply, and the API server's list of the fields that it applied.
+- **The cache is believed only where it shows that nothing is to be written.**
+  Before a write, the object is read past the cache.
+- Of Secrets the cache has only the metadata, and no annotations, since kubectl keeps the data of a Secret in one.
+
+## Why
+
+- Lodia writes a `ControlPlane`'s status dozens of times until a cluster is ready, and each write starts a pass.
+  With requests in every pass, clusters that start together wait for the API server.
+- A field that somebody changes or removes leaves the list of whoever applied it ([update.go](https://github.com/kubernetes-sigs/structured-merge-diff/blob/v6.4.2/merge/update.go#L131-L151)).
+  So one comparison covers a spec, a label, an owner reference, and the data of a Secret that the cache does not have.
+- A cache that lags behind then costs a read, and never a wrong write.
+
+## Rejected
+
+- **Comparing the `resourceVersion`:** every status write of Lodia's changes it, and so does a label that somebody adds.
+- **Leaving out the events that change nothing for the provider:** a pass costs nothing, and a field that such a filter forgets would leave a cluster standing.
+- **Noting the last apply on the object itself:** somebody could change the note, too.
+- **Caching only the Secrets that the provider needs:** a cache takes one selector for a kind, and Lodia's Secret has another label than the copies.
+
+## Consequences
+
+- A provider that starts remembers nothing, so its first pass applies each object once.
+- A copy that somebody changes or deletes is put right at once.
+- The memory of the provider grows with the number of Secrets that it may watch.
+
+## Code
+
+- `internal/controller/lodiacontrolplane.go` — `current`, `settled` and `apply`, held by `requests_test.go`.
+- `test/e2e/join_test.go` — the bound on the requests until a cluster is initialized.

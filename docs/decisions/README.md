@@ -29,6 +29,7 @@ A change of mind changes the file, and git keeps the old text.
 - [least-privilege-rbac](least-privilege-rbac.md) — what the provider may do, and what these limits do not stop.
 - [kubeadm-bootstrap-grant](kubeadm-bootstrap-grant.md) — how the kubeadm bootstrap provider may read a `LodiaControlPlane`.
 - [manager-flags-of-kubeadm-control-plane](manager-flags-of-kubeadm-control-plane.md) — the flags are those of Cluster API's own provider.
+- [a-pass-that-changes-nothing-sends-no-request](a-pass-that-changes-nothing-sends-no-request.md) — when an object is applied again, and what the cache is trusted with.
 
 ## The project
 

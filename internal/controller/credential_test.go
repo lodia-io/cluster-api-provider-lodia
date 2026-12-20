@@ -11,7 +11,6 @@ import (
 
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
-	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
@@ -20,7 +19,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
 
 	"go.lodia.io/cluster-api-provider-lodia/api/v1alpha1"
-	"go.lodia.io/cluster-api-provider-lodia/internal/controller"
 )
 
 func providersCredential(t *testing.T, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane) error {
@@ -124,55 +122,28 @@ func TestAFailureOnTheCredentialDoesNotStopTheCopies(t *testing.T) {
 	lodiaSecrets(t, cluster, ownedBy(cp))
 	credentialErr, copyErr := errors.New("the credential's write failed"), errors.New("the CA write failed")
 	failCopy := false
-	failing := func() *controller.Reconciler {
-		return direct(t, interceptor.Funcs{
-			Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
-				switch {
-				case isCredentialApply(obj):
-					return credentialErr
-				case failCopy && isSecretApply(obj, "apart-ca"):
-					return copyErr
-				}
-				return c.Apply(ctx, obj, opts...)
-			},
-		})
+	failures := interceptor.Funcs{
+		Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+			switch {
+			case isCredentialApply(obj):
+				return credentialErr
+			case failCopy && isSecretApply(obj, "apart-ca"):
+				return copyErr
+			}
+			return c.Apply(ctx, obj, opts...)
+		},
 	}
 
-	if err := pass(t.Context(), failing(), lcp); !errors.Is(err, credentialErr) {
+	if err := pass(t.Context(), direct(t, failures), lcp); !errors.Is(err, credentialErr) {
 		t.Fatalf("the pass returned %v", err)
 	}
 	get(t, secretOf(cluster, secret.Kubeconfig))
 	get(t, secretOf(cluster, secret.ClusterCA))
 
 	failCopy = true
-	if err := pass(t.Context(), failing(), lcp); !errors.Is(err, credentialErr) || !errors.Is(err, copyErr) {
+	if err := pass(t.Context(), direct(t, failures), lcp); !errors.Is(err, credentialErr) || !errors.Is(err, copyErr) {
 		t.Fatalf("the pass returned %v, want both errors", err)
 	}
-}
-
-func TestADeletedCredentialIsAppliedAgainWithoutAResync(t *testing.T) {
-	ns := namespace(t)
-	startManager(t, ns)
-	cluster, lcp := create(t, ns, "again")
-	eventually(t, func() error { return providersCredential(t, cluster, lcp) })
-	settled(t, lcp)
-
-	deleted := credentialOf(cluster)
-	get(t, deleted)
-	if err := k8s.Delete(t.Context(), deleted); err != nil {
-		t.Fatal(err)
-	}
-	eventually(t, func() error {
-		if err := providersCredential(t, cluster, lcp); err != nil {
-			return err
-		}
-		anew := credentialOf(cluster)
-		get(t, anew)
-		if anew.UID == deleted.UID {
-			return errors.New("the deleted one is still there")
-		}
-		return nil
-	})
 }
 
 func TestTheKubeconfigIsTheValueOfTheCredentialsSecretByteForByte(t *testing.T) {
@@ -191,56 +162,6 @@ func TestTheKubeconfigIsTheValueOfTheCredentialsSecretByteForByte(t *testing.T) 
 	if got := string(copied.Data[secret.KubeconfigDataName]); got != value {
 		t.Errorf("the copy is %q, want %q", got, value)
 	}
-}
-
-func TestOnlyAChangeOfItsOwnCredentialsGenerationStartsAPass(t *testing.T) {
-	ns := namespace(t)
-	startManager(t, ns)
-	cluster, lcp := create(t, ns, "quiet")
-	cp := controlPlaneOf(cluster)
-	eventually(t, func() error { return k8s.Get(t.Context(), client.ObjectKeyFromObject(cp), cp) })
-	lodiaSecrets(t, cluster, ownedBy(cp))
-	copied := secretOf(cluster, secret.Kubeconfig)
-	eventually(t, func() error { return k8s.Get(t.Context(), client.ObjectKeyFromObject(copied), copied) })
-	settled(t, lcp)
-	get(t, copied)
-	copied.Data[secret.KubeconfigDataName] = []byte("edited, and repaired by the next pass")
-	if err := k8s.Update(t.Context(), copied); err != nil {
-		t.Fatal(err)
-	}
-
-	credential := credentialOf(cluster)
-	get(t, credential)
-	meta.SetStatusCondition(&credential.Status.Conditions, metav1.Condition{Type: lodiav1alpha1.ConditionReady, Status: metav1.ConditionTrue, Reason: lodiav1alpha1.ReasonIssued})
-	if err := k8s.Status().Update(t.Context(), credential); err != nil {
-		t.Fatal(err)
-	}
-	others := credentialOf(cluster)
-	others.Name = "quiet.autoscaler"
-	others.Spec = &lodiav1alpha1.ComponentCredentialSpec{}
-	if err := k8s.Create(t.Context(), others); err != nil {
-		t.Fatal(err)
-	}
-	edited := copied.ResourceVersion
-	consistently(t, func() error {
-		get(t, copied)
-		if copied.ResourceVersion != edited {
-			return errors.New("a change of the credential's status alone, or another component's credential, started a pass")
-		}
-		return nil
-	})
-
-	credential.Spec.Access = ""
-	if err := k8s.Update(t.Context(), credential); err != nil {
-		t.Fatal(err)
-	}
-	eventually(t, func() error {
-		get(t, copied)
-		if copied.ResourceVersion == edited {
-			return errors.New("a change of the credential's spec started no pass")
-		}
-		return providersCredential(t, cluster, lcp)
-	})
 }
 
 func TestAPausedADeletingOrALostClusterGetsNoCredential(t *testing.T) {

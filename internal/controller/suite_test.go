@@ -33,7 +33,6 @@ import (
 	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/wait"
 	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
-	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	"k8s.io/client-go/rest"
 	"k8s.io/client-go/tools/clientcmd"
 	clientcmdapi "k8s.io/client-go/tools/clientcmd/api"
@@ -236,11 +235,16 @@ func startManager(t *testing.T, ns string) ctrl.Manager {
 
 func startManagerWith(t *testing.T, c controller.Config, with ...func(*ctrl.Options)) ctrl.Manager {
 	t.Helper()
+	return startManagerOn(t, asController, c, with...)
+}
+
+func startManagerOn(t *testing.T, cfg *rest.Config, c controller.Config, with ...func(*ctrl.Options)) ctrl.Manager {
+	t.Helper()
 	forTheTest := func(options *ctrl.Options) {
 		options.Metrics = metricsserver.Options{BindAddress: "0"}
 		options.Controller = config.Controller{SkipNameValidation: new(true)}
 	}
-	mgr, err := controller.NewManager(asController, c, append([]func(*ctrl.Options){forTheTest}, with...)...)
+	mgr, err := controller.NewManager(cfg, c, append([]func(*ctrl.Options){forTheTest}, with...)...)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -410,7 +414,6 @@ func lodiaSecrets(t *testing.T, cluster *clusterv1.Cluster, owners []metav1.Owne
 		return raw
 	}
 	for name, data := range map[string]map[string][]byte{
-		lodiav1alpha1.CABundleSecret.Name(cluster.Name): {lodiav1alpha1.CACertKey: certificate.KeyPair.Cert},
 		credentialSecretOf(cluster).Name: {
 			lodiav1alpha1.KubeconfigKey: kubeconfig(clientcmdapi.Cluster{CertificateAuthority: lodiav1alpha1.CACertKey}, clientcmdapi.AuthInfo{TokenFile: lodiav1alpha1.TokenKey}),
 			lodiav1alpha1.ValueKey:      kubeconfig(clientcmdapi.Cluster{CertificateAuthorityData: certificate.KeyPair.Cert}, clientcmdapi.AuthInfo{Token: "a-token"}),
@@ -423,7 +426,6 @@ func lodiaSecrets(t *testing.T, cluster *clusterv1.Cluster, owners []metav1.Owne
 			ObjectMeta: metav1.ObjectMeta{
 				Namespace:       cluster.Namespace,
 				Name:            name,
-				Labels:          map[string]string{lodiav1alpha1.ControlPlaneLabel: cluster.Name},
 				OwnerReferences: owners,
 			},
 			Data: data,
@@ -524,8 +526,8 @@ func consistently(t *testing.T, check func() error) {
 }
 
 func isSecretApply(obj runtime.ApplyConfiguration, name string) bool {
-	s, ok := obj.(*corev1ac.SecretApplyConfiguration)
-	return ok && s.Name != nil && *s.Name == name
+	named, ok := obj.(interface{ GetName() string })
+	return ok && isApplyOf(obj, "Secret") && named.GetName() == name
 }
 
 func isApplyOf(obj runtime.ApplyConfiguration, kind string) bool {

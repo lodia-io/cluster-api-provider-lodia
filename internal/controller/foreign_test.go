@@ -105,7 +105,7 @@ func TestTheProviderTakesOverOnceALeftoverControlPlaneIsGone(t *testing.T) {
 	})
 }
 
-func TestALeftoverSecretOutsideTheCacheIsLeftAlone(t *testing.T) {
+func TestALeftoverSecretWithoutAControllerIsLeftAlone(t *testing.T) {
 	ns := namespace(t)
 	startManager(t, ns)
 	leftover := &corev1.Secret{
@@ -171,9 +171,7 @@ func TestAPredecessorsSecretsAreNotCopied(t *testing.T) {
 		t.Errorf("initialized from a predecessor's Secrets: %+v", lcp.Status)
 	}
 
-	for _, name := range []string{
-		lodiav1alpha1.CABundleSecret.Name(cluster.Name), credentialSecretOf(cluster).Name, cluster.Name + "-cakey-cluster",
-	} {
+	for _, name := range []string{credentialSecretOf(cluster).Name, cluster.Name + "-cakey-cluster"} {
 		if err := k8s.Delete(t.Context(), &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: cluster.Namespace, Name: name}}); err != nil {
 			t.Fatal(err)
 		}

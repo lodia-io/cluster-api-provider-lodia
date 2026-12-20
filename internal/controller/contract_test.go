@@ -305,20 +305,6 @@ func TestTheProviderLeavesLodiasKeepSnapshotsAnnotationAlone(t *testing.T) {
 	}
 }
 
-func TestAnEditOfAFieldTheProviderOwnsIsReverted(t *testing.T) {
-	_, lcp, cp, r, _ := readyControlPlane(t, "edited")
-	before := cp.DeepCopy()
-	cp.Spec.Version = "v1.35.9"
-	if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before)); err != nil {
-		t.Fatal(err)
-	}
-	passes(t, r, lcp)
-	get(t, cp)
-	if cp.Spec.Version != "v1.35.8" {
-		t.Errorf("version %s, want it reverted", cp.Spec.Version)
-	}
-}
-
 func TestCABPKAcceptsTheCASecretWithoutAKey(t *testing.T) {
 	cluster, _, _, _, issued := readyControlPlane(t, "rho")
 	copied := secretOf(cluster, secret.ClusterCA)

@@ -15,7 +15,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
-	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
 	"k8s.io/client-go/rest"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/util/secret"
@@ -77,7 +76,7 @@ func TestARestartBetweenWritesResumes(t *testing.T) {
 	killed := errors.New("the process was killed")
 	crashing := direct(t, interceptor.Funcs{
 		Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
-			if _, ok := obj.(*corev1ac.SecretApplyConfiguration); ok {
+			if isApplyOf(obj, "Secret") {
 				return killed
 			}
 			return c.Apply(ctx, obj, opts...)
@@ -156,7 +155,7 @@ func TestAnExpiredDeadlineStopsThePassAndTheNextOneFinishes(t *testing.T) {
 	slow := true
 	r := direct(t, interceptor.Funcs{
 		Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
-			if _, ok := obj.(*corev1ac.SecretApplyConfiguration); ok && slow {
+			if isApplyOf(obj, "Secret") && slow {
 				slow = false
 				<-ctx.Done()
 			}

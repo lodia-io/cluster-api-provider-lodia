@@ -433,7 +433,7 @@ var (
 	madeAgainAt   = metav1.NewTime(time.Date(2026, 11, 15, 1, 5, 0, 0, time.UTC))
 	upgradedKey   = scaleKey
 	upgradedNames = map[string]string{
-		"kubeconfig-source": "w.cluster-api.kubeconfig", "ca-source": lodiav1alpha1.CABundleSecret.Name(upgradedKey.Name),
+		"source":          "w.cluster-api.kubeconfig",
 		"kubeconfig-copy": secret.Name(upgradedKey.Name, secret.Kubeconfig), "ca-copy": secret.Name(upgradedKey.Name, secret.ClusterCA),
 	}
 )
@@ -454,10 +454,9 @@ func newUpgraded() *upgraded {
 	credential := &lodiav1alpha1.ComponentCredential{ObjectMeta: metav1.ObjectMeta{Namespace: upgradedKey.Namespace, Name: "w.cluster-api", UID: "credential"}}
 	owner := []metav1.OwnerReference{*metav1.NewControllerRef(lcp, v1alpha1.GroupVersion.WithKind("LodiaControlPlane"))}
 	secrets := map[string]*corev1.Secret{
-		"kubeconfig-source": {Data: map[string][]byte{lodiav1alpha1.ValueKey: []byte("kubeconfig")}},
-		"ca-source":         {Data: map[string][]byte{lodiav1alpha1.CACertKey: []byte("certificate")}},
-		"kubeconfig-copy":   {Data: map[string][]byte{secret.KubeconfigDataName: []byte("kubeconfig")}},
-		"ca-copy":           {Data: map[string][]byte{secret.TLSCrtDataName: []byte("certificate")}},
+		"source":          {Data: map[string][]byte{lodiav1alpha1.ValueKey: []byte("kubeconfig"), lodiav1alpha1.CACertKey: []byte("certificate")}},
+		"kubeconfig-copy": {Data: map[string][]byte{secret.KubeconfigDataName: []byte("kubeconfig")}},
+		"ca-copy":         {Data: map[string][]byte{secret.TLSCrtDataName: []byte("certificate")}},
 	}
 	for id, s := range secrets {
 		s.Namespace, s.Name, s.UID = upgradedKey.Namespace, upgradedNames[id], types.UID(id)

@@ -4,17 +4,25 @@
 package controller_test
 
 import (
-	"bytes"
 	"context"
+	"errors"
 	"fmt"
+	"net/http"
+	"slices"
+	"strings"
+	"sync"
 	"testing"
 
+	"github.com/google/go-cmp/cmp"
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
-	corev1ac "k8s.io/client-go/applyconfigurations/core/v1"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/rest"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/util/secret"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -24,66 +32,109 @@ import (
 	"go.lodia.io/cluster-api-provider-lodia/internal/controller"
 )
 
-type traffic struct {
-	applies map[string]int
-	reads   map[string]int
+type roundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripperFunc) RoundTrip(r *http.Request) (*http.Response, error) { return f(r) }
+
+type requests struct {
+	mu   sync.Mutex
+	seen []string
 }
 
-func (n *traffic) reset() {
-	n.applies, n.reads = map[string]int{}, map[string]int{}
-}
-
-func appliedObject(obj runtime.ApplyConfiguration) string {
-	if s, ok := obj.(*corev1ac.SecretApplyConfiguration); ok {
-		return "Secret " + *s.Name
-	}
-	if u, ok := obj.(interface{ GetKind() string }); ok {
-		return u.GetKind()
-	}
-	return fmt.Sprintf("%T", obj)
-}
-
-func counting(t *testing.T) (*controller.Reconciler, *traffic) {
-	t.Helper()
-	n := &traffic{}
-	n.reset()
-	r := direct(t, interceptor.Funcs{
-		Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
-			n.applies[appliedObject(obj)]++
-			return c.Apply(ctx, obj, opts...)
-		},
-		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-			if _, ok := obj.(*corev1.Secret); ok {
-				n.reads[key.Name]++
-			}
-			return c.Get(ctx, key, obj, opts...)
-		},
+func (q *requests) wrap(next http.RoundTripper) http.RoundTripper {
+	return roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		if r.URL.Query().Get("watch") != "true" {
+			q.mu.Lock()
+			q.seen = append(q.seen, r.Method+" "+r.URL.Path)
+			q.mu.Unlock()
+		}
+		return next.RoundTrip(r)
 	})
-	return r, n
 }
 
-func countedControlPlane(t *testing.T, name string) (*clusterv1.Cluster, *v1alpha1.LodiaControlPlane, *lodiav1alpha1.ControlPlane, *controller.Reconciler, *traffic) {
+func (q *requests) reset() {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	q.seen = nil
+}
+
+func (q *requests) all() []string {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	return slices.Clone(q.seen)
+}
+
+func (q *requests) writesTo(paths ...string) []string {
+	var out []string
+	for _, r := range q.all() {
+		method, path, _ := strings.Cut(r, " ")
+		if method != http.MethodGet && slices.Contains(paths, path) {
+			out = append(out, r)
+		}
+	}
+	return out
+}
+
+func statusPathOf(lcp *v1alpha1.LodiaControlPlane) string {
+	return fmt.Sprintf("/apis/%s/namespaces/%s/lodiacontrolplanes/%s/status", v1alpha1.GroupVersion, lcp.Namespace, lcp.Name)
+}
+
+type stored struct {
+	kind     schema.GroupVersionKind
+	resource string
+	name     string
+}
+
+func (s stored) object(namespace string) *unstructured.Unstructured {
+	u := &unstructured.Unstructured{}
+	u.SetGroupVersionKind(s.kind)
+	u.SetNamespace(namespace)
+	u.SetName(s.name)
+	return u
+}
+
+func (s stored) path(namespace string) string {
+	prefix := "/apis/" + s.kind.GroupVersion().String()
+	if s.kind.Group == "" {
+		prefix = "/api/" + s.kind.Version
+	}
+	return fmt.Sprintf("%s/namespaces/%s/%s/%s", prefix, namespace, s.resource, s.name)
+}
+
+func providersFields(u *unstructured.Unstructured) map[string]any {
+	return map[string]any{
+		"spec": u.Object["spec"], "type": u.Object["type"], "data": u.Object["data"],
+		"labels": u.GetLabels(), "owners": u.GetOwnerReferences(),
+	}
+}
+
+func settledCluster(t *testing.T, name string) (*clusterv1.Cluster, *v1alpha1.LodiaControlPlane, *lodiav1alpha1.ControlPlane, *requests) {
 	t.Helper()
-	cluster, lcp := create(t, namespace(t), name)
-	r, n := counting(t)
-	untilBlockMove(t, r, lcp)
-	passes(t, r, lcp)
+	ns := namespace(t)
+	sent := &requests{}
+	cfg := rest.CopyConfig(asController)
+	cfg.Wrap(sent.wrap)
+	startManagerOn(t, cfg, controller.Config{Namespace: ns, Concurrency: 10})
+	cluster, lcp := create(t, ns, name)
 	cp := controlPlaneOf(cluster)
-	get(t, cp)
+	eventually(t, func() error { return k8s.Get(t.Context(), client.ObjectKeyFromObject(cp), cp) })
 	setReady(t, cp)
 	lodiaSecrets(t, cluster, ownedBy(cp))
-	passes(t, r, lcp)
-	get(t, lcp)
-	initialized(t, lcp)
-	passes(t, r, lcp)
-	n.reset()
-	return cluster, lcp, cp, r, n
+	eventually(t, func() error {
+		get(t, lcp)
+		if i := lcp.Status.Initialization.ControlPlaneInitialized; i == nil || !*i {
+			return errors.New("not initialized")
+		}
+		return nil
+	})
+	settled(t, lcp)
+	sent.reset()
+	return cluster, lcp, cp, sent
 }
 
-func TestStatusWritesThatChangeNothingTheProviderReportsBringNoApply(t *testing.T) {
-	cluster, lcp, cp, r, n := countedControlPlane(t, "quiet")
-
-	for i := range 30 {
+func unreportedStatusWrites(t *testing.T, cp *lodiav1alpha1.ControlPlane, n int) {
+	t.Helper()
+	for i := range n {
 		get(t, cp)
 		meta.SetStatusCondition(&cp.Status.Conditions, metav1.Condition{
 			Type: lodiav1alpha1.ConditionAccessReady, Status: metav1.ConditionTrue, Reason: "Probing",
@@ -92,169 +143,276 @@ func TestStatusWritesThatChangeNothingTheProviderReportsBringNoApply(t *testing.
 		if err := k8s.Status().Update(t.Context(), cp); err != nil {
 			t.Fatal(err)
 		}
-		passes(t, r, lcp)
 	}
-
-	if len(n.applies) != 0 {
-		t.Errorf("applies: %v", n.applies)
-	}
-	for _, source := range []string{credentialSecretOf(cluster).Name, lodiav1alpha1.CABundleSecret.Name(cluster.Name)} {
-		if n.reads[source] != 0 {
-			t.Errorf("%s was read %d times past the cache", source, n.reads[source])
-		}
-	}
-	for _, purpose := range []secret.Purpose{secret.Kubeconfig, secret.ClusterCA} {
-		if name := secretOf(cluster, purpose).Name; n.reads[name] != 30 {
-			t.Errorf("%s was read %d times, want once in each of the 30 passes", name, n.reads[name])
-		}
-	}
-	get(t, lcp)
-	initialized(t, lcp)
 }
 
-func TestALabelOfSomebodyElseOnACopyBringsOneApplyAtTheNextPass(t *testing.T) {
-	cluster, lcp, _, r, n := countedControlPlane(t, "labelled")
+func TestAPassWithNothingToChangeSendsNoRequest(t *testing.T) {
+	cluster, lcp, cp, sent := settledCluster(t, "quiet")
+
+	unreportedStatusWrites(t, cp, 30)
+
+	credential := credentialOf(cluster)
+	get(t, credential)
+	credential.Status.Conditions = []metav1.Condition{{
+		Type: lodiav1alpha1.ConditionReady, Status: metav1.ConditionTrue, Reason: lodiav1alpha1.ReasonIssued,
+		Message: "the token works", LastTransitionTime: metav1.Now(),
+	}}
+	if err := k8s.Status().Update(t.Context(), credential); err != nil {
+		t.Fatal(err)
+	}
+
 	copied := secretOf(cluster, secret.Kubeconfig)
 	get(t, copied)
-	copied.Labels = map[string]string{"example.com/team": "ops"}
+	copied.Labels["example.com/team"] = "ops"
 	if err := k8s.Update(t.Context(), copied); err != nil {
 		t.Fatal(err)
 	}
 
-	passes(t, r, lcp)
-	want := "Secret " + copied.Name
-	if n.applies[want] != 1 || len(n.applies) != 1 {
-		t.Errorf("applies after the label: %v, want one of %s", n.applies, want)
+	get(t, cp)
+	before := cp.DeepCopy()
+	metav1.SetMetaDataAnnotation(&cp.ObjectMeta, lodiav1alpha1.KeepSnapshotsAnnotation, "true")
+	if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before), client.FieldOwner("person")); err != nil {
+		t.Fatal(err)
 	}
-	passes(t, r, lcp)
-	if n.applies[want] != 1 || len(n.applies) != 1 {
-		t.Errorf("applies after the next pass: %v, want no more", n.applies)
+
+	before = cp.DeepCopy()
+	cp.Spec.Paused = new(true)
+	if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before), client.FieldOwner("operator")); err != nil {
+		t.Fatal(err)
 	}
-	get(t, copied)
-	if copied.Labels["example.com/team"] != "ops" {
-		t.Errorf("the label of somebody else is gone: %v", copied.Labels)
+	eventually(t, func() error {
+		get(t, lcp)
+		return ready(lcp, metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "generation 1 of 2")
+	})
+	settled(t, lcp)
+
+	if got, want := sent.all(), []string{"PATCH " + statusPathOf(lcp)}; !slices.Equal(got, want) {
+		t.Errorf("sent %v, want %v", got, want)
 	}
 }
 
-func TestADeletedCopyIsMadeAgain(t *testing.T) {
-	for _, purpose := range []secret.Purpose{secret.Kubeconfig, secret.ClusterCA} {
-		t.Run(string(purpose), func(t *testing.T) {
-			cluster, lcp, _, r, n := countedControlPlane(t, "deleted-"+string(purpose))
-			copied := secretOf(cluster, purpose)
-			get(t, copied)
-			deleted := copied.UID
-			if err := k8s.Delete(t.Context(), copied); err != nil {
-				t.Fatal(err)
-			}
-
-			passes(t, r, lcp)
-			get(t, copied)
-			if copied.UID == deleted {
-				t.Error("the deleted copy is still there")
-			}
-			if want := "Secret " + copied.Name; n.applies[want] != 1 || len(n.applies) != 1 {
-				t.Errorf("applies: %v, want one of %s", n.applies, want)
-			}
+func TestADeletionThatWaitsForLodiaSendsARequestOnlyForANewMessage(t *testing.T) {
+	cluster, lcp, cp, sent := settledCluster(t, "waiting")
+	before := cp.DeepCopy()
+	cp.Finalizers = append(cp.Finalizers, lodiav1alpha1.DatastoreFinalizer)
+	if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before)); err != nil {
+		t.Fatal(err)
+	}
+	startDeletingTheCluster(t, cluster)
+	if err := k8s.Delete(t.Context(), lcp); err != nil {
+		t.Fatal(err)
+	}
+	says := func(message string) {
+		t.Helper()
+		eventually(t, func() error {
 			get(t, lcp)
-			initialized(t, lcp)
+			return deletingIs(lcp, v1alpha1.WaitingForControlPlaneDeletionReason, message)
+		})
+		settled(t, lcp)
+	}
+	says("waiting for ControlPlane " + cp.Namespace + "/" + cp.Name + " to be deleted")
+
+	lodiaSaysReady(t, cp, cp.Generation, lodiav1alpha1.ReasonDeleting, "DatastoreReady: deleting the snapshots")
+	says("DatastoreReady: deleting the snapshots")
+	sent.reset()
+
+	unreportedStatusWrites(t, cp, 10)
+	settled(t, lcp)
+	if got := sent.all(); len(got) != 0 {
+		t.Errorf("sent %v for status writes that change nothing the provider reports", got)
+	}
+
+	lodiaSaysReady(t, cp, cp.Generation, lodiav1alpha1.ReasonDeleting, "DatastoreReady: the store refused the delete")
+	says("DatastoreReady: the store refused the delete")
+	if got, want := sent.all(), []string{"PATCH " + statusPathOf(lcp)}; !slices.Equal(got, want) {
+		t.Errorf("sent %v, want %v", got, want)
+	}
+}
+
+func TestWhatTheProviderWroteIsPutRightByOneApplyOfThatObject(t *testing.T) {
+	cluster, _, _, sent := settledCluster(t, "put-right")
+	ns := cluster.Namespace
+	secretKind := corev1.SchemeGroupVersion.WithKind("Secret")
+	controlPlane := stored{lodiav1alpha1.GroupVersion.WithKind("ControlPlane"), "controlplanes", cluster.Name}
+	credential := stored{lodiav1alpha1.GroupVersion.WithKind("ComponentCredential"), "componentcredentials", credentialOf(cluster).Name}
+	kubeconfig := stored{secretKind, "secrets", secretOf(cluster, secret.Kubeconfig).Name}
+	clusterCA := stored{secretKind, "secrets", secretOf(cluster, secret.ClusterCA).Name}
+	paths := []string{controlPlane.path(ns), credential.path(ns), kubeconfig.path(ns), clusterCA.path(ns)}
+
+	withoutLabels := func(u *unstructured.Unstructured) { u.SetLabels(nil) }
+	withData := func(key string) func(*unstructured.Unstructured) {
+		return func(u *unstructured.Unstructured) { u.Object["data"] = map[string]any{key: "ZWRpdGVk"} }
+	}
+	for _, row := range []struct {
+		name   string
+		object stored
+		change func(*unstructured.Unstructured)
+	}{
+		{"a field of the ControlPlane's spec", controlPlane, func(u *unstructured.Unstructured) {
+			u.Object["spec"].(map[string]any)["version"] = "v1.35.9"
+		}},
+		{"the Cluster's label of the ControlPlane", controlPlane, withoutLabels},
+		{"blockOwnerDeletion of the ControlPlane's owner reference", controlPlane, func(u *unstructured.Unstructured) {
+			owners := u.GetOwnerReferences()
+			owners[0].BlockOwnerDeletion = new(false)
+			u.SetOwnerReferences(owners)
+		}},
+		{"the access of the credential", credential, func(u *unstructured.Unstructured) {
+			delete(u.Object["spec"].(map[string]any), "access")
+		}},
+		{"the credential", credential, nil},
+		{"the data of the kubeconfig copy", kubeconfig, withData(secret.KubeconfigDataName)},
+		{"the label of the kubeconfig copy", kubeconfig, withoutLabels},
+		{"the kubeconfig copy", kubeconfig, nil},
+		{"the data of the CA copy", clusterCA, withData(secret.TLSCrtDataName)},
+		{"the label of the CA copy", clusterCA, withoutLabels},
+		{"the CA copy", clusterCA, nil},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			u := row.object.object(ns)
+			get(t, u)
+			want := providersFields(u)
+			sent.reset()
+			if row.change == nil {
+				if err := k8s.Delete(t.Context(), u); err != nil {
+					t.Fatal(err)
+				}
+			} else {
+				row.change(u)
+				if err := k8s.Update(t.Context(), u); err != nil {
+					t.Fatal(err)
+				}
+			}
+
+			eventually(t, func() error {
+				put := row.object.object(ns)
+				if err := k8s.Get(t.Context(), client.ObjectKeyFromObject(put), put); err != nil {
+					return err
+				}
+				if diff := cmp.Diff(want, providersFields(put)); diff != "" {
+					return fmt.Errorf("not put right (-want +got):\n%s", diff)
+				}
+				return nil
+			})
+			consistently(t, func() error {
+				if got, want := sent.writesTo(paths...), []string{"PATCH " + row.object.path(ns)}; !slices.Equal(got, want) {
+					return fmt.Errorf("writes %v, want %v", got, want)
+				}
+				return nil
+			})
 		})
 	}
 }
 
-func TestAChangedSourceIsCopied(t *testing.T) {
-	for _, c := range []struct {
-		name         string
-		source       func(*clusterv1.Cluster) string
-		key, copyKey string
-		copy         secret.Purpose
-	}{
-		{"the CA bundle", func(cl *clusterv1.Cluster) string { return lodiav1alpha1.CABundleSecret.Name(cl.Name) }, lodiav1alpha1.CACertKey, secret.TLSCrtDataName, secret.ClusterCA},
-		{"the credential's Secret", func(cl *clusterv1.Cluster) string { return credentialSecretOf(cl).Name }, lodiav1alpha1.ValueKey, secret.KubeconfigDataName, secret.Kubeconfig},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			cluster, lcp, _, r, n := countedControlPlane(t, "renewed-"+string(c.copy))
-			source := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: cluster.Namespace, Name: c.source(cluster)}}
-			get(t, source)
-			renewed := []byte("renewed " + source.Name)
-			source.Data[c.key] = renewed
-			if err := k8s.Update(t.Context(), source); err != nil {
-				t.Fatal(err)
-			}
-
-			passes(t, r, lcp)
-			copied := secretOf(cluster, c.copy)
-			get(t, copied)
-			if !bytes.Equal(copied.Data[c.copyKey], renewed) {
-				t.Errorf("%s holds %.40q", copied.Name, copied.Data[c.copyKey])
-			}
-			if want := "Secret " + copied.Name; n.applies[want] != 1 || len(n.applies) != 1 {
-				t.Errorf("applies: %v, want one of %s", n.applies, want)
-			}
-		})
-	}
+type lagging struct {
+	shown          func(*unstructured.Unstructured, client.ObjectKey) error
+	applies, reads int
 }
 
-func TestAnEditOfWhatTheProviderAppliedToTheControlPlaneIsPutBack(t *testing.T) {
-	for name, c := range map[string]struct {
-		slug string
-		edit func(*lodiav1alpha1.ControlPlane)
-		held func(*lodiav1alpha1.ControlPlane) error
-	}{
-		"a field of the spec": {
-			"spec",
-			func(cp *lodiav1alpha1.ControlPlane) { cp.Spec.Version = "v1.35.9" },
-			func(cp *lodiav1alpha1.ControlPlane) error {
-				if cp.Spec.Version != "v1.35.8" {
-					return fmt.Errorf("version %s", cp.Spec.Version)
-				}
-				return nil
-			},
-		},
-		"the label of the Cluster": {
-			"label",
-			func(cp *lodiav1alpha1.ControlPlane) { delete(cp.Labels, clusterv1.ClusterNameLabel) },
-			func(cp *lodiav1alpha1.ControlPlane) error {
-				if cp.Labels[clusterv1.ClusterNameLabel] != cp.Name {
-					return fmt.Errorf("labels %v", cp.Labels)
-				}
-				return nil
-			},
-		},
-		"blockOwnerDeletion of the owner reference": {
-			"owner",
-			func(cp *lodiav1alpha1.ControlPlane) { cp.OwnerReferences[0].BlockOwnerDeletion = new(false) },
-			func(cp *lodiav1alpha1.ControlPlane) error {
-				if b := cp.OwnerReferences[0].BlockOwnerDeletion; b == nil || !*b {
-					return fmt.Errorf("owner references %v", cp.OwnerReferences)
-				}
-				return nil
-			},
-		},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, lcp, cp, r, n := countedControlPlane(t, "put-back-"+c.slug)
-			get(t, cp)
-			before := cp.DeepCopy()
-			c.edit(cp)
-			if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before)); err != nil {
-				t.Fatal(err)
+func lagBehind(t *testing.T, r *controller.Reconciler) *lagging {
+	t.Helper()
+	l := &lagging{}
+	r.Client = direct(t, interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if isControlPlane(obj) && l.shown != nil {
+				return l.shown(obj.(*unstructured.Unstructured), key)
 			}
+			return c.Get(ctx, key, obj, opts...)
+		},
+		Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+			if isControlPlaneApply(obj) {
+				l.applies++
+			}
+			return c.Apply(ctx, obj, opts...)
+		},
+	}).Client
+	r.APIReader = direct(t, interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if isControlPlane(obj) {
+				l.reads++
+			}
+			return c.Get(ctx, key, obj, opts...)
+		},
+	}).APIReader
+	return l
+}
 
-			passes(t, r, lcp)
-			get(t, cp)
-			if err := c.held(cp); err != nil {
-				t.Error(err)
+func TestACacheThatLagsBehindCostsAReadAndNoWrite(t *testing.T) {
+	t.Run("it has no ControlPlane yet", func(t *testing.T) {
+		_, lcp, _, r, _ := readyControlPlane(t, "lag-none")
+		lag := lagBehind(t, r)
+		lag.shown = func(_ *unstructured.Unstructured, key client.ObjectKey) error {
+			return apierrors.NewNotFound(schema.GroupResource{Group: lodiav1alpha1.GroupVersion.Group, Resource: "controlplanes"}, key.Name)
+		}
+
+		passes(t, r, lcp)
+		if lag.applies != 0 || lag.reads != 1 {
+			t.Errorf("%d applies and %d reads, want none and one", lag.applies, lag.reads)
+		}
+	})
+
+	t.Run("it has the ControlPlane of before the last apply", func(t *testing.T) {
+		cluster, lcp, _, r, _ := readyControlPlane(t, "lag-old")
+		lag := lagBehind(t, r)
+		old := stored{lodiav1alpha1.GroupVersion.WithKind("ControlPlane"), "controlplanes", cluster.Name}.object(cluster.Namespace)
+		get(t, old)
+		updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.Spec.Version = "v1.35.9" })
+		passes(t, r, lcp)
+		lag.applies, lag.reads = 0, 0
+		lag.shown = func(u *unstructured.Unstructured, _ client.ObjectKey) error {
+			old.DeepCopyInto(u)
+			return nil
+		}
+
+		passes(t, r, lcp)
+		if lag.applies != 0 || lag.reads != 1 {
+			t.Errorf("%d applies and %d reads, want none and one", lag.applies, lag.reads)
+		}
+		get(t, lcp)
+		if err := ready(lcp, metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "generation 1 of 2"); err != nil {
+			t.Error(err)
+		}
+	})
+}
+
+func TestAnApplyWhoseAnswerWasLostIsNotTakenForOneThatDidNotHappen(t *testing.T) {
+	cluster, lcp, _, r, _ := readyControlPlane(t, "lost-answer")
+	lost := errors.New("the answer was lost")
+	losing := true
+	r.Client = direct(t, interceptor.Funcs{
+		Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+			if err := c.Apply(ctx, obj, opts...); err != nil {
+				return err
 			}
-			if n.applies["ControlPlane"] != 1 {
-				t.Errorf("applies: %v, want one of the ControlPlane", n.applies)
+			if losing && isControlPlaneApply(obj) {
+				return lost
 			}
-		})
+			return nil
+		},
+	}).Client
+
+	updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.Spec.Version = "v1.35.9" })
+	if err := pass(t.Context(), r, lcp); !errors.Is(err, lost) {
+		t.Fatalf("the pass returned %v", err)
+	}
+	cp := controlPlaneOf(cluster)
+	get(t, cp)
+	if cp.Spec.Version != "v1.35.9" {
+		t.Fatalf("version %s: the lost answer was of an apply that never happened", cp.Spec.Version)
+	}
+
+	losing = false
+	updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.Spec.Version = "v1.35.8" })
+	passes(t, r, lcp)
+	get(t, cp)
+	if cp.Spec.Version != "v1.35.8" {
+		t.Errorf("version %s, want the one of the last input", cp.Spec.Version)
 	}
 }
 
 func TestAPredecessorsSourceIsNotTakenForOneAlreadyCopied(t *testing.T) {
 	cluster, lcp := create(t, namespace(t), "successor")
-	r, n := counting(t)
+	r := direct(t, interceptor.Funcs{})
 	untilBlockMove(t, r, lcp)
 	passes(t, r, lcp)
 	predecessor := controlPlaneOf(cluster)
@@ -274,14 +432,22 @@ func TestAPredecessorsSourceIsNotTakenForOneAlreadyCopied(t *testing.T) {
 		t.Fatal("no ControlPlane was made after the predecessor")
 	}
 	setReady(t, successor)
-	n.reset()
+	reads := 0
+	r.APIReader = direct(t, interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			if _, ok := obj.(*corev1.Secret); ok && key.Name == credentialSecretOf(cluster).Name {
+				reads++
+			}
+			return c.Get(ctx, key, obj, opts...)
+		},
+	}).APIReader
 
 	passes(t, r, lcp)
 	get(t, lcp)
 	if i := lcp.Status.Initialization.ControlPlaneInitialized; i != nil {
 		t.Errorf("initialized from the Secrets of a predecessor: %+v", lcp.Status)
 	}
-	if n.reads[credentialSecretOf(cluster).Name] == 0 || n.reads[lodiav1alpha1.CABundleSecret.Name(cluster.Name)] == 0 {
-		t.Errorf("the sources were not read past the cache: %v", n.reads)
+	if reads == 0 {
+		t.Error("the source was not read past the cache")
 	}
 }

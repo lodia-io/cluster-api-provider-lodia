@@ -63,7 +63,7 @@ In the namespace of the `Cluster`, and named after it:
 | `ControlPlane` `<cluster>` | the control plane, which Lodia runs |
 | `ComponentCredential` `<cluster>.cluster-api` | full access to the cluster, [for Cluster API alone](../decisions/cluster-api-gets-a-credential-of-its-own.md) |
 | Secret `<cluster>-kubeconfig`, key `value` | the kubeconfig of that credential: a copy of `value` in Lodia's `<cluster>.cluster-api.kubeconfig` |
-| Secret `<cluster>-ca`, key `tls.crt` | the CA of the API, without its key: a copy of Lodia's `<cluster>-ca-bundle` |
+| Secret `<cluster>-ca`, key `tls.crt` | the CA of the API, without its key: a copy of `ca.crt` in Lodia's `<cluster>.cluster-api.kubeconfig` |
 
 It puts back every field that it sets, so change the `LodiaControlPlane` and not these.
 Labels and annotations of your own stay.
