@@ -113,6 +113,8 @@ The install:
 - **The creates after it are tried for a minute:** a webhook can be `Available` before its certificate is there.
 - **The management cluster runs `OwnerReferencesPermissionEnforcement`**, which refuses an owner reference if the writer may not set the owner's finalizers.
   Some platforms run it, and the provider's rights have to be enough there.
+- **The provider serves its metrics without TLS and authentication** (`CAPI_INSECURE_DIAGNOSTICS`).
+  A request through the API server's proxy carries no token, and the suite reads `rest_client_requests_total` that way.
 
 The cluster:
 
