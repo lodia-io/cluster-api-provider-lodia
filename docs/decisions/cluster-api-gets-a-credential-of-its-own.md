@@ -29,7 +29,8 @@ Decided 2026-12-18.
 - The kubeconfig names the API server's Service, so it works only inside the management cluster.
 - A cluster that starts from a `Backup` gets its token at the release.
   `controlPlaneInitialized` turns true then, and the workers come after it.
-- A renewal of the token or of the CA is copied at once, both copies from the one Secret.
+- What Lodia writes into that Secret is copied at once, into both copies.
+  A new CA of the cluster, which only a person can put in, gets there [within ten minutes](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/internal/controller/pki/componentcredential.go).
 - While the provider is stopped, the cluster is paused, or its `LodiaControlPlane` waits to be deleted, the copies do not follow a renewal.
   Cluster API then keeps its access for six days, or for at least half of a shorter `service-account-max-token-expiration`.
 

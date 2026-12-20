@@ -80,6 +80,38 @@ func TestALeftoverControlPlaneOfAnotherOwnerIsLeftAlone(t *testing.T) {
 	}
 }
 
+func TestAForeignControlPlaneThatIsBeingDeletedIsNotTakenForTheProviders(t *testing.T) {
+	ns := namespace(t)
+	previous, leftover := leftoverOfAnotherOwner(t, ns, "foreign-deleting")
+	before := leftover.DeepCopy()
+	leftover.Finalizers = append(leftover.Finalizers, lodiav1alpha1.DatastoreFinalizer)
+	if err := k8s.Patch(t.Context(), leftover, client.MergeFrom(before)); err != nil {
+		t.Fatal(err)
+	}
+	if err := confirmedDelete(t.Context(), leftover); err != nil {
+		t.Fatal(err)
+	}
+	cluster, lcp := create(t, ns, "foreign-deleting")
+	r := direct(t, interceptor.Funcs{})
+	untilBlockMove(t, r, lcp)
+
+	if err := pass(t.Context(), r, lcp); err == nil {
+		t.Fatal("the pass returned no error")
+	}
+	get(t, lcp)
+	if err := ready(lcp, metav1.ConditionFalse, v1alpha1.ObjectsControlledElsewhereReason,
+		fmt.Sprintf("ControlPlane foreign-deleting is controlled by ConfigMap previous (uid %s)", previous.UID)); err != nil {
+		t.Error(err)
+	}
+	absent(t, credentialOf(cluster))
+
+	if err := k8s.Delete(t.Context(), lcp); err != nil {
+		t.Fatal(err)
+	}
+	passes(t, r, lcp)
+	absent(t, lcp)
+}
+
 func TestTheProviderTakesOverOnceALeftoverControlPlaneIsGone(t *testing.T) {
 	ns := namespace(t)
 	startManager(t, ns)

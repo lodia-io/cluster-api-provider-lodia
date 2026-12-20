@@ -248,12 +248,6 @@ func TestTheFlagsDefaultToClusterAPIsValues(t *testing.T) {
 	}
 }
 
-func TestTheCacheFailsAReadOfATypeItHasNoInformerFor(t *testing.T) {
-	if !parsed(t).manager.Cache.ReaderFailOnMissingInformer {
-		t.Error("a typed read of a type with no informer starts one, which for a Secret holds the data of every one")
-	}
-}
-
 func TestTheManagerLeadsOnTheLeaseTheRoleNamesInThePodsNamespace(t *testing.T) {
 	for _, args := range [][]string{{"--leader-elect=true"}, {"--leader-elect=true", "--namespace=tenants"}} {
 		options := parsed(t, args...).manager

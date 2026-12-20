@@ -18,6 +18,7 @@ import (
 
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
+	"k8s.io/apimachinery/pkg/api/equality"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
@@ -375,12 +376,10 @@ func (r *Reconciler) current(ctx context.Context, lcp *v1alpha1.LodiaControlPlan
 	return r.settled(lcp, obj, from), nil
 }
 
-// A lastApply is what an object was last applied from, and what that apply left.
+// A lastApply is what an object was last applied from, and the API server's record of that apply.
 type lastApply struct {
-	from       any
-	uid        types.UID
-	generation int64
-	fields     string
+	from   any
+	record metav1.ManagedFieldsEntry
 }
 
 // Two passes never run for one LodiaControlPlane at the same time, so its map needs no lock.
@@ -390,23 +389,23 @@ func (r *Reconciler) lastAppliesOf(lcp *v1alpha1.LodiaControlPlane) map[string]l
 }
 
 // settled says that a pass has nothing to write to obj: it is being deleted, or its last apply was from the same input and still stands.
-// With a lower generation, obj comes from a cache that does not show that apply yet.
 func (r *Reconciler) settled(lcp *v1alpha1.LodiaControlPlane, obj client.Object, from any) bool {
 	last, ok := r.lastAppliesOf(lcp)[obj.GetName()]
 	return !obj.GetDeletionTimestamp().IsZero() ||
-		ok && last.uid == obj.GetUID() && last.generation <= obj.GetGeneration() && last.fields == appliedFields(obj) && reflect.DeepEqual(last.from, from)
+		ok && equality.Semantic.DeepEqual(last.record, recordOf(obj)) && reflect.DeepEqual(last.from, from)
 }
 
-// appliedFields is the API server's list of the fields of obj that the provider applied.
-// A field that somebody else changes or removes leaves that list:
+// recordOf is the API server's record of the provider's applies to obj: the fields, and when the last one changed obj.
+// The time is for an apply of the provider's own that lands late, with older values of the same fields.
+// A field that somebody else changes or removes leaves the record:
 // https://github.com/kubernetes-sigs/structured-merge-diff/blob/v6.4.2/merge/update.go#L131-L151
-func appliedFields(obj client.Object) string {
+func recordOf(obj client.Object) metav1.ManagedFieldsEntry {
 	for _, m := range obj.GetManagedFields() {
 		if m.Manager == FieldManager && m.Operation == metav1.ManagedFieldsOperationApply {
-			return m.FieldsV1.GetRawString()
+			return m
 		}
 	}
-	return ""
+	return metav1.ManagedFieldsEntry{}
 }
 
 // A stale LodiaControlPlane would make anew a ControlPlane that was already reported, so this reads past the cache.
@@ -444,13 +443,10 @@ func (r *Reconciler) apply(ctx context.Context, cluster *clusterv1.Cluster, lcp 
 	u.SetUID(obj.GetUID())
 	u.SetLabels(map[string]string{clusterv1.ClusterNameLabel: cluster.Name})
 	u.SetOwnerReferences([]metav1.OwnerReference{*metav1.NewControllerRef(lcp, v1alpha1.GroupVersion.WithKind("LodiaControlPlane"))})
-	applies := r.lastAppliesOf(lcp)
-	// An apply that returns an error may have been stored.
-	delete(applies, obj.GetName())
 	if err := r.Apply(ctx, client.ApplyConfigurationFromUnstructured(u), client.FieldOwner(FieldManager), client.ForceOwnership); err != nil {
 		return nil, err
 	}
-	applies[obj.GetName()] = lastApply{from: from, uid: u.GetUID(), generation: u.GetGeneration(), fields: appliedFields(u)}
+	r.lastAppliesOf(lcp)[obj.GetName()] = lastApply{from: from, record: recordOf(u)}
 	return u, nil
 }
 

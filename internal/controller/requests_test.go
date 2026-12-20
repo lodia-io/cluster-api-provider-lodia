@@ -5,6 +5,7 @@ package controller_test
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -12,6 +13,7 @@ import (
 	"strings"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
@@ -22,6 +24,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/client-go/rest"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/util/secret"
@@ -174,6 +177,7 @@ func TestAPassWithNothingToChangeSendsNoRequest(t *testing.T) {
 	if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before), client.FieldOwner("person")); err != nil {
 		t.Fatal(err)
 	}
+	settled(t, lcp)
 
 	before = cp.DeepCopy()
 	cp.Spec.Paused = new(true)
@@ -263,6 +267,9 @@ func TestWhatTheProviderWroteIsPutRightByOneApplyOfThatObject(t *testing.T) {
 		{"the credential", credential, nil},
 		{"the data of the kubeconfig copy", kubeconfig, withData(secret.KubeconfigDataName)},
 		{"the label of the kubeconfig copy", kubeconfig, withoutLabels},
+		{"the managed fields of the kubeconfig copy", kubeconfig, func(u *unstructured.Unstructured) {
+			u.SetManagedFields([]metav1.ManagedFieldsEntry{{}})
+		}},
 		{"the kubeconfig copy", kubeconfig, nil},
 		{"the data of the CA copy", clusterCA, withData(secret.TLSCrtDataName)},
 		{"the label of the CA copy", clusterCA, withoutLabels},
@@ -278,13 +285,14 @@ func TestWhatTheProviderWroteIsPutRightByOneApplyOfThatObject(t *testing.T) {
 					t.Fatal(err)
 				}
 			} else {
-				row.change(u)
-				if err := k8s.Update(t.Context(), u); err != nil {
+				changed := u.DeepCopy()
+				row.change(changed)
+				if err := k8s.Update(t.Context(), changed); err != nil {
 					t.Fatal(err)
 				}
 			}
 
-			eventually(t, func() error {
+			check := func() error {
 				put := row.object.object(ns)
 				if err := k8s.Get(t.Context(), client.ObjectKeyFromObject(put), put); err != nil {
 					return err
@@ -292,14 +300,13 @@ func TestWhatTheProviderWroteIsPutRightByOneApplyOfThatObject(t *testing.T) {
 				if diff := cmp.Diff(want, providersFields(put)); diff != "" {
 					return fmt.Errorf("not put right (-want +got):\n%s", diff)
 				}
-				return nil
-			})
-			consistently(t, func() error {
 				if got, want := sent.writesTo(paths...), []string{"PATCH " + row.object.path(ns)}; !slices.Equal(got, want) {
 					return fmt.Errorf("writes %v, want %v", got, want)
 				}
 				return nil
-			})
+			}
+			eventually(t, check)
+			consistently(t, check)
 		})
 	}
 }
@@ -337,6 +344,10 @@ func lagBehind(t *testing.T, r *controller.Reconciler) *lagging {
 	return l
 }
 
+// The API server's record of an apply has whole seconds.
+// Two applies within one second leave the same record, and a pass could not tell them apart.
+func aSecondGoesBy() { time.Sleep(time.Second) }
+
 func TestACacheThatLagsBehindCostsAReadAndNoWrite(t *testing.T) {
 	t.Run("it has no ControlPlane yet", func(t *testing.T) {
 		_, lcp, _, r, _ := readyControlPlane(t, "lag-none")
@@ -356,6 +367,7 @@ func TestACacheThatLagsBehindCostsAReadAndNoWrite(t *testing.T) {
 		lag := lagBehind(t, r)
 		old := stored{lodiav1alpha1.GroupVersion.WithKind("ControlPlane"), "controlplanes", cluster.Name}.object(cluster.Namespace)
 		get(t, old)
+		aSecondGoesBy()
 		updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.Spec.Version = "v1.35.9" })
 		passes(t, r, lcp)
 		lag.applies, lag.reads = 0, 0
@@ -375,38 +387,61 @@ func TestACacheThatLagsBehindCostsAReadAndNoWrite(t *testing.T) {
 	})
 }
 
-func TestAnApplyWhoseAnswerWasLostIsNotTakenForOneThatDidNotHappen(t *testing.T) {
-	cluster, lcp, _, r, _ := readyControlPlane(t, "lost-answer")
-	lost := errors.New("the answer was lost")
-	losing := true
-	r.Client = direct(t, interceptor.Funcs{
+func TestAnApplyOfTheProvidersOwnThatLandsLateIsPutRight(t *testing.T) {
+	cluster, lcp := create(t, namespace(t), "lands-late")
+	var first []byte
+	r := direct(t, interceptor.Funcs{
 		Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
-			if err := c.Apply(ctx, obj, opts...); err != nil {
-				return err
+			if first == nil && isControlPlaneApply(obj) {
+				var err error
+				if first, err = json.Marshal(obj); err != nil {
+					return err
+				}
 			}
-			if losing && isControlPlaneApply(obj) {
-				return lost
-			}
-			return nil
+			return c.Apply(ctx, obj, opts...)
 		},
-	}).Client
-
-	updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.Spec.Version = "v1.35.9" })
-	if err := pass(t.Context(), r, lcp); !errors.Is(err, lost) {
-		t.Fatalf("the pass returned %v", err)
-	}
-	cp := controlPlaneOf(cluster)
-	get(t, cp)
-	if cp.Spec.Version != "v1.35.9" {
-		t.Fatalf("version %s: the lost answer was of an apply that never happened", cp.Spec.Version)
-	}
-
-	losing = false
-	updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.Spec.Version = "v1.35.8" })
+	})
+	untilBlockMove(t, r, lcp)
 	passes(t, r, lcp)
+	updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.Spec.Version = "v1.35.9" })
+	passes(t, r, lcp)
+	aSecondGoesBy()
+
+	cp := controlPlaneOf(cluster)
+	if err := k8s.Patch(t.Context(), cp, client.RawPatch(types.ApplyYAMLPatchType, first), client.FieldOwner(controller.FieldManager), client.ForceOwnership); err != nil {
+		t.Fatal(err)
+	}
 	get(t, cp)
 	if cp.Spec.Version != "v1.35.8" {
+		t.Fatalf("version %s: the late apply left no trace, and the test proves nothing", cp.Spec.Version)
+	}
+
+	passes(t, r, lcp)
+	get(t, cp)
+	if cp.Spec.Version != "v1.35.9" {
 		t.Errorf("version %s, want the one of the last input", cp.Spec.Version)
+	}
+}
+
+func TestAControlPlaneThatOnlyTheCacheStillHasIsMadeAnew(t *testing.T) {
+	cluster, lcp, cp, r := createdControlPlane(t, "only-cached")
+	lag := lagBehind(t, r)
+	old := stored{lodiav1alpha1.GroupVersion.WithKind("ControlPlane"), "controlplanes", cluster.Name}.object(cluster.Namespace)
+	get(t, old)
+	if err := confirmedDelete(t.Context(), cp); err != nil {
+		t.Fatal(err)
+	}
+	updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.Spec.Version = "v1.35.9" })
+	lag.shown = func(u *unstructured.Unstructured, _ client.ObjectKey) error {
+		old.DeepCopyInto(u)
+		return nil
+	}
+
+	passes(t, r, lcp)
+	made := controlPlaneOf(cluster)
+	get(t, made)
+	if made.UID == cp.UID || made.Spec.Version != "v1.35.9" {
+		t.Errorf("ControlPlane %s at %s, want a new one at v1.35.9 and not %s", made.UID, made.Spec.Version, cp.UID)
 	}
 }
 

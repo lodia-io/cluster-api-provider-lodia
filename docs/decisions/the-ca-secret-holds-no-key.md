@@ -22,7 +22,6 @@ Decided 2026-10-26.
 - **The provider needs Cluster API v1.15.0 or later.**
   Before [#14389](https://github.com/kubernetes-sigs/cluster-api/pull/14389) the kubeadm bootstrap provider wanted a key even for a worker, and every join failed with `missing key data`.
   The v1.14 line does not have the change, v1.14.5 included.
-- While Lodia changes the CA, `tls.crt` has both, and a worker trusts either.
 
 ## Code
 
