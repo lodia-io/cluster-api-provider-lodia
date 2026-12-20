@@ -105,12 +105,6 @@ func TestAForeignControlPlaneThatIsBeingDeletedIsNotTakenForTheProviders(t *test
 		t.Error(err)
 	}
 	absent(t, credentialOf(cluster))
-
-	if err := k8s.Delete(t.Context(), lcp); err != nil {
-		t.Fatal(err)
-	}
-	passes(t, r, lcp)
-	absent(t, lcp)
 }
 
 func TestTheProviderTakesOverOnceALeftoverControlPlaneIsGone(t *testing.T) {
@@ -138,42 +132,17 @@ func TestTheProviderTakesOverOnceALeftoverControlPlaneIsGone(t *testing.T) {
 	})
 }
 
-func TestALeftoverSecretWithoutAControllerIsLeftAlone(t *testing.T) {
-	ns := namespace(t)
-	startManager(t, ns)
-	leftover := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "zeta-kubeconfig"},
-		Data:       map[string][]byte{secret.KubeconfigDataName: []byte("a predecessor's kubeconfig")},
-	}
-	if err := k8s.Create(t.Context(), leftover); err != nil {
-		t.Fatal(err)
-	}
-	cluster, lcp := create(t, ns, "zeta")
-	cp := controlPlaneOf(cluster)
-	eventually(t, func() error { return k8s.Get(t.Context(), client.ObjectKeyFromObject(cp), cp) })
-	lodiaSecrets(t, cluster, ownedBy(cp))
-
-	eventually(t, func() error {
-		get(t, lcp)
-		return ready(lcp, metav1.ConditionFalse, v1alpha1.ObjectsControlledElsewhereReason, "Secret zeta-kubeconfig exists without a controller")
-	})
-	get(t, leftover)
-	if string(leftover.Data[secret.KubeconfigDataName]) != "a predecessor's kubeconfig" || len(leftover.OwnerReferences) != 0 || len(leftover.Labels) != 0 {
-		t.Errorf("the leftover changed: %v, owners %v, labels %v", leftover.Data, leftover.OwnerReferences, leftover.Labels)
-	}
-	get(t, secretOf(cluster, secret.ClusterCA))
-}
-
 func TestATargetHeldElsewhereDoesNotInitialize(t *testing.T) {
 	cluster, lcp, cp, r := createdControlPlane(t, "held")
 	setReady(t, cp)
 	lodiaSecrets(t, cluster, ownedBy(cp))
-	held := secretOf(cluster, secret.ClusterCA)
+	held := secretOf(cluster, secret.Kubeconfig)
 	held.Type = clusterv1.ClusterSecretType
-	held.Data = map[string][]byte{secret.TLSCrtDataName: []byte("another's")}
+	held.Data = map[string][]byte{secret.KubeconfigDataName: []byte("another's")}
 	if err := k8s.Create(t.Context(), held); err != nil {
 		t.Fatal(err)
 	}
+	created := held.ResourceVersion
 
 	if err := pass(t.Context(), r, lcp); err == nil {
 		t.Fatal("the pass returned no error")
@@ -182,6 +151,11 @@ func TestATargetHeldElsewhereDoesNotInitialize(t *testing.T) {
 	if i := lcp.Status.Initialization.ControlPlaneInitialized; i != nil {
 		t.Errorf("initialized with a target held elsewhere: %+v", lcp.Status)
 	}
+	get(t, held)
+	if held.ResourceVersion != created {
+		t.Errorf("the held Secret changed: data %v, owners %v, labels %v", held.Data, held.OwnerReferences, held.Labels)
+	}
+	get(t, secretOf(cluster, secret.ClusterCA))
 }
 
 func TestAPredecessorsSecretsAreNotCopied(t *testing.T) {

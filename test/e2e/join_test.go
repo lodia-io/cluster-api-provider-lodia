@@ -63,7 +63,7 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 		}).
 		Assess("the objects are applied, and the DevCluster, whose infrastructure the suite manages, is marked provisioned", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 			var err error
-			if before, err = providerRequests(ctx, cfg); err != nil {
+			if before, err = providerRequests(ctx, cfg, k8s); err != nil {
 				t.Fatal(err)
 			}
 			bounded, cancel := within(ctx, bounds.Apply)
@@ -77,7 +77,7 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 			until(ctx, t, bounds.Initialized, "ControlPlaneInitialized is True", func(ctx context.Context) error {
 				return requireInitialized(ctx, k8s, key)
 			})
-			after, err := providerRequests(ctx, cfg)
+			after, err := providerRequests(ctx, cfg, k8s)
 			if err != nil {
 				t.Fatal(err)
 			}
@@ -421,13 +421,9 @@ const (
 	appliedObjects      = 4
 )
 
-func providerRequests(ctx context.Context, cfg *envconf.Config) (map[string]float64, error) {
+func providerRequests(ctx context.Context, cfg *envconf.Config, k8s client.Reader) (map[string]float64, error) {
 	bounded, cancel := within(ctx, clientRequestTimeout)
 	defer cancel()
-	k8s, err := newClient(cfg)
-	if err != nil {
-		return nil, err
-	}
 	pods := &corev1.PodList{}
 	if err := k8s.List(bounded, pods, client.InNamespace(providerNamespace), client.MatchingLabels{"control-plane": "controller-manager"}); err != nil {
 		return nil, fmt.Errorf("list the provider's pods: %w", endedBy(bounded, err))

@@ -41,18 +41,14 @@ func TestANameLodiaRefusesIsReportedAndNothingIsCreated(t *testing.T) {
 func TestInitializationWaitsForTheCredentialsSecret(t *testing.T) {
 	cluster, lcp, cp, r := createdControlPlane(t, "omega")
 	setReady(t, cp)
-	notInitialized := func() {
-		t.Helper()
-		passes(t, r, lcp)
-		get(t, lcp)
-		if i := lcp.Status.Initialization.ControlPlaneInitialized; i != nil {
-			t.Errorf("initialized without the credential's Secret: %+v", lcp.Status)
-		}
-		if err := ready(lcp, metav1.ConditionTrue, lodiav1alpha1.ReasonReady, ""); err != nil {
-			t.Error(err)
-		}
+	passes(t, r, lcp)
+	get(t, lcp)
+	if i := lcp.Status.Initialization.ControlPlaneInitialized; i != nil {
+		t.Errorf("initialized without the credential's Secret: %+v", lcp.Status)
 	}
-	notInitialized()
+	if err := ready(lcp, metav1.ConditionTrue, lodiav1alpha1.ReasonReady, ""); err != nil {
+		t.Error(err)
+	}
 
 	lodiaSecrets(t, cluster, ownedBy(cp))
 	passes(t, r, lcp)

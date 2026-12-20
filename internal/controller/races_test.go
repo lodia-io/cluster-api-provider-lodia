@@ -13,7 +13,6 @@ import (
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/util/secret"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -21,7 +20,6 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	"go.lodia.io/cluster-api-provider-lodia/api/v1alpha1"
-	"go.lodia.io/cluster-api-provider-lodia/internal/controller"
 )
 
 func TestAnInitializedControlPlaneIsNotRecreated(t *testing.T) {
@@ -186,21 +184,6 @@ func TestAControlPlaneReplacedBeforeTheConfirmationIsLeftAlone(t *testing.T) {
 	}
 }
 
-func behindTheCache(t *testing.T) *controller.Reconciler {
-	t.Helper()
-	live := direct(t, interceptor.Funcs{})
-	stale := direct(t, interceptor.Funcs{
-		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-			if isControlPlane(obj) {
-				return apierrors.NewNotFound(schema.GroupResource{Group: lodiav1alpha1.GroupVersion.Group, Resource: "controlplanes"}, key.Name)
-			}
-			return c.Get(ctx, key, obj, opts...)
-		},
-	})
-	stale.APIReader = live.APIReader
-	return stale
-}
-
 func isControlPlane(obj client.Object) bool {
 	u, ok := obj.(*unstructured.Unstructured)
 	return ok && u.GetKind() == "ControlPlane"
@@ -209,7 +192,8 @@ func isControlPlane(obj client.Object) bool {
 func TestAStaleCacheDoesNotHideALeftoverControlPlane(t *testing.T) {
 	ns := namespace(t)
 	_, lcp := create(t, ns, "stale")
-	untilBlockMove(t, direct(t, interceptor.Funcs{}), lcp)
+	r := direct(t, interceptor.Funcs{})
+	untilBlockMove(t, r, lcp)
 	leftover := &lodiav1alpha1.ControlPlane{
 		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "stale"},
 		Spec: lodiav1alpha1.ControlPlaneSpec{
@@ -227,7 +211,8 @@ func TestAStaleCacheDoesNotHideALeftoverControlPlane(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if err := pass(t.Context(), behindTheCache(t), lcp); err == nil {
+	lagBehind(t, r).shown = noControlPlane
+	if err := pass(t.Context(), r, lcp); err == nil {
 		t.Fatal("the pass returned no error")
 	}
 	get(t, lcp)
@@ -242,7 +227,7 @@ func TestAStaleCacheDoesNotHideALeftoverControlPlane(t *testing.T) {
 }
 
 func TestAStaleCacheDoesNotLetDeletionForgetTheControlPlane(t *testing.T) {
-	cluster, lcp, cp, _, _ := readyControlPlane(t, "stale-delete")
+	cluster, lcp, cp, r, _ := readyControlPlane(t, "stale-delete")
 	startDeletingTheCluster(t, cluster)
 	held := cp.DeepCopy()
 	cp.Finalizers = append(cp.Finalizers, lodiav1alpha1.DatastoreFinalizer)
@@ -253,7 +238,8 @@ func TestAStaleCacheDoesNotLetDeletionForgetTheControlPlane(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	passes(t, behindTheCache(t), lcp)
+	lagBehind(t, r).shown = noControlPlane
+	passes(t, r, lcp)
 	if err := k8s.Get(t.Context(), client.ObjectKeyFromObject(lcp), lcp); err != nil || !controllerutil.ContainsFinalizer(lcp, v1alpha1.Finalizer) {
 		t.Fatalf("the LodiaControlPlane is gone or lost its finalizer while its ControlPlane exists: %v, finalizers %v", err, lcp.Finalizers)
 	}

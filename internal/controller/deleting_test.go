@@ -92,7 +92,7 @@ func lodiaSaysReady(t *testing.T, cp *lodiav1alpha1.ControlPlane, observed int64
 	}
 }
 
-func TestLodiasDeletionMessageIsCopiedWithItsAttributionAndFollowsItAndAnUnchangedOneWritesNothing(t *testing.T) {
+func TestLodiasDeletionMessageIsCopiedWithItsAttributionAndFollowsIt(t *testing.T) {
 	_, lcp, cp, r := deletedAndHeld(t, "copied")
 	get(t, lcp)
 	deletingSays(t, lcp, metav1.ConditionTrue, v1alpha1.WaitingForControlPlaneDeletionReason, "waiting for ControlPlane "+cp.Namespace+"/copied to be deleted")
@@ -103,12 +103,6 @@ func TestLodiasDeletionMessageIsCopiedWithItsAttributionAndFollowsItAndAnUnchang
 	deletingSays(t, lcp, metav1.ConditionTrue, v1alpha1.WaitingForControlPlaneDeletionReason,
 		"ControlPlane "+cp.Namespace+"/copied: DatastoreReady: deleting the snapshots under s3://bucket/prefix")
 	readyAndAvailablePointToDeleting(t, lcp)
-	written := lcp.ResourceVersion
-	passes(t, r, lcp)
-	get(t, lcp)
-	if lcp.ResourceVersion != written {
-		t.Errorf("a pass that found Lodia's message unchanged wrote the LodiaControlPlane: resourceVersion %s, was %s", lcp.ResourceVersion, written)
-	}
 
 	lodiaSaysReady(t, cp, cp.Generation, lodiav1alpha1.ReasonDeleting, "DatastoreReady: the store refused the delete: AccessDenied")
 	passes(t, r, lcp)

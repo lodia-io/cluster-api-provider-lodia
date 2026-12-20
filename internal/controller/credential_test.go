@@ -6,7 +6,6 @@ package controller_test
 import (
 	"context"
 	"errors"
-	"fmt"
 	"testing"
 
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
@@ -21,21 +20,6 @@ import (
 	"go.lodia.io/cluster-api-provider-lodia/api/v1alpha1"
 )
 
-func providersCredential(t *testing.T, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane) error {
-	t.Helper()
-	credential := credentialOf(cluster)
-	if err := k8s.Get(t.Context(), client.ObjectKeyFromObject(credential), credential); err != nil {
-		return err
-	}
-	if credential.Spec == nil || credential.Spec.Access != lodiav1alpha1.ComponentAccessClusterAdmin {
-		return fmt.Errorf("spec %+v", credential.Spec)
-	}
-	if credential.Labels[clusterv1.ClusterNameLabel] != cluster.Name || !metav1.IsControlledBy(credential, lcp) || !blocksOwnerDeletion(credential) {
-		return fmt.Errorf("labels %v, owners %v", credential.Labels, credential.OwnerReferences)
-	}
-	return nil
-}
-
 func TestThePassThatMakesTheControlPlaneMakesTheCredential(t *testing.T) {
 	cluster, lcp := create(t, namespace(t), "together")
 	r := direct(t, interceptor.Funcs{})
@@ -44,8 +28,13 @@ func TestThePassThatMakesTheControlPlaneMakesTheCredential(t *testing.T) {
 
 	passes(t, r, lcp)
 	get(t, controlPlaneOf(cluster))
-	if err := providersCredential(t, cluster, lcp); err != nil {
-		t.Error(err)
+	credential := credentialOf(cluster)
+	get(t, credential)
+	if credential.Spec == nil || credential.Spec.Access != lodiav1alpha1.ComponentAccessClusterAdmin {
+		t.Errorf("spec %+v", credential.Spec)
+	}
+	if credential.Labels[clusterv1.ClusterNameLabel] != cluster.Name || !metav1.IsControlledBy(credential, lcp) || !blocksOwnerDeletion(credential) {
+		t.Errorf("labels %v, owners %v", credential.Labels, credential.OwnerReferences)
 	}
 }
 

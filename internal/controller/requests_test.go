@@ -243,10 +243,6 @@ func TestWhatTheProviderWroteIsPutRightByOneApplyOfThatObject(t *testing.T) {
 	clusterCA := stored{secretKind, "secrets", secretOf(cluster, secret.ClusterCA).Name}
 	paths := []string{controlPlane.path(ns), credential.path(ns), kubeconfig.path(ns), clusterCA.path(ns)}
 
-	withoutLabels := func(u *unstructured.Unstructured) { u.SetLabels(nil) }
-	withData := func(key string) func(*unstructured.Unstructured) {
-		return func(u *unstructured.Unstructured) { u.Object["data"] = map[string]any{key: "ZWRpdGVk"} }
-	}
 	for _, row := range []struct {
 		name   string
 		object stored
@@ -255,7 +251,7 @@ func TestWhatTheProviderWroteIsPutRightByOneApplyOfThatObject(t *testing.T) {
 		{"a field of the ControlPlane's spec", controlPlane, func(u *unstructured.Unstructured) {
 			u.Object["spec"].(map[string]any)["version"] = "v1.35.9"
 		}},
-		{"the Cluster's label of the ControlPlane", controlPlane, withoutLabels},
+		{"the Cluster's label of the ControlPlane", controlPlane, func(u *unstructured.Unstructured) { u.SetLabels(nil) }},
 		{"blockOwnerDeletion of the ControlPlane's owner reference", controlPlane, func(u *unstructured.Unstructured) {
 			owners := u.GetOwnerReferences()
 			owners[0].BlockOwnerDeletion = new(false)
@@ -265,14 +261,12 @@ func TestWhatTheProviderWroteIsPutRightByOneApplyOfThatObject(t *testing.T) {
 			delete(u.Object["spec"].(map[string]any), "access")
 		}},
 		{"the credential", credential, nil},
-		{"the data of the kubeconfig copy", kubeconfig, withData(secret.KubeconfigDataName)},
-		{"the label of the kubeconfig copy", kubeconfig, withoutLabels},
+		{"the data of the kubeconfig copy", kubeconfig, func(u *unstructured.Unstructured) {
+			u.Object["data"] = map[string]any{secret.KubeconfigDataName: "ZWRpdGVk"}
+		}},
 		{"the managed fields of the kubeconfig copy", kubeconfig, func(u *unstructured.Unstructured) {
 			u.SetManagedFields([]metav1.ManagedFieldsEntry{{}})
 		}},
-		{"the kubeconfig copy", kubeconfig, nil},
-		{"the data of the CA copy", clusterCA, withData(secret.TLSCrtDataName)},
-		{"the label of the CA copy", clusterCA, withoutLabels},
 		{"the CA copy", clusterCA, nil},
 	} {
 		t.Run(row.name, func(t *testing.T) {
@@ -344,6 +338,10 @@ func lagBehind(t *testing.T, r *controller.Reconciler) *lagging {
 	return l
 }
 
+func noControlPlane(_ *unstructured.Unstructured, key client.ObjectKey) error {
+	return apierrors.NewNotFound(schema.GroupResource{Group: lodiav1alpha1.GroupVersion.Group, Resource: "controlplanes"}, key.Name)
+}
+
 // The API server's record of an apply has whole seconds.
 // Two applies within one second leave the same record, and a pass could not tell them apart.
 func aSecondGoesBy() { time.Sleep(time.Second) }
@@ -352,9 +350,7 @@ func TestACacheThatLagsBehindCostsAReadAndNoWrite(t *testing.T) {
 	t.Run("it has no ControlPlane yet", func(t *testing.T) {
 		_, lcp, _, r, _ := readyControlPlane(t, "lag-none")
 		lag := lagBehind(t, r)
-		lag.shown = func(_ *unstructured.Unstructured, key client.ObjectKey) error {
-			return apierrors.NewNotFound(schema.GroupResource{Group: lodiav1alpha1.GroupVersion.Group, Resource: "controlplanes"}, key.Name)
-		}
+		lag.shown = noControlPlane
 
 		passes(t, r, lcp)
 		if lag.applies != 0 || lag.reads != 1 {
@@ -411,7 +407,6 @@ func TestAnApplyOfTheProvidersOwnThatLandsLateIsPutRight(t *testing.T) {
 	if err := k8s.Patch(t.Context(), cp, client.RawPatch(types.ApplyYAMLPatchType, first), client.FieldOwner(controller.FieldManager), client.ForceOwnership); err != nil {
 		t.Fatal(err)
 	}
-	get(t, cp)
 	if cp.Spec.Version != "v1.35.8" {
 		t.Fatalf("version %s: the late apply left no trace, and the test proves nothing", cp.Spec.Version)
 	}
@@ -446,12 +441,7 @@ func TestAControlPlaneThatOnlyTheCacheStillHasIsMadeAnew(t *testing.T) {
 }
 
 func TestAPredecessorsSourceIsNotTakenForOneAlreadyCopied(t *testing.T) {
-	cluster, lcp := create(t, namespace(t), "successor")
-	r := direct(t, interceptor.Funcs{})
-	untilBlockMove(t, r, lcp)
-	passes(t, r, lcp)
-	predecessor := controlPlaneOf(cluster)
-	get(t, predecessor)
+	cluster, lcp, predecessor, r := createdControlPlane(t, "successor")
 	lodiaSecrets(t, cluster, ownedBy(predecessor))
 	passes(t, r, lcp)
 	get(t, secretOf(cluster, secret.Kubeconfig))

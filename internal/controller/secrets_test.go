@@ -87,21 +87,7 @@ func TestATransientReadOfASourceSecretIsReturned(t *testing.T) {
 }
 
 func TestARenewedSourceReachesBothCopiesWithoutAResync(t *testing.T) {
-	ns := namespace(t)
-	startManager(t, ns)
-	cluster, lcp := create(t, ns, "renew")
-	cp := controlPlaneOf(cluster)
-	eventually(t, func() error { return k8s.Get(t.Context(), client.ObjectKeyFromObject(cp), cp) })
-	setReady(t, cp)
-	lodiaSecrets(t, cluster, ownedBy(cp))
-	eventually(t, func() error {
-		get(t, lcp)
-		if i := lcp.Status.Initialization.ControlPlaneInitialized; i == nil || !*i {
-			return errors.New("not initialized")
-		}
-		return nil
-	})
-	settled(t, lcp)
+	cluster, _, _, _ := settledCluster(t, "renew")
 
 	source := credentialSecretOf(cluster)
 	get(t, source)
