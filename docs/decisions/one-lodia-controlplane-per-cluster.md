@@ -31,5 +31,5 @@ Decided 2026-10-26.
 
 ## Code
 
-- `internal/controller/lodiacontrolplane.go` — `applyControlPlane`, held by `contract_test.go`.
+- `internal/controller/lodiacontrolplane.go` — `controlPlaneSpec` and `reconcileNormal`, held by `contract_test.go`.
 - `api/v1alpha1/crd_test.go` — the spec is Lodia's but for the network and the pause, and the template's is the spec's.
