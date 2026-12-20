@@ -467,22 +467,10 @@ func TestAPredecessorsSourceIsNotTakenForOneAlreadyCopied(t *testing.T) {
 		t.Fatal("no ControlPlane was made after the predecessor")
 	}
 	setReady(t, successor)
-	reads := 0
-	r.APIReader = direct(t, interceptor.Funcs{
-		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-			if _, ok := obj.(*corev1.Secret); ok && key.Name == credentialSecretOf(cluster).Name {
-				reads++
-			}
-			return c.Get(ctx, key, obj, opts...)
-		},
-	}).APIReader
 
 	passes(t, r, lcp)
 	get(t, lcp)
 	if i := lcp.Status.Initialization.ControlPlaneInitialized; i != nil {
 		t.Errorf("initialized from the Secrets of a predecessor: %+v", lcp.Status)
-	}
-	if reads == 0 {
-		t.Error("the source was not read past the cache")
 	}
 }

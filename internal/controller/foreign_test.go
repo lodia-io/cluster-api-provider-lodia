@@ -4,6 +4,7 @@
 package controller_test
 
 import (
+	"context"
 	"fmt"
 	"testing"
 
@@ -209,6 +210,20 @@ func TestAPredecessorsSecretsAreNotCopied(t *testing.T) {
 		}
 	}
 	lodiaSecrets(t, cluster, ownedBy(cp))
+	live := r.APIReader
+	r.APIReader = direct(t, interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			err := c.Get(ctx, key, obj, opts...)
+			if source, ok := obj.(*corev1.Secret); ok {
+				source.OwnerReferences = predecessor
+			}
+			return err
+		},
+	}).APIReader
+	passes(t, r, lcp)
+	absent(t, secretOf(cluster, secret.Kubeconfig), secretOf(cluster, secret.ClusterCA))
+
+	r.APIReader = live
 	passes(t, r, lcp)
 	get(t, secretOf(cluster, secret.Kubeconfig))
 	get(t, secretOf(cluster, secret.ClusterCA))

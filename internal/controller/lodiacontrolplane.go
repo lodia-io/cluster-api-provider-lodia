@@ -473,10 +473,10 @@ func (r *Reconciler) applyCredential(ctx context.Context, cluster *clusterv1.Clu
 // copySecrets says whether both Secrets of Cluster API's contract repeat the credential's.
 func (r *Reconciler) copySecrets(ctx context.Context, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, cp *unstructured.Unstructured) (bool, error) {
 	issued := metadata(secretKind, cluster.Namespace, lodiav1alpha1.ComponentCredentialSecretName(credentialName(cluster.Name)))
-	if err := r.Get(ctx, client.ObjectKeyFromObject(issued), issued); err != nil {
+	// A predecessor's Secret may still await the garbage collector.
+	if err := r.Get(ctx, client.ObjectKeyFromObject(issued), issued); err != nil || !metav1.IsControlledBy(issued, cp) {
 		return false, client.IgnoreNotFound(err)
 	}
-	from := fmt.Sprintf("%s/%s", cp.GetUID(), issued.ResourceVersion)
 	var source *corev1.Secret
 	var errs []error
 	for _, c := range []struct {
@@ -487,18 +487,17 @@ func (r *Reconciler) copySecrets(ctx context.Context, cluster *clusterv1.Cluster
 		{secret.ClusterCA, secret.TLSCrtDataName, lodiav1alpha1.CACertKey},
 	} {
 		copied := metadata(secretKind, cluster.Namespace, secret.Name(cluster.Name, c.to))
-		if settled, err := r.current(ctx, lcp, copied, from); err != nil || settled {
+		if settled, err := r.current(ctx, lcp, copied, issued.ResourceVersion); err != nil || settled {
 			errs = append(errs, err)
 			continue
 		}
 		if source == nil {
 			source = &corev1.Secret{}
-			// A predecessor's Secret may still await the garbage collector.
 			if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(issued), source); err != nil || !metav1.IsControlledBy(source, cp) {
 				return false, errors.Join(append(errs, client.IgnoreNotFound(err))...)
 			}
 		}
-		_, err := r.apply(ctx, cluster, lcp, copied, from, map[string]any{
+		_, err := r.apply(ctx, cluster, lcp, copied, source.ResourceVersion, map[string]any{
 			"type": string(clusterv1.ClusterSecretType),
 			"data": map[string]any{c.toKey: base64.StdEncoding.EncodeToString(source.Data[c.fromKey])},
 		})
