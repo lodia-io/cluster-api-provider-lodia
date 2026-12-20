@@ -7,6 +7,7 @@ Decided 2026-12-20.
 - **What the provider writes is watched:** the `ControlPlane`, the `ComponentCredential` and both copies, and so is the Secret that the copies come from.
 - **An object is applied when its input has changed, or when it is no longer as the provider's last apply left it.**
   The provider remembers the input of that apply, and the API server's record of it in `managedFields`.
+  One that is being deleted is not applied at all.
 - **The cache is believed only where it shows that nothing is to be written.**
   Before a write, the object is read past the cache.
 - **The cache keeps what a pass reads:** of `managedFields` the provider's own entry, and of a Secret the metadata without labels and annotations.
@@ -19,7 +20,7 @@ Decided 2026-12-20.
 - A field that somebody changes or removes leaves the record of whoever applied it ([update.go](https://github.com/kubernetes-sigs/structured-merge-diff/blob/v6.4.2/merge/update.go#L131-L151)).
   So one comparison covers a spec, a label, an owner reference, and the data of a Secret that the cache does not have.
 - The record also has the time of the apply, which shows an older one of the provider's own that lands late.
-- A cache that lags behind then costs a read, and never a wrong write.
+- A cache that lags behind then costs a read, or an apply that changes nothing, and never a wrong write.
 
 ## Rejected
 
@@ -30,7 +31,7 @@ Decided 2026-12-20.
 
 ## Consequences
 
-- A provider that starts remembers nothing, so its first pass applies each object once.
+- A provider that starts remembers nothing, so its first pass applies each object once, unless it is being deleted.
 - A copy that somebody changes or deletes is put right at once.
 - The memory of the provider grows with the number of Secrets that it may watch.
 - That time has whole seconds, so an older apply that lands in the same second as the newer one is not noticed.
