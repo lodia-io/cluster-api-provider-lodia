@@ -125,11 +125,11 @@ func TestARenewedSourceReachesBothCopiesWithoutAResync(t *testing.T) {
 	})
 }
 
-func TestTheCacheHoldsNoDataOfASecret(t *testing.T) {
+func TestTheCacheHoldsOnlyWhatAPassReadsOfASecret(t *testing.T) {
 	ns := namespace(t)
 	mgr := startManager(t, ns)
 	kept := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{
-		Namespace: ns, Name: "kept",
+		Namespace: ns, Name: "kept", Labels: map[string]string{"example.com/team": "ops"},
 		Annotations: map[string]string{corev1.LastAppliedConfigAnnotation: `{"data":{"password":"c2VjcmV0"}}`},
 	}}
 	if err := k8s.Create(t.Context(), kept); err != nil {
@@ -138,8 +138,8 @@ func TestTheCacheHoldsNoDataOfASecret(t *testing.T) {
 
 	cached := &metav1.PartialObjectMetadata{TypeMeta: metav1.TypeMeta{APIVersion: "v1", Kind: "Secret"}}
 	eventually(t, func() error { return mgr.GetCache().Get(t.Context(), client.ObjectKeyFromObject(kept), cached) })
-	if len(cached.Annotations) != 0 {
-		t.Errorf("the cached Secret has the annotations %v", cached.Annotations)
+	if len(cached.Labels)+len(cached.Annotations)+len(cached.ManagedFields) != 0 {
+		t.Errorf("the cached Secret has the labels %v, the annotations %v and the managed fields %v", cached.Labels, cached.Annotations, cached.ManagedFields)
 	}
 	var notCached *cache.ErrResourceNotCached
 	if err := mgr.GetCache().Get(t.Context(), client.ObjectKeyFromObject(kept), &corev1.Secret{}); !errors.As(err, &notCached) {

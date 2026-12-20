@@ -9,7 +9,8 @@ Decided 2026-12-20.
   The provider remembers the input of that apply, and the API server's record of it in `managedFields`.
 - **The cache is believed only where it shows that nothing is to be written.**
   Before a write, the object is read past the cache.
-- Of Secrets the cache has only the metadata, and no annotations, since kubectl keeps the data of a Secret in one.
+- **The cache keeps what a pass reads:** of `managedFields` the provider's own entry, and of a Secret the metadata without labels and annotations.
+  kubectl keeps the data of a Secret in an annotation.
 
 ## Why
 

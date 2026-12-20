@@ -117,11 +117,7 @@ type Config struct {
 }
 
 func ManagerOptions(c Config) (ctrl.Options, error) {
-	cacheOptions := cache.Options{ByObject: map[client.Object]cache.ByObject{
-		&corev1.Secret{}: {Transform: withoutAnnotations},
-	}}
-	cacheOptions.SyncPeriod = &c.SyncPeriod
-	cacheOptions.ReaderFailOnMissingInformer = true
+	cacheOptions := cache.Options{DefaultTransform: trimmed, SyncPeriod: &c.SyncPeriod, ReaderFailOnMissingInformer: true}
 	if c.Namespace != "" {
 		cacheOptions.DefaultNamespaces = map[string]cache.Config{c.Namespace: {}}
 	}
@@ -144,12 +140,19 @@ func ManagerOptions(c Config) (ctrl.Options, error) {
 	}, nil
 }
 
-// The cache has the metadata of every Secret, and kubectl keeps the data of one that it applied in an annotation:
+// The cache keeps what a pass reads: of managedFields the provider's own entry, and no labels and annotations where it has only the metadata.
+// kubectl keeps the data of a Secret that it applied in an annotation:
 // https://github.com/kubernetes/api/blob/v0.37.3/core/v1/annotation_key_constants.go
-func withoutAnnotations(o any) (any, error) {
+func trimmed(o any) (any, error) {
 	if m, ok := o.(*metav1.PartialObjectMetadata); ok {
-		m.Annotations = nil
+		m.Labels, m.Annotations = nil, nil
 	}
+	obj := o.(client.Object)
+	var own []metav1.ManagedFieldsEntry
+	if record := recordOf(obj); record.Manager != "" {
+		own = append(own, record)
+	}
+	obj.SetManagedFields(own)
 	return o, nil
 }
 
