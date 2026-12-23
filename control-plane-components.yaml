@@ -1923,7 +1923,7 @@ spec:
                   description: |-
                     conditions are Available, Ready, Deleting and Paused.
                     Available is Lodia's Reachable: the API server answers, konnectivity too, and behind a Gateway the tunnel.
-                    Ready is Lodia's Ready, or what stops the provider, or what Lodia's Progressing wants the owner to fix.
+                    Ready is Lodia's Ready, what stops the provider, a wrong endpoint in the Cluster, or what Lodia's Progressing wants the owner to fix.
                     During a deletion, Available and Ready are False, and Deleting says what it waits for.
                   items:
                     description: Condition contains details for one aspect of the
@@ -4260,7 +4260,7 @@ spec:
             - --leader-elect
             - --diagnostics-address=${CAPI_DIAGNOSTICS_ADDRESS:=:8443}
             - --insecure-diagnostics=${CAPI_INSECURE_DIAGNOSTICS:=false}
-          image: ghcr.io/lodia-io/cluster-api-provider-lodia:v0.0.0-20261220215219-6f5d4e181fe6@sha256:6991cd7f79e9f58056001df1b5c774d38d4a0179d1e77125b37398841cce7a76
+          image: ghcr.io/lodia-io/cluster-api-provider-lodia:v0.0.0-20261223182210-e6199d319484@sha256:0674365bd7fbc00a6a641bfee117f21600509e412ea258103001553d8174a331
           livenessProbe:
             httpGet:
               path: /healthz
