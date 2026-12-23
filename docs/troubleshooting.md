@@ -72,6 +72,9 @@ Otherwise it takes two steps:
     Those that come in their place join.
     What was on the disks of the old ones is lost.
 
+That is not enough if two or more nodes were cut off.
+Lodia then [stops the controller manager](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/concepts/silent-nodes.md), so their machines still look ready, and no new node joins until that ends.
+
 ## Ready is true, but the Cluster is not initialized
 
 Cluster API's kubeconfig is not there yet.
