@@ -50,7 +50,7 @@ If the address of the API has changed, the nodes that had joined are cut off as 
 This happens when a load balancer is made again, or when the node behind a `nodePort` goes.
 A load balancer that gets its old address back mends all of it.
 
-Otherwise it takes two steps:
+Otherwise replace the machines that call the wrong address:
 
 1. Write the address at which the API answers into the `Cluster`:
 
@@ -62,7 +62,16 @@ Otherwise it takes two steps:
     `Ready` stops saying so at once.
     The infrastructure's object may keep the wrong address, since Cluster API does not read it again.
 
-2. Delete the machines that are not ready, since each keeps the address that it was made with:
+2. If two or more nodes had joined, let the controller manager go on.
+    Lodia [stops it](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/concepts/silent-nodes.md) while most nodes are silent, and without it no machine looks broken and no new node joins:
+
+    ```sh
+    kubectl -n demo patch lodiacontrolplane demo --type merge -p \
+    '{"spec":{"health":{"holdControllerManager":false}}}'
+    ```
+
+3. Delete the machines that are not ready, since each keeps the address that it was made with.
+    One that was cut off is shown so after a minute or two:
 
     ```sh
     kubectl -n demo get machines
@@ -72,8 +81,8 @@ Otherwise it takes two steps:
     Those that come in their place join.
     What was on the disks of the old ones is lost.
 
-That is not enough if two or more nodes were cut off.
-Lodia then [stops the controller manager](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/concepts/silent-nodes.md), so their machines still look ready, and no new node joins until that ends.
+4. If you did step 2, set `holdControllerManager` back to `true` once the new nodes are there.
+    Until then the next broken link moves every pod.
 
 ## Ready is true, but the Cluster is not initialized
 
