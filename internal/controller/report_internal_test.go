@@ -339,9 +339,10 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 		},
 		{name: "the Cluster has a host without a port", cluster: clusterv1.APIEndpoint{Host: another.Host}, status: serving, copied: true, want: over(answering, initialized, mirroredReady)},
 		{
-			name:    "Lodia has no endpoint yet",
+			name:    "Lodia has no endpoint yet, though the owner wrote one into the LodiaControlPlane",
+			before:  &v1alpha1.LodiaControlPlane{Spec: v1alpha1.LodiaControlPlaneSpec{ControlPlaneEndpoint: answering}},
 			cluster: another, status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{ready(2), reachable(2)}}, copied: true,
-			want: reported{Initialized: initialized, Ready: mirroredReady, Available: reached},
+			want: reported{Endpoint: answering, Initialized: initialized, Ready: mirroredReady, Available: reached},
 		},
 		{
 			name:    "a name of certSANs, in other letters and on another port, is the owner's own",

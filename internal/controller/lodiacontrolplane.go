@@ -522,8 +522,9 @@ func report(cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, u *unst
 	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.Object, cp); err != nil {
 		return err
 	}
-	if e := cp.Status.Endpoint; e != (lodiav1alpha1.EndpointStatus{}) {
-		lcp.Spec.ControlPlaneEndpoint = clusterv1.APIEndpoint{Host: e.APIServer.Host, Port: e.APIServer.Port}
+	answers := clusterv1.APIEndpoint{Host: cp.Status.Endpoint.APIServer.Host, Port: cp.Status.Endpoint.APIServer.Port}
+	if cp.Status.Endpoint != (lodiav1alpha1.EndpointStatus{}) {
+		lcp.Spec.ControlPlaneEndpoint = answers
 	}
 	if secretsCopied && meta.IsStatusConditionTrue(cp.Status.Conditions, lodiav1alpha1.ConditionReady) {
 		lcp.Status.Initialization.ControlPlaneInitialized = new(true)
@@ -540,10 +541,10 @@ func report(cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, u *unst
 	if ready != nil && ready.ObservedGeneration == cp.Generation && ready.Status == metav1.ConditionFalse && !strings.HasPrefix(ready.Reason, awaited) {
 		return conditions.SetMirrorConditionFromUnstructured(u, lcp, lodiav1alpha1.ConditionReady)
 	}
-	if callsElsewhere(cluster, lcp) {
+	if callsElsewhere(cluster, lcp, answers) {
 		conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionFalse, Reason: v1alpha1.EndpointMismatchReason,
 			Message: fmt.Sprintf("spec.controlPlaneEndpoint of Cluster %s is %s, and the API answers at %s: new nodes call the wrong address",
-				cluster.Name, cluster.Spec.ControlPlaneEndpoint, lcp.Spec.ControlPlaneEndpoint)})
+				cluster.Name, cluster.Spec.ControlPlaneEndpoint, answers)})
 		return nil
 	}
 	if p := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionProgressing); p != nil && p.ObservedGeneration == cp.Generation &&
@@ -561,8 +562,8 @@ func report(cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, u *unst
 }
 
 // callsElsewhere says whether new nodes, which call the Cluster's endpoint, miss the API server.
-func callsElsewhere(cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane) bool {
-	told, answers := cluster.Spec.ControlPlaneEndpoint, lcp.Spec.ControlPlaneEndpoint
+func callsElsewhere(cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, answers clusterv1.APIEndpoint) bool {
+	told := cluster.Spec.ControlPlaneEndpoint
 	if !told.IsValid() || !answers.IsValid() {
 		return false
 	}
