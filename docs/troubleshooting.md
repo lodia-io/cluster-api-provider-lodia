@@ -81,6 +81,8 @@ Otherwise replace the machines that call the wrong address:
     Those that come in their place join.
     What was on the disks of the old ones is lost.
 
+    A MachinePool keeps the wrong address in the one `KubeadmConfig` of its instances: give it a new one before you replace them.
+
 4. If you did step 2, set `holdControllerManager` back to `true` once the new nodes are there.
     Until then the next broken link moves every pod.
 

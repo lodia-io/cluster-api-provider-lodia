@@ -50,6 +50,8 @@ Decided 2026-10-26, what `Ready` names on 2026-11-29, and `EndpointMismatch` on 
 - If Lodia gets another reason that the owner has to fix, `ownerFixes` needs it.
 - A `KubeadmConfig` may [name an address of its own](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L1331-L1342), which the provider does not read.
   `Ready` then says `EndpointMismatch` although nodes join, until the `Cluster` has the right address, too.
+- The instances of a MachinePool share [one `KubeadmConfig`](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machinepool/machinepool_controller_phases.go#L246-L247), which keeps the address that it was made with.
+  Once the `Cluster` has the right one, `Ready` is true, and the pool's new instances still call the wrong one.
 - A `Cluster` that names the API server's Service gets `EndpointMismatch` although its nodes join, unless `certSANs` names it.
 - A ClusterClass must not set [what stands for replicas](../cluster-class.md#what-to-leave-out).
 
