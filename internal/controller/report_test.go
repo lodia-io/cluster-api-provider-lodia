@@ -198,6 +198,31 @@ func TestARefusedEditOverATenantThatServesIsNamedInReadyUntilItEnds(t *testing.T
 	mirrored(t, condition(lcp, clusterv1.ReadyCondition), meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReady))
 }
 
+func TestAnotherAddressInTheClusterIsSaidInReadyUntilItIsPutRight(t *testing.T) {
+	cluster, lcp, _, _ := settledCluster(t, "elsewhere")
+	names := func(port int32) {
+		t.Helper()
+		before := cluster.DeepCopy()
+		cluster.Spec.ControlPlaneEndpoint = clusterv1.APIEndpoint{Host: "203.0.113.10", Port: port}
+		if err := k8s.Patch(t.Context(), cluster, client.MergeFrom(before)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	says := func(status metav1.ConditionStatus, reason, message string) {
+		t.Helper()
+		eventually(t, func() error {
+			get(t, lcp)
+			return ready(lcp, status, reason, message)
+		})
+	}
+
+	names(6443)
+	says(metav1.ConditionFalse, v1alpha1.EndpointMismatchReason, "is 203.0.113.10:6443, and the API answers at 203.0.113.10:31443:")
+
+	names(31443)
+	says(metav1.ConditionTrue, lodiav1alpha1.ReasonReady, "")
+}
+
 func TestADeletingControlPlanesDeletingIsMirroredOverTheFailureBeforeTheDelete(t *testing.T) {
 	_, lcp, cp, r, _ := readyControlPlane(t, "deleting-failed")
 	before := cp.DeepCopy()

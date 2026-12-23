@@ -39,14 +39,28 @@ kubectl -n demo describe machineset,machine
 | no Machine, and `version skew policy` | The workers have another minor version. [Set the control plane's](upgrade-kubernetes.md). |
 | a Machine without bootstrap data, and `missing key data` in the log of the kubeadm bootstrap provider | Cluster API is older than [v1.15.0](install.md). |
 | the same, and `lodiacontrolplanes` is `forbidden` there | That provider has another ServiceAccount than [the variables](install.md#variables) say. |
-| a machine runs, but no Node comes | Log in and read `journalctl -u kubelet`. If you approve kubelet certificates [yourself](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/operate/kubelet-certificates.md), see that the approver works. |
+| a machine runs, but no Node comes | If `Ready` of the `LodiaControlPlane` says `EndpointMismatch`, [new nodes call the wrong address](#new-nodes-call-the-wrong-address). Otherwise log in and read `journalctl -u kubelet`. If you approve kubelet certificates [yourself](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/operate/kubelet-certificates.md), see that the approver works. |
 
-## New nodes call an old address
+## New nodes call the wrong address
 
-The address of the API changed, but Cluster API copied it [only once](create.md#choose-an-address-that-stays).
+`Ready` says `EndpointMismatch`, and names the address that the `Cluster` has and the one at which the API answers.
+Cluster API takes an address into the `Cluster` [only once](create.md#choose-an-address-that-stays), so this does not end by itself.
+
+**If no node has joined yet**, the `Cluster` took a wrong address from the infrastructure's object.
+Write the right one [into that object](create.md#write-the-address-into-the-infrastructures-object) and into the `Cluster`.
+Then delete the machines, since those that are there keep the wrong one:
+
+```sh
+kubectl -n demo patch cluster demo --type merge -p \
+'{"spec":{"controlPlaneEndpoint":{"host":"203.0.113.40","port":443}}}'
+kubectl -n demo delete machines -l cluster.x-k8s.io/cluster-name=demo
+```
+
+`Ready` stops saying so at once, and the machines that come in their place join.
+
+**If nodes had joined before**, the address of the API changed.
 This happens when a load balancer is made again, or when the node behind a `nodePort` goes.
-
-The nodes that had joined before are cut off as well.
+Those nodes are cut off as well.
 Give the load balancer its old address back, or [replace the cluster](move.md#start-from-a-backup) by one with an address that you name.
 
 ## Ready is true, but the Cluster is not initialized

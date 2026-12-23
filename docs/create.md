@@ -30,7 +30,7 @@ spec:
 
 The rest of `spec` is that of Lodia's `ControlPlane`, under the same names: see [Fields](reference/fields.md#the-spec).
 To let an infrastructure provider make the machines, add its object as `infrastructureRef`.
-That object must leave its own endpoint empty, because the endpoint is Lodia's.
+That object needs [the address of the API](#write-the-address-into-the-infrastructures-object), too.
 Without such an object the cluster works, but Cluster API [never calls](reference/contract.md#what-happens-in-order) the `Cluster` `Available`.
 
 Apply it and wait:
@@ -63,12 +63,31 @@ These cannot change later:
 
 ## Choose an address that stays
 
-Cluster API copies the address of the API once, when the cluster is first ready.
+Cluster API takes the address of the API into the `Cluster` only once.
 If the address changes after that, new nodes still get the old one.
 
 - Behind a load balancer, [name both addresses yourself](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/install/addresses.md), in `endpoint.loadBalancer.host` and `endpoint.loadBalancer.konnectivity.host`.
 - `nodePort` gives the address of one node, and goes with that node.
   Use it only to try things out.
+
+## Write the address into the infrastructure's object
+
+If the `Cluster` has an `infrastructureRef`, write the address of the API into that object when you create it:
+
+```yaml
+spec:
+  controlPlaneEndpoint:
+    host: 203.0.113.40
+    port: 443
+```
+
+- Behind a load balancer it is `endpoint.loadBalancer.host`, with port 443.
+- Behind a Gateway it is `endpoint.gateway.hostnames.apiServer`, with the port of the listener.
+- A `nodePort`, or a load balancer without a `host`, has none beforehand.
+  Take it from `spec.controlPlaneEndpoint` of the `LodiaControlPlane` once it is there, and [set it afterwards](troubleshooting.md#new-nodes-call-the-wrong-address).
+
+Without it an infrastructure provider may make up an address or wait for one, and the `Cluster` takes the first that it gets.
+If that is not the address of the API, `Ready` of the `LodiaControlPlane` says [`EndpointMismatch`](reference/conditions.md#ready).
 
 ## Add workers
 
