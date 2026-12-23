@@ -37,6 +37,7 @@ The template has every field of a `LodiaControlPlane` but three:
 
 What differs from cluster to cluster comes from [variables and patches](https://cluster-api.sigs.k8s.io/user/guide/configuration/cluster-class/write-clusterclass) of the class.
 That is mostly the endpoint: its hostnames, or both hosts of a load balancer with the annotations that ask for them.
+The template of the infrastructure needs [the same address](create.md#write-the-address-into-the-infrastructures-object), so patch both from one variable.
 
 ## What to leave out
 

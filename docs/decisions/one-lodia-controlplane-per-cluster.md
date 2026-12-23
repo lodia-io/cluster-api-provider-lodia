@@ -23,11 +23,16 @@ Decided 2026-10-26.
 
 - **Naming the `ControlPlane` after the `LodiaControlPlane`:** a ClusterClass gives that one a random name.
 - **Writing the endpoint into the infrastructure's object**, as [Kamaji's provider](https://github.com/clastix/cluster-api-control-plane-provider-kamaji/blob/v0.21.0/controllers/kamajicontrolplane_controller_cluster_patch.go#L104-L151) does: that object belongs to the infrastructure provider.
+  This one would also need the right to patch every kind of them.
 
 ## Consequences
 
 - The `Cluster` has to have a name that Lodia takes, of 32 characters at most.
-- An infrastructure provider that sets an endpoint of its own does not fit: the `Cluster` would take that one first.
+- The owner writes the address of the API [into the infrastructure's object](../create.md#write-the-address-into-the-infrastructures-object), too.
+  Left without one, an infrastructure provider may [make one up](https://github.com/kubernetes-sigs/cluster-api-provider-kubevirt/blob/v0.11.2/controllers/kubevirtcluster_controller.go#L176-L210).
+  The `Cluster` takes the first valid one, [the infrastructure's](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_phases.go#L217-L228) before [the control plane's](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_phases.go#L330-L341), and never looks again.
+  The infrastructure provider may [refuse a change of its endpoint](https://github.com/kubernetes-sigs/cluster-api-provider-openstack/blob/f30ff5f0c8269fc4b932f67304477eb8d29fead5/pkg/webhooks/openstackcluster_webhook.go#L128-L135), so a wrong address is put right in the `Cluster`.
+- If the `Cluster` has another address than Lodia's, [`Ready` says so](status-mirrors-lodia.md).
 
 ## Code
 

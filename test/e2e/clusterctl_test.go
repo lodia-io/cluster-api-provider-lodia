@@ -17,12 +17,17 @@ import (
 
 	appsv1 "k8s.io/api/apps/v1"
 	authorizationv1 "k8s.io/api/authorization/v1"
+	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/wait"
 	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
 	"k8s.io/apiserver/pkg/authentication/serviceaccount"
 	"k8s.io/apiserver/pkg/authentication/user"
 	"k8s.io/client-go/rest"
+	"k8s.io/utils/ptr"
 	clusterctlv1 "sigs.k8s.io/cluster-api/cmd/clusterctl/api/v1alpha3"
 	clusterctl "sigs.k8s.io/cluster-api/cmd/clusterctl/client"
 	"sigs.k8s.io/cluster-api/cmd/clusterctl/client/config"
@@ -33,6 +38,7 @@ import (
 	"sigs.k8s.io/e2e-framework/pkg/envconf"
 	"sigs.k8s.io/yaml"
 
+	"go.lodia.io/cluster-api-provider-lodia/api/v1alpha1"
 	"go.lodia.io/cluster-api-provider-lodia/test/clusterctlproxy"
 	"go.lodia.io/cluster-api-provider-lodia/test/pin"
 )
@@ -176,6 +182,34 @@ func requireOnlyGet(ctx context.Context, c client.Client, deployment *appsv1.Dep
 		}
 	}
 	return errors.Join(errs...)
+}
+
+func actingAs(cfg *rest.Config, deployment *appsv1.Deployment) *rest.Config {
+	acting := rest.CopyConfig(cfg)
+	acting.Impersonate.UserName = serviceaccount.MakeUsername(deployment.Namespace, deployment.Spec.Template.Spec.ServiceAccountName)
+	return acting
+}
+
+// OwnerReferencesPermissionEnforcement learns the kinds anew only every 30 seconds, and refuses an owner whose CRD is newer than that.
+// It never looks for the kind when the writer may update every finalizer, so c has to act as the provider.
+// https://github.com/kubernetes/kubernetes/blob/v1.37.0/plugin/pkg/admission/gc/gc_admission.go#L134-L142
+// https://github.com/kubernetes/kubernetes/blob/v1.37.0/staging/src/k8s.io/apiserver/pkg/server/options/admission.go#L156-L165
+func waitForTheOwnersKind(ctx context.Context, c client.Client, interval time.Duration) error {
+	owner := metav1.NewControllerRef(&metav1.ObjectMeta{Name: "probe", UID: "probe"}, v1alpha1.GroupVersion.WithKind("LodiaControlPlane"))
+	owned := &corev1.Secret{ObjectMeta: metav1.ObjectMeta{Namespace: providerNamespace, Name: "probe", OwnerReferences: []metav1.OwnerReference{*owner}}}
+	var unknown error
+	err := wait.PollUntilContextCancel(ctx, interval, true, func(ctx context.Context) (bool, error) {
+		err := c.Create(ctx, owned, client.DryRunAll)
+		if apierrors.IsForbidden(err) && strings.Contains(err.Error(), "cannot find RESTMapping") {
+			unknown = err
+			return false, nil
+		}
+		return err == nil, err
+	})
+	if wait.Interrupted(err) {
+		return errors.Join(err, unknown)
+	}
+	return err
 }
 
 const clusterctlConfigFile = "clusterctl-config.yaml"
@@ -407,6 +441,74 @@ func TestTheReviewNamesTheUserAndTheGroupsOfTheInstalledServiceAccount(t *testin
 	}
 	if review.Spec.ResourceAttributes.Verb != "get" || review.Spec.ResourceAttributes.Namespace != namespace {
 		t.Errorf("the attributes are %+v", review.Spec.ResourceAttributes)
+	}
+}
+
+func TestTheConfigThatActsAsADeploymentNamesItsServiceAccount(t *testing.T) {
+	admin := &rest.Config{Host: "https://never-asked.invalid"}
+	if got := actingAs(admin, bootstrapDeployment()); got.Host != admin.Host || got.Impersonate.UserName != "system:serviceaccount:bootstrap-system:bootstrap-manager" {
+		t.Errorf("the config is for %s and acts as %q", got.Host, got.Impersonate.UserName)
+	}
+	if admin.Impersonate.UserName != "" {
+		t.Errorf("the suite's own config now acts as %q", admin.Impersonate.UserName)
+	}
+}
+
+func TestTheInstallWaitsOnlyWhileTheAPIServerDoesNotKnowTheOwnersKind(t *testing.T) {
+	const bound = 200 * time.Millisecond
+	forbidden := func(why string) error {
+		return apierrors.NewForbidden(schema.GroupResource{Resource: "secrets"}, "probe", errors.New(why))
+	}
+	unknown := forbidden(`cannot set blockOwnerDeletion in this case because cannot find RESTMapping for APIVersion controlplane.lodia.io/v1alpha1 Kind LodiaControlPlane: no matches for kind "LodiaControlPlane" in version "controlplane.lodia.io/v1alpha1"`)
+	cases := []struct {
+		name    string
+		answers func(n int) error
+		wantErr []string
+		creates int
+		atBound bool
+	}{
+		{"a kind that is known at the third create", func(n int) error {
+			if n < 3 {
+				return unknown
+			}
+			return nil
+		}, nil, 3, false},
+		{"a kind that is never known", func(int) error { return unknown }, []string{"context deadline exceeded", "cannot find RESTMapping"}, 0, true},
+		{"a provider that may not set the owner's finalizers", func(int) error {
+			return forbidden("cannot set blockOwnerDeletion if an ownerReference refers to a resource you can't set finalizers on")
+		}, []string{"you can't set finalizers on"}, 1, false},
+	}
+	for _, c := range cases {
+		t.Run(c.name, func(t *testing.T) {
+			var creates int
+			server := interceptor.NewClient(fake.NewClientBuilder().Build(), interceptor.Funcs{
+				Create: func(_ context.Context, _ client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
+					if sent := (&client.CreateOptions{}).ApplyOptions(opts); !slices.Equal(sent.DryRun, []string{metav1.DryRunAll}) {
+						t.Errorf("the create has the dry run %q, and would leave the object behind", sent.DryRun)
+					}
+					if owners := obj.GetOwnerReferences(); len(owners) != 1 || owners[0].Kind != "LodiaControlPlane" || !ptr.Deref(owners[0].BlockOwnerDeletion, false) {
+						t.Errorf("the owners are %+v, want a LodiaControlPlane with blockOwnerDeletion", owners)
+					}
+					creates++
+					return c.answers(creates)
+				},
+			})
+			ctx, cancel := context.WithTimeout(t.Context(), bound)
+			defer cancel()
+			start := time.Now()
+			err := waitForTheOwnersKind(ctx, server, 10*time.Millisecond)
+			if c.atBound {
+				requireEndedAtItsBound(t, time.Since(start), bound)
+			}
+			if c.wantErr == nil {
+				requireNoError(t, err)
+			} else {
+				requireNamed(t, err, c.wantErr...)
+			}
+			if c.creates > 0 && creates != c.creates {
+				t.Errorf("%d creates were made, want %d", creates, c.creates)
+			}
+		})
 	}
 }
 

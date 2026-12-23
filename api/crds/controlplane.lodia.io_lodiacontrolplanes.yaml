@@ -1875,7 +1875,7 @@ spec:
                 description: |-
                   conditions are Available, Ready, Deleting and Paused.
                   Available is Lodia's Reachable: the API server answers, konnectivity too, and behind a Gateway the tunnel.
-                  Ready is Lodia's Ready, or what stops the provider, or what Lodia's Progressing wants the owner to fix.
+                  Ready is Lodia's Ready, what stops the provider, a wrong endpoint in the Cluster, or what Lodia's Progressing wants the owner to fix.
                   During a deletion, Available and Ready are False, and Deleting says what it waits for.
                 items:
                   description: Condition contains details for one aspect of the current

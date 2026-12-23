@@ -30,6 +30,7 @@ import (
 	"sigs.k8s.io/e2e-framework/pkg/envconf"
 	"sigs.k8s.io/e2e-framework/third_party/helm"
 
+	"go.lodia.io/cluster-api-provider-lodia/test/clusterctlproxy"
 	"go.lodia.io/cluster-api-provider-lodia/test/pin"
 )
 
@@ -234,7 +235,10 @@ func installProviders(ctx context.Context, cfg *envconf.Config) error {
 	}); err != nil {
 		return fmt.Errorf("clusterctl init: %w", err)
 	}
-	return requireTheKubeadmBootstrapGrant(ctx, cfg)
+	if err := requireTheKubeadmBootstrapGrant(ctx, cfg); err != nil {
+		return err
+	}
+	return waitUntilTheProviderMayWrite(ctx, cfg)
 }
 
 func repositoryDir(cfg *envconf.Config) string {
@@ -280,6 +284,27 @@ func requireTheKubeadmBootstrapGrant(ctx context.Context, cfg *envconf.Config) e
 		return err
 	}
 	return requireOnlyGet(ctx, c, deployment)
+}
+
+func waitUntilTheProviderMayWrite(ctx context.Context, cfg *envconf.Config) error {
+	c, err := newClient(cfg)
+	if err != nil {
+		return err
+	}
+	deployment := &appsv1.Deployment{}
+	if err := c.Get(ctx, managerKey, deployment); err != nil {
+		return err
+	}
+	provider, err := clusterctlproxy.NewClient(actingAs(cfg.Client().RESTConfig(), deployment), clientScheme, clientRequestTimeout, discoveryTimeout)
+	if err != nil {
+		return err
+	}
+	start := time.Now()
+	if err := waitForTheOwnersKind(ctx, provider, 2*time.Second); err != nil {
+		return fmt.Errorf("the API server takes no object that a LodiaControlPlane owns: %w", err)
+	}
+	fmt.Printf("the API server takes objects that a LodiaControlPlane owns after %s\n", time.Since(start).Round(time.Second))
+	return nil
 }
 
 func lodiaVersion(ctx context.Context, lodia string) (string, error) {

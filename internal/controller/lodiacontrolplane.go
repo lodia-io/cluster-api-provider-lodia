@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"net"
 	"reflect"
 	"slices"
 	"strings"
@@ -330,7 +331,7 @@ func (r *Reconciler) reconcileNormal(ctx context.Context, cluster *clusterv1.Clu
 	credentialErr := r.applyCredential(ctx, cluster, lcp)
 	copied, copyErr := r.copySecrets(ctx, cluster, lcp, cp)
 	copyErr = errors.Join(credentialErr, copyErr)
-	if err := report(lcp, cp, copied); err != nil {
+	if err := report(cluster, lcp, cp, copied); err != nil {
 		return errors.Join(err, applyErr, copyErr)
 	}
 	return errors.Join(reportWriteError(lcp, copyErr), reportWriteError(lcp, applyErr))
@@ -516,13 +517,14 @@ var ownerFixes = []string{lodiav1alpha1.ReasonUnsupported, lodiav1alpha1.ReasonF
 // awaited starts every reason of Lodia's for an input that it waits for, as its api/v1alpha1/conditions.go names them.
 const awaited = "WaitingFor"
 
-func report(lcp *v1alpha1.LodiaControlPlane, u *unstructured.Unstructured, secretsCopied bool) error {
+func report(cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, u *unstructured.Unstructured, secretsCopied bool) error {
 	cp := &lodiav1alpha1.ControlPlane{}
 	if err := runtime.DefaultUnstructuredConverter.FromUnstructured(u.Object, cp); err != nil {
 		return err
 	}
-	if e := cp.Status.Endpoint; e != (lodiav1alpha1.EndpointStatus{}) {
-		lcp.Spec.ControlPlaneEndpoint = clusterv1.APIEndpoint{Host: e.APIServer.Host, Port: e.APIServer.Port}
+	answers := clusterv1.APIEndpoint{Host: cp.Status.Endpoint.APIServer.Host, Port: cp.Status.Endpoint.APIServer.Port}
+	if cp.Status.Endpoint != (lodiav1alpha1.EndpointStatus{}) {
+		lcp.Spec.ControlPlaneEndpoint = answers
 	}
 	if secretsCopied && meta.IsStatusConditionTrue(cp.Status.Conditions, lodiav1alpha1.ConditionReady) {
 		lcp.Status.Initialization.ControlPlaneInitialized = new(true)
@@ -539,6 +541,12 @@ func report(lcp *v1alpha1.LodiaControlPlane, u *unstructured.Unstructured, secre
 	if ready != nil && ready.ObservedGeneration == cp.Generation && ready.Status == metav1.ConditionFalse && !strings.HasPrefix(ready.Reason, awaited) {
 		return conditions.SetMirrorConditionFromUnstructured(u, lcp, lodiav1alpha1.ConditionReady)
 	}
+	if callsElsewhere(cluster, lcp, answers) {
+		conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionFalse, Reason: v1alpha1.EndpointMismatchReason,
+			Message: fmt.Sprintf("spec.controlPlaneEndpoint of Cluster %s is %s, and the API answers at %s: new nodes call the wrong address",
+				cluster.Name, cluster.Spec.ControlPlaneEndpoint, answers)})
+		return nil
+	}
 	if p := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionProgressing); p != nil && p.ObservedGeneration == cp.Generation &&
 		p.Status == metav1.ConditionFalse && slices.Contains(ownerFixes, p.Reason) {
 		conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionFalse, Reason: p.Reason, Message: p.Message})
@@ -551,6 +559,21 @@ func report(lcp *v1alpha1.LodiaControlPlane, u *unstructured.Unstructured, secre
 		Reason:  lodiav1alpha1.ReasonLatestGenerationNotObserved,
 		Message: fmt.Sprintf("ControlPlane %s reports Ready for generation %d of %d", cp.Name, ready.ObservedGeneration, cp.Generation)})
 	return nil
+}
+
+// callsElsewhere says whether new nodes, which call the Cluster's endpoint, miss the API server.
+func callsElsewhere(cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, answers clusterv1.APIEndpoint) bool {
+	told := cluster.Spec.ControlPlaneEndpoint
+	if !told.IsValid() || !answers.IsValid() {
+		return false
+	}
+	// Lodia's names are lowercase, and a node takes a name in any case, with or without the last dot.
+	name, ip := strings.ToLower(strings.TrimSuffix(told.Host, ".")), net.ParseIP(told.Host)
+	if name == answers.Host || ip != nil && ip.Equal(net.ParseIP(answers.Host)) {
+		return told.Port != answers.Port
+	}
+	// Another name of certSANs is a way of the owner's own, whatever its port.
+	return lcp.Spec.APIServer == nil || !slices.Contains(lcp.Spec.APIServer.CertSANs, lodiav1alpha1.Hostname(name))
 }
 
 func (r *Reconciler) refuseCopy(ctx context.Context, lcp *v1alpha1.LodiaControlPlane, uid string) error {

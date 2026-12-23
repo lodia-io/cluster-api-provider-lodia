@@ -33,6 +33,10 @@ const (
 
 	// CopyOfAnotherObjectReason: UIDAnnotation names another object, and the provider builds nothing for this one.
 	CopyOfAnotherObjectReason = "CopyOfAnotherObject"
+
+	// EndpointMismatchReason: the Cluster's controlPlaneEndpoint is not where the API answers, so new nodes call the wrong address.
+	// The message names both.
+	EndpointMismatchReason = "EndpointMismatch"
 )
 
 // The reasons of Deleting that are the provider's own, beside RefusedReason.
@@ -114,7 +118,7 @@ type LodiaControlPlaneSpec struct {
 type LodiaControlPlaneStatus struct {
 	// conditions are Available, Ready, Deleting and Paused.
 	// Available is Lodia's Reachable: the API server answers, konnectivity too, and behind a Gateway the tunnel.
-	// Ready is Lodia's Ready, or what stops the provider, or what Lodia's Progressing wants the owner to fix.
+	// Ready is Lodia's Ready, what stops the provider, a wrong endpoint in the Cluster, or what Lodia's Progressing wants the owner to fix.
 	// During a deletion, Available and Ready are False, and Deleting says what it waits for.
 	// +optional
 	// +listType=map

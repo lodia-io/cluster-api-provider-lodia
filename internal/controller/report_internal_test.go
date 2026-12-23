@@ -87,10 +87,35 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 		},
 	}
 
+	answering := clusterv1.APIEndpoint{Host: "203.0.113.10", Port: 31443}
+	another := clusterv1.APIEndpoint{Host: "10.96.1.159", Port: 31443}
+	alpha := []lodiav1alpha1.Hostname{"api.alpha.example.com"}
+	at := func(api clusterv1.APIEndpoint, lodia ...metav1.Condition) lodiav1alpha1.ControlPlaneStatus {
+		return lodiav1alpha1.ControlPlaneStatus{
+			Endpoint:   lodiav1alpha1.EndpointStatus{APIServer: lodiav1alpha1.HostPort{Host: api.Host, Port: api.Port}},
+			Kubernetes: &lodiav1alpha1.KubernetesStatus{Version: "v1.35.8"},
+			Conditions: lodia,
+		}
+	}
+	serving := at(answering, ready(2), reachable(2))
+	over := func(api clusterv1.APIEndpoint, initialized *bool, readyIs verdict) reported {
+		return reported{Endpoint: api, Initialized: initialized, Version: "v1.35.8", Versions: []string{"v1.35.8"}, Ready: readyIs, Available: reached}
+	}
+	mismatch := func(cluster, api string) verdict {
+		return verdict{metav1.ConditionFalse, v1alpha1.EndpointMismatchReason,
+			"spec.controlPlaneEndpoint of Cluster demo is " + cluster + ", and the API answers at " + api + ": new nodes call the wrong address"}
+	}
+	anotherHost := mismatch("10.96.1.159:31443", "203.0.113.10:31443")
+	ipv6 := clusterv1.APIEndpoint{Host: "2001:db8::1", Port: 443}
+	byName := clusterv1.APIEndpoint{Host: "api.example.com", Port: 443}
+	otherName := clusterv1.APIEndpoint{Host: "api.other.example.com", Port: 443}
+
 	type reportCase struct {
 		name       string
 		before     *v1alpha1.LodiaControlPlane
 		generation int64
+		cluster    clusterv1.APIEndpoint
+		certSANs   []lodiav1alpha1.Hostname
 		status     lodiav1alpha1.ControlPlaneStatus
 		copied     bool
 		want       reported
@@ -285,6 +310,72 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 				Available: trueVerdict(lodiav1alpha1.ReasonReachable, "the public endpoint answers /readyz"),
 			},
 		},
+		{name: "the Cluster names the address of the API", cluster: answering, status: serving, copied: true, want: over(answering, initialized, mirroredReady)},
+		{name: "the Cluster names another host", cluster: another, status: serving, copied: true, want: over(answering, initialized, anotherHost)},
+		{
+			name:    "the Cluster names another port",
+			cluster: clusterv1.APIEndpoint{Host: answering.Host, Port: 6443}, status: serving, copied: true,
+			want: over(answering, initialized, mismatch("203.0.113.10:6443", "203.0.113.10:31443")),
+		},
+		{
+			name:    "an IPv6 address stands in brackets",
+			cluster: clusterv1.APIEndpoint{Host: "2001:db8::2", Port: 443}, status: at(ipv6, ready(2), reachable(2)), copied: true,
+			want: over(ipv6, initialized, mismatch("[2001:db8::2]:443", "[2001:db8::1]:443")),
+		},
+		{
+			name:    "the IPv6 address of the API written out is that address",
+			cluster: clusterv1.APIEndpoint{Host: "2001:0DB8:0:0:0:0:0:1", Port: 443}, status: at(ipv6, ready(2), reachable(2)), copied: true,
+			want: over(ipv6, initialized, mirroredReady),
+		},
+		{
+			name:    "the name of the API in other letters and with a dot at its end is that name",
+			cluster: clusterv1.APIEndpoint{Host: "API.Example.com.", Port: 443}, status: at(byName, ready(2), reachable(2)), copied: true,
+			want: over(byName, initialized, mirroredReady),
+		},
+		{
+			name:    "another name than the API's",
+			cluster: byName, status: at(otherName, ready(2), reachable(2)), copied: true,
+			want: over(otherName, initialized, mismatch("api.example.com:443", "api.other.example.com:443")),
+		},
+		{name: "the Cluster has a host without a port", cluster: clusterv1.APIEndpoint{Host: another.Host}, status: serving, copied: true, want: over(answering, initialized, mirroredReady)},
+		{
+			name:    "Lodia has no endpoint yet, though the owner wrote one into the LodiaControlPlane",
+			before:  &v1alpha1.LodiaControlPlane{Spec: v1alpha1.LodiaControlPlaneSpec{ControlPlaneEndpoint: answering}},
+			cluster: another, status: lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{ready(2), reachable(2)}}, copied: true,
+			want: reported{Endpoint: answering, Initialized: initialized, Ready: mirroredReady, Available: reached},
+		},
+		{
+			name:    "a name of certSANs, in other letters and on another port, is the owner's own",
+			cluster: clusterv1.APIEndpoint{Host: "API.Alpha.example.com", Port: 6443}, certSANs: alpha, status: serving, copied: true,
+			want: over(answering, initialized, mirroredReady),
+		},
+		{
+			name:    "the name of the API on another port is wrong, though certSANs has that name, too",
+			cluster: clusterv1.APIEndpoint{Host: byName.Host, Port: 6443}, certSANs: []lodiav1alpha1.Hostname{"api.example.com"}, status: at(byName, ready(2), reachable(2)), copied: true,
+			want: over(byName, initialized, mismatch("api.example.com:6443", "api.example.com:443")),
+		},
+		{name: "a host that certSANs does not name", cluster: another, certSANs: alpha, status: serving, copied: true, want: over(answering, initialized, anotherHost)},
+		{
+			name:    "a part that does not serve comes before another host",
+			cluster: another, status: at(answering, schedulerDown(2), reachable(2)), copied: true,
+			want: over(answering, nil, verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonSchedulerNotLeading, notLeading}),
+		},
+		{
+			name:    "another host comes before what the owner has to fix",
+			cluster: another, status: at(answering, ready(2), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, 2), reachable(2)), copied: true,
+			want: over(answering, initialized, anotherHost),
+		},
+		{
+			name:    "another host comes before what Lodia waits for",
+			cluster: another, status: at(answering, condition(lodiav1alpha1.ConditionReady, metav1.ConditionFalse, lodiav1alpha1.ReasonWaitingForLoadBalancer, "no address yet", 2), reachable(2)), copied: true,
+			want: over(answering, nil, anotherHost),
+		},
+		{
+			name:    "another host comes before a Ready of an older generation",
+			cluster: another, status: at(answering, ready(1), reachable(1)), copied: true,
+			want: over(answering, initialized, anotherHost),
+		},
+		{name: "another host is said before Lodia reports Ready", cluster: another, status: at(answering, reachable(2)), copied: true, want: over(answering, nil, anotherHost)},
 	}
 	for _, reason := range []string{lodiav1alpha1.ReasonUnsupported, lodiav1alpha1.ReasonFailed, lodiav1alpha1.ReasonMaintenanceFailed, lodiav1alpha1.ReasonTimeZoneUnsupported} {
 		named := verdict{metav1.ConditionFalse, reason, "APIServerReady: Refused: " + refusal}
@@ -343,6 +434,9 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 			if c.before != nil {
 				lcp = c.before.DeepCopy()
 			}
+			if c.certSANs != nil {
+				lcp.Spec.APIServer = &lodiav1alpha1.APIServer{CertSANs: c.certSANs}
+			}
 			object := metav1.ObjectMeta{Name: "cp", Generation: 2}
 			if c.generation != 0 {
 				object.Generation = c.generation
@@ -354,7 +448,8 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if err := report(lcp, &unstructured.Unstructured{Object: content}, c.copied); err != nil {
+			cluster := &clusterv1.Cluster{ObjectMeta: metav1.ObjectMeta{Name: "demo"}, Spec: clusterv1.ClusterSpec{ControlPlaneEndpoint: c.cluster}}
+			if err := report(cluster, lcp, &unstructured.Unstructured{Object: content}, c.copied); err != nil {
 				t.Fatal(err)
 			}
 			got := reportedBy(lcp)

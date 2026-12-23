@@ -55,6 +55,7 @@ sequenceDiagram
 3. Lodia builds the control plane, with all that `kubeadm join` reads in the cluster, and a kubeconfig for the credential.
 4. Once Lodia is ready and both Secrets are copied, the control plane counts as initialized.
 5. Cluster API takes the endpoint into the `Cluster`, if that is still empty.
+   The endpoint of the infrastructure's object [comes first](../create.md#write-the-address-into-the-infrastructures-object), if it has one.
 6. It makes Machines while a version is reported and no upgrade is on, and for workers of the same minor version.
 7. The kubeadm bootstrap provider reads `<cluster>-ca`, and makes a token in the cluster for each machine.
 
