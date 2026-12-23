@@ -571,11 +571,8 @@ func callsElsewhere(cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane)
 	if told.Port == answers.Port && (name == answers.Host || ip != nil && ip.Equal(net.ParseIP(answers.Host))) {
 		return false
 	}
-	// Other names on the API server's certificate lead to it, too: its Service, inside the management cluster, and certSANs, a way of the owner's own, whatever its port.
-	// https://github.com/lodia-io/lodia/blob/e1513019b4a1d96824a06421fc3d98e4ddcd1638/internal/controller/pki/secrets.go#L996-L1003
-	service := lodiav1alpha1.APIServerServiceName(cluster.Name) + "." + cluster.Namespace + ".svc."
-	return !strings.HasPrefix(service, name+".") &&
-		(lcp.Spec.APIServer == nil || !slices.Contains(lcp.Spec.APIServer.CertSANs, lodiav1alpha1.Hostname(name)))
+	// A name of certSANs is a way of the owner's own, whatever its port.
+	return lcp.Spec.APIServer == nil || !slices.Contains(lcp.Spec.APIServer.CertSANs, lodiav1alpha1.Hostname(name))
 }
 
 func (r *Reconciler) refuseCopy(ctx context.Context, lcp *v1alpha1.LodiaControlPlane, uid string) error {

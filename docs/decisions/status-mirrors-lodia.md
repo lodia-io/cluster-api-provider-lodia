@@ -8,7 +8,7 @@ Decided 2026-10-26, what `Ready` names on 2026-11-29, and `EndpointMismatch` on 
 - **`Ready` takes the first of these that applies:**
     1. Lodia's `Ready`, if it is false at the current generation and its reason does not begin with `WaitingFor`.
     2. `EndpointMismatch`, if the `Cluster` has another endpoint than Lodia's.
-       A name of `apiServer.certSANs`, and one of the API server's Service, count as right, whatever the port.
+       A name of `apiServer.certSANs` counts as right, whatever the port.
     3. Lodia's `Progressing`, if it is false at the current generation with `Unsupported`, `Failed`, `MaintenanceFailed` or `TimeZoneUnsupported`.
     4. Lodia's `Ready` at the current generation.
     5. `Unknown`, with `LatestGenerationNotObserved`, while Lodia's `Ready` is about an older generation.
@@ -27,7 +27,7 @@ Decided 2026-10-26, what `Ready` names on 2026-11-29, and `EndpointMismatch` on 
 - A node that cannot join is worse than an edit that is refused, and neither ends by itself.
   So `EndpointMismatch` comes before `Progressing`.
 - A new node joins only through a name or an address [on the API server's certificate](https://github.com/kubernetes/kubernetes/blob/v1.37.3/cmd/kubeadm/app/discovery/token/token.go#L123-L136).
-  Lodia puts `certSANs` and its Service there, so such a name is a way of the owner's own and no mistake.
+  Lodia puts `certSANs` there, so such a name is a way of the owner's own and no mistake.
 - What Lodia only waits for does not come first, since it may wait for the owner.
   A new `ControlPlane` with a version that Lodia does not run waits for ever with `WaitingForTarget`, and `Unsupported` is the cause.
 - Lodia has no number of instances to give: `highAvailability` is a tolerance of failures, and the counts follow from it.
@@ -49,6 +49,7 @@ Decided 2026-10-26, what `Ready` names on 2026-11-29, and `EndpointMismatch` on 
 - If Lodia gets another reason that the owner has to fix, `ownerFixes` needs it.
 - A `KubeadmConfig` may [name an address of its own](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L1331-L1342), which the provider does not read.
   `Ready` then says `EndpointMismatch` although nodes join, until the `Cluster` has the right address, too.
+- A `Cluster` that names the API server's Service gets `EndpointMismatch` although its nodes join, unless `certSANs` names it.
 - A ClusterClass must not set [what stands for replicas](../cluster-class.md#what-to-leave-out).
 
 ## Code

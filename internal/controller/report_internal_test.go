@@ -108,6 +108,7 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 	anotherHost := mismatch("10.96.1.159:31443", "203.0.113.10:31443")
 	ipv6 := clusterv1.APIEndpoint{Host: "2001:db8::1", Port: 443}
 	byName := clusterv1.APIEndpoint{Host: "api.example.com", Port: 443}
+	otherName := clusterv1.APIEndpoint{Host: "api.other.example.com", Port: 443}
 
 	type reportCase struct {
 		name       string
@@ -331,6 +332,11 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 			cluster: clusterv1.APIEndpoint{Host: "API.Example.com.", Port: 443}, status: at(byName, ready(2), reachable(2)), copied: true,
 			want: over(byName, initialized, mirroredReady),
 		},
+		{
+			name:    "another name than the API's",
+			cluster: byName, status: at(otherName, ready(2), reachable(2)), copied: true,
+			want: over(otherName, initialized, mismatch("api.example.com:443", "api.other.example.com:443")),
+		},
 		{name: "the Cluster has a host without a port", cluster: clusterv1.APIEndpoint{Host: another.Host}, status: serving, copied: true, want: over(answering, initialized, mirroredReady)},
 		{
 			name:    "Lodia has no endpoint yet",
@@ -343,11 +349,6 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 			want: over(answering, initialized, mirroredReady),
 		},
 		{name: "a host that certSANs does not name", cluster: another, certSANs: alpha, status: serving, copied: true, want: over(answering, initialized, anotherHost)},
-		{
-			name:    "a name of the API server's Service that its certificate does not have",
-			cluster: clusterv1.APIEndpoint{Host: "demo-kube-apiserver.tenants.svc.cluster.local", Port: 443}, status: serving, copied: true,
-			want: over(answering, initialized, mismatch("demo-kube-apiserver.tenants.svc.cluster.local:443", "203.0.113.10:31443")),
-		},
 		{
 			name:    "a part that does not serve comes before another host",
 			cluster: another, status: at(answering, schedulerDown(2), reachable(2)), copied: true,
@@ -369,13 +370,6 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 			want: over(answering, initialized, anotherHost),
 		},
 		{name: "another host is said before Lodia reports Ready", cluster: another, status: at(answering, reachable(2)), copied: true, want: over(answering, nil, anotherHost)},
-	}
-	for _, service := range []string{"demo-kube-apiserver", "demo-kube-apiserver.tenants", "demo-kube-apiserver.tenants.svc"} {
-		cases = append(cases, reportCase{
-			name:    service + " leads to the API",
-			cluster: clusterv1.APIEndpoint{Host: service, Port: 443}, status: serving, copied: true,
-			want: over(answering, initialized, mirroredReady),
-		})
 	}
 	for _, reason := range []string{lodiav1alpha1.ReasonUnsupported, lodiav1alpha1.ReasonFailed, lodiav1alpha1.ReasonMaintenanceFailed, lodiav1alpha1.ReasonTimeZoneUnsupported} {
 		named := verdict{metav1.ConditionFalse, reason, "APIServerReady: Refused: " + refusal}
@@ -448,7 +442,7 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			cluster := &clusterv1.Cluster{ObjectMeta: metav1.ObjectMeta{Namespace: "tenants", Name: "demo"}, Spec: clusterv1.ClusterSpec{ControlPlaneEndpoint: c.cluster}}
+			cluster := &clusterv1.Cluster{ObjectMeta: metav1.ObjectMeta{Name: "demo"}, Spec: clusterv1.ClusterSpec{ControlPlaneEndpoint: c.cluster}}
 			if err := report(cluster, lcp, &unstructured.Unstructured{Object: content}, c.copied); err != nil {
 				t.Fatal(err)
 			}
