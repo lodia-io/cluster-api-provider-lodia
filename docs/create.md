@@ -84,7 +84,9 @@ spec:
 - Behind a load balancer it is `endpoint.loadBalancer.host`, with port 443.
 - Behind a Gateway it is `endpoint.gateway.hostnames.apiServer`, with the port of the listener.
 - A `nodePort`, or a load balancer without a `host`, has none beforehand.
-  Take it from `spec.controlPlaneEndpoint` of the `LodiaControlPlane` once it is there, and [set it afterwards](troubleshooting.md#new-nodes-call-the-wrong-address).
+  Take it from `spec.controlPlaneEndpoint` of the `LodiaControlPlane` once it is there.
+  If the infrastructure's object still has no endpoint, write it there.
+  If its provider has made one up, the `Cluster` may have taken that: [put it right there](troubleshooting.md#new-nodes-call-the-wrong-address).
 
 Without it an infrastructure provider may make up an address or wait for one, and the `Cluster` takes the first that it gets.
 If that is not the address of the API, `Ready` of the `LodiaControlPlane` says [`EndpointMismatch`](reference/conditions.md#ready).
