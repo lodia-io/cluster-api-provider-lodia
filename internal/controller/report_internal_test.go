@@ -348,6 +348,11 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 			cluster: clusterv1.APIEndpoint{Host: "API.Alpha.example.com", Port: 6443}, certSANs: alpha, status: serving, copied: true,
 			want: over(answering, initialized, mirroredReady),
 		},
+		{
+			name:    "the name of the API on another port is wrong, though certSANs has that name, too",
+			cluster: clusterv1.APIEndpoint{Host: byName.Host, Port: 6443}, certSANs: []lodiav1alpha1.Hostname{"api.example.com"}, status: at(byName, ready(2), reachable(2)), copied: true,
+			want: over(byName, initialized, mismatch("api.example.com:6443", "api.example.com:443")),
+		},
 		{name: "a host that certSANs does not name", cluster: another, certSANs: alpha, status: serving, copied: true, want: over(answering, initialized, anotherHost)},
 		{
 			name:    "a part that does not serve comes before another host",

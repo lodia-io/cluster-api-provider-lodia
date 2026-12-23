@@ -568,10 +568,10 @@ func callsElsewhere(cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane)
 	}
 	// Lodia's names are lowercase, and a node takes a name in any case, with or without the last dot.
 	name, ip := strings.ToLower(strings.TrimSuffix(told.Host, ".")), net.ParseIP(told.Host)
-	if told.Port == answers.Port && (name == answers.Host || ip != nil && ip.Equal(net.ParseIP(answers.Host))) {
-		return false
+	if name == answers.Host || ip != nil && ip.Equal(net.ParseIP(answers.Host)) {
+		return told.Port != answers.Port
 	}
-	// A name of certSANs is a way of the owner's own, whatever its port.
+	// Another name of certSANs is a way of the owner's own, whatever its port.
 	return lcp.Spec.APIServer == nil || !slices.Contains(lcp.Spec.APIServer.CertSANs, lodiav1alpha1.Hostname(name))
 }
 

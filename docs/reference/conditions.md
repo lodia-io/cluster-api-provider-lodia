@@ -41,7 +41,7 @@ When something is wrong, it takes the first of these that applies:
 | `ObjectsControlledElsewhere` | One of those objects belongs to something else, or to nobody. The message names it and its owner. Nothing is overwritten: delete it if it is a leftover, and the provider goes on. |
 | `ControlPlaneNotFound` | Lodia's `ControlPlane` of a running cluster [is gone](../move.md#a-controlplane-that-is-gone), and is not made again. |
 | `CopyOfAnotherObject` | This object was [moved or restored](../move.md#a-copy-is-refused), and nothing is built for it. |
-| `EndpointMismatch` | The message names the address that the `Cluster` has, and the one at which the API answers. New nodes call the first: [set the right one](../troubleshooting.md#new-nodes-call-the-wrong-address). A name of your own for the API has to stand in `apiServer.certSANs` when you create the cluster. It is then taken as right, whatever its port. |
+| `EndpointMismatch` | The message names the address that the `Cluster` has, and the one at which the API answers. New nodes call the first: [set the right one](../troubleshooting.md#new-nodes-call-the-wrong-address). Another name of your own for the API has to stand in `apiServer.certSANs` when you create the cluster. It is then taken as right, whatever its port. |
 
 ## Deleting
 
