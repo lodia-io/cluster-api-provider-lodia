@@ -455,7 +455,7 @@ func TestTheConfigThatActsAsADeploymentNamesItsServiceAccount(t *testing.T) {
 }
 
 func TestTheInstallWaitsOnlyWhileTheAPIServerDoesNotKnowTheOwnersKind(t *testing.T) {
-	const bound = 300 * time.Millisecond
+	const bound = 200 * time.Millisecond
 	forbidden := func(why string) error {
 		return apierrors.NewForbidden(schema.GroupResource{Resource: "secrets"}, "probe", errors.New(why))
 	}
