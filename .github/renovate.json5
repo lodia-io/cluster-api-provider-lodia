@@ -29,7 +29,7 @@
     },
     {
       customType: "regex",
-      managerFilePatterns: ["/^\\.github/workflows/ci\\.yml$/", "/^CLAUDE\\.md$/"],
+      managerFilePatterns: ["/^\\.github/workflows/ci\\.yml$/"],
       matchStrings: ["--package (?<depName>renovate)@(?<currentValue>\\S+)"],
       datasourceTemplate: "npm",
     },
