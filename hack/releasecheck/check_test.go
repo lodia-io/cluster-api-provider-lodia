@@ -10,6 +10,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 
@@ -109,14 +110,16 @@ func (r *repository) commitWithPin(metadata, pin string) string {
 	return r.commit(metadata)
 }
 
+const anySignature = "\n-----BEGIN SSH SIGNATURE-----\nAAAA\n-----END SSH SIGNATURE-----"
+
 func (r *repository) tagRelease(tag, sha string) {
 	r.t.Helper()
-	r.git("tag", "--annotate", "--message", tag, tag, sha)
+	r.git("tag", "--annotate", "--message", tag+anySignature, tag, sha)
 }
 
 func (r *repository) tagAPI(tag, sha string) {
 	r.t.Helper()
-	r.git("tag", "--annotate", "--message", "api/"+tag, "api/"+tag, sha)
+	r.git("tag", "--annotate", "--message", "api/"+tag+anySignature, "api/"+tag, sha)
 }
 
 func (r *repository) originMain(sha string) {
@@ -331,6 +334,27 @@ func TestTheTagCheckNamesEveryTagThatIsNotAtTheCommit(t *testing.T) {
 	}
 	if len(ci.asked) != 0 {
 		t.Errorf("asked CI about %v", ci.asked)
+	}
+}
+
+func TestTheTagCheckRefusesATagWithoutASignature(t *testing.T) {
+	for _, unsigned := range []string{"v0.1.0", "api/v0.1.0"} {
+		for kind, options := range map[string][]string{"a lightweight": nil, "an annotated": {"--annotate", "--message", "not signed"}} {
+			t.Run(kind+" "+unsigned, func(t *testing.T) {
+				r := newRepository(t)
+				sha := r.commit(series("0.1.v1beta2"))
+				r.originMain(sha)
+				r.tagRelease("v0.1.0", sha)
+				r.tagAPI("v0.1.0", sha)
+				r.git(slices.Concat([]string{"tag", "--force"}, options, []string{unsigned, sha})...)
+
+				_, err := checkTag(t.Context(), r.dir, &fakeCI{runs: greenRuns()}, "v0.1.0", sha)
+
+				if want := "the tag " + unsigned + " is not annotated and signed: make it with git tag -s"; err == nil || err.Error() != want {
+					t.Errorf("want %q, got %v", want, err)
+				}
+			})
+		}
 	}
 }
 
