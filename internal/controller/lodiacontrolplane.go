@@ -274,9 +274,7 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (_ ctrl.Re
 			return ctrl.Result{}, err
 		}
 	}
-	read := slices.Clone(lcp.Status.Conditions)
 	defer func() {
-		keepTimes(lcp.Status.Conditions, read)
 		reterr = errors.Join(reterr, patchHelper.Patch(ctx, lcp, ownedConditions))
 	}()
 
@@ -284,17 +282,6 @@ func (r *Reconciler) Reconcile(ctx context.Context, req ctrl.Request) (_ ctrl.Re
 		return ctrl.Result{}, r.reconcileDelete(ctx, cluster, lcp)
 	}
 	return ctrl.Result{}, r.reconcileNormal(ctx, cluster, lcp)
-}
-
-// keepTimes gives each condition whose status the pass did not change the time that was read.
-// Ready takes a new time when Lodia's is True and a failed write then says otherwise.
-// That would be a status write at each try, whose event starts the next try without a back-off.
-func keepTimes(ended, read []metav1.Condition) {
-	for i := range ended {
-		if c := meta.FindStatusCondition(read, ended[i].Type); c != nil && c.Status == ended[i].Status {
-			ended[i].LastTransitionTime = c.LastTransitionTime
-		}
-	}
 }
 
 func (r *Reconciler) reconcileNormal(ctx context.Context, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane) error {
@@ -350,7 +337,7 @@ func (r *Reconciler) reconcileNormal(ctx context.Context, cluster *clusterv1.Clu
 	}
 	err = errors.Join(reportWriteError(lcp, accessErrs...), reportWriteError(lcp, applyErr))
 	// The stored ControlPlane, whose Ready this is, may lack the edit that the failed apply carried.
-	// The cause stays in the log: a text that differs at each try would be a status write, too.
+	// The cause stays in the log: a text that differs at each try would be a status write, whose event starts the next try without a back-off.
 	if applyErr != nil && conditions.IsTrue(lcp, clusterv1.ReadyCondition) {
 		conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionUnknown,
 			Reason:  lodiav1alpha1.ReasonLatestGenerationNotObserved,

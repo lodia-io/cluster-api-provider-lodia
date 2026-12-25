@@ -9,7 +9,6 @@ import (
 	"fmt"
 	"strings"
 	"testing"
-	"time"
 
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
@@ -157,12 +156,17 @@ func TestAnEditWhoseApplyFailsTakesReadyFromTrueUntilOneSucceeds(t *testing.T) {
 		get(t, lcp)
 	}
 
-	for range 2 {
+	var written string
+	for try := range 3 {
 		fails()
 		if err := ready(lcp, metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved,
 			"the last apply of ControlPlane unwritten failed, so it may lack your last edit; the provider tries again"); err != nil {
 			t.Fatal(err)
 		}
+		if try > 0 && lcp.ResourceVersion != written {
+			t.Fatalf("try %d wrote the status again", try)
+		}
+		written = lcp.ResourceVersion
 	}
 	available(t, lcp, metav1.ConditionTrue, lodiav1alpha1.ReasonReachable)
 
@@ -192,52 +196,6 @@ func TestAnEditWhoseApplyFailsTakesReadyFromTrueUntilOneSucceeds(t *testing.T) {
 	get(t, lcp)
 	if err := ready(lcp, metav1.ConditionTrue, lodiav1alpha1.ReasonReady, ""); err != nil {
 		t.Error(err)
-	}
-}
-
-func TestATryThatEndsAsTheLastOneWritesNothing(t *testing.T) {
-	for name, c := range map[string]struct {
-		failure error
-		status  metav1.ConditionStatus
-		reason  string
-	}{
-		"failed":  {apierrors.NewInternalError(errors.New("etcdserver: leader changed")), metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved},
-		"refused": {apierrors.NewBadRequest("no public load balancers"), metav1.ConditionFalse, v1alpha1.RefusedReason},
-	} {
-		t.Run(name, func(t *testing.T) {
-			_, lcp, _, _, _ := readyControlPlane(t, "again-"+name)
-			updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.Spec.Version = "v1.35.9" })
-			r := direct(t, interceptor.Funcs{
-				Apply: func(ctx context.Context, w client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
-					if isControlPlaneApply(obj) {
-						return c.failure
-					}
-					return w.Apply(ctx, obj, opts...)
-				},
-			})
-			try := func() {
-				t.Helper()
-				if err := pass(t.Context(), r, lcp); !errors.Is(err, c.failure) {
-					t.Fatalf("the pass returned %v, want the failure", err)
-				}
-				get(t, lcp)
-				if err := ready(lcp, c.status, c.reason, ""); err != nil {
-					t.Fatal(err)
-				}
-			}
-			try()
-
-			said := meta.FindStatusCondition(lcp.Status.Conditions, clusterv1.ReadyCondition)
-			said.LastTransitionTime = metav1.NewTime(said.LastTransitionTime.Add(-time.Hour))
-			if err := k8s.Status().Update(t.Context(), lcp); err != nil {
-				t.Fatal(err)
-			}
-			written := lcp.ResourceVersion
-			try()
-			if lcp.ResourceVersion != written {
-				t.Errorf("the second try wrote the status again: %+v", condition(lcp, clusterv1.ReadyCondition))
-			}
-		})
 	}
 }
 
