@@ -638,19 +638,19 @@ func (r *Reconciler) reconcileDelete(ctx context.Context, cluster *clusterv1.Clu
 	if cp.GetDeletionTimestamp().IsZero() {
 		uid := cp.GetUID()
 		// docs/decisions/a-controlplane-is-confirmed-only-for-its-clusters-deletion.md says why.
-		if !cluster.DeletionTimestamp.IsZero() {
+		switch {
+		case !cluster.DeletionTimestamp.IsZero():
 			if err := r.confirm(ctx, cp); err != nil {
 				return reportDeletionError(lcp, err)
 			}
-		}
-		switch err := r.Delete(ctx, cp, client.Preconditions{UID: &uid}); {
 		// No retry: the deletion of the Cluster, or a confirmation by hand, is an event that starts the next pass.
-		case apierrors.IsForbidden(err) && cluster.DeletionTimestamp.IsZero():
+		case cp.GetAnnotations()[lodiav1alpha1.DeletionConfirmedAnnotation] != "true":
 			setDeleting(lcp, v1alpha1.DeletionNotConfirmedReason, fmt.Sprintf(
-				"ControlPlane %s is not deleted, since the provider confirms its delete only while Cluster %s is being deleted: delete the Cluster, or confirm the ControlPlane by hand; the API server answered: %v",
-				cp.GetName(), cluster.Name, err))
+				"ControlPlane %s still runs, since Cluster %s is not being deleted: pause the Cluster now, as Cluster API drains no machine that it removes meanwhile; to end the cluster, unpause the Cluster, then delete it or confirm the ControlPlane by hand with the annotation %s=true",
+				cp.GetName(), cluster.Name, lodiav1alpha1.DeletionConfirmedAnnotation))
 			return nil
-		case err != nil && !apierrors.IsNotFound(err):
+		}
+		if err := r.Delete(ctx, cp, client.Preconditions{UID: &uid}); client.IgnoreNotFound(err) != nil {
 			return reportDeletionError(lcp, err)
 		}
 	}

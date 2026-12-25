@@ -147,17 +147,18 @@ func TestAReadyFromBeforeTheDeletionIsNotCopiedAndADeletingOneAtAnOlderGeneratio
 	deletingSays(t, lcp, metav1.ConditionTrue, v1alpha1.WaitingForControlPlaneDeletionReason, "ControlPlane "+cp.Namespace+"/before: DatastoreReady: deleting the snapshots")
 }
 
-func TestAnErrorReplacesTheRefusalOfAnUnconfirmedDeleteAndIsReturned(t *testing.T) {
+func TestAFailedDeleteReplacesDeletionNotConfirmedAndIsReturned(t *testing.T) {
 	cluster, lcp, _, r, _ := readyControlPlane(t, "replaced")
 	if err := k8s.Delete(t.Context(), lcp); err != nil {
 		t.Fatal(err)
 	}
 	passes(t, r, lcp)
 	get(t, lcp)
-	if err := refused(lcp, cluster); err != nil {
+	if err := unconfirmed(lcp, cluster); err != nil {
 		t.Fatal(err)
 	}
 
+	startDeletingTheCluster(t, cluster)
 	failure := errors.New("the API server refused the delete")
 	failing := direct(t, interceptor.Funcs{
 		Delete: func(context.Context, client.WithWatch, client.Object, ...client.DeleteOption) error { return failure },
