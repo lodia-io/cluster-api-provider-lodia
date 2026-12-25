@@ -687,7 +687,8 @@ func (r *Reconciler) reconcileDelete(ctx context.Context, cluster *clusterv1.Clu
 				cp.GetName(), cluster.Name, lodiav1alpha1.DeletionConfirmedAnnotation))
 			return nil
 		}
-		if err := r.Delete(ctx, cp, client.Preconditions{UID: &uid}); client.IgnoreNotFound(err) != nil {
+		err = r.Delete(ctx, cp, client.Preconditions{UID: &uid})
+		if client.IgnoreNotFound(err) != nil {
 			return reportDeletionError(lcp, err)
 		}
 	}
