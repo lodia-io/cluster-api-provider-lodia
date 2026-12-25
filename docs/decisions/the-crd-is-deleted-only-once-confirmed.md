@@ -15,6 +15,7 @@ Decided 2026-12-25.
   So one `kubectl delete -f` on the manifest, or a prune, deletes every `LodiaControlPlane` [alone](a-controlplane-is-confirmed-only-for-its-clusters-deletion.md).
 - That cannot be mended object by object: until the last one is gone, the API server [takes no new one](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiextensions-apiserver/pkg/apiserver/customresource_handler.go#L390-L394).
 - Only `clusterctl delete --include-crd` looks first whether there are any.
+- [Gardener](https://github.com/gardener/gardener/blob/v1.155.4/pkg/resourcemanager/webhook/crddeletionprotection/handler.go#L118-L133) and [SAP Converged Cloud](https://github.com/sapcc/helm-charts/blob/3a0a52eea09a5471bfe17cf244eb83ba9cd18e65/system/validating-admission-policy/templates/protect-crds.yaml) ask for such an annotation before a CRD goes, too.
 
 ## Rejected
 
@@ -24,6 +25,7 @@ Decided 2026-12-25.
 
 - The policy stops an accident, not a person who confirms first.
 - Whatever deletes the whole manifest deletes the policy, too, so its second try is not refused.
+  [Argo CD](https://github.com/argoproj/argo-cd/blob/v3.6.7/gitops-engine/pkg/sync/sync_context.go#L337-L346) and [Flux](https://github.com/fluxcd/kustomize-controller/blob/v1.10.3/internal/controller/kustomization_controller.go#L1514-L1518) make that one by themselves, so annotations on the CRD stop their prunes.
 - `clusterctl delete` takes the policy away and leaves the CRD.
   `clusterctl upgrade` does the same, and [puts the new one back](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader.go#L468-L482) at once.
 - cluster-api-operator [does not list admission policies](https://github.com/kubernetes-sigs/cluster-api-operator/blob/v0.30.0/internal/controller/client_proxy.go#L135-L141), so this one stays when the operator deletes the provider.

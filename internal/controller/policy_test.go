@@ -28,6 +28,19 @@ func crdNamed(name string) *metav1.PartialObjectMetadata {
 	}
 }
 
+func TestNoGitOpsToolPrunesTheCRDByItself(t *testing.T) {
+	crd := crdNamed(ownCRD)
+	get(t, crd)
+	for annotation, want := range map[string]string{
+		"argocd.argoproj.io/sync-options":   "Prune=confirm",
+		"kustomize.toolkit.fluxcd.io/prune": "disabled",
+	} {
+		if got := crd.Annotations[annotation]; got != want {
+			t.Errorf("the annotation %s is %q, want %q", annotation, got, want)
+		}
+	}
+}
+
 func TestTheCRDIsDeletedOnlyOnceConfirmed(t *testing.T) {
 	const message = "CustomResourceDefinition " + ownCRD + " is deleted only once confirmed, and deleting it takes every LodiaControlPlane with it: " +
 		"kubectl annotate customresourcedefinition " + ownCRD + " --overwrite " + lodiav1alpha1.DeletionConfirmedAnnotation + "=true"
