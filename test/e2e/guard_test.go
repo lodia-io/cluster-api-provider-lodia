@@ -43,15 +43,15 @@ func TestRequireNamedCluster(t *testing.T) {
 	}{
 		{"no kubeconfig", "", "E2E_KUBECONFIG is not set"},
 		{"missing file", filepath.Join(t.TempDir(), "absent"), "read "},
-		{"two contexts", kubeconfig(t, kind, "kind-capl-e2e", "kind-capl-e2e", "segla-wg"), "needs exactly one"},
-		{"someone's cluster", kubeconfig(t, kind, "segla-wg", "segla-wg"), "does not start with"},
+		{"two contexts", kubeconfig(t, kind, "kind-capl-e2e", "kind-capl-e2e", "production"), "needs exactly one"},
+		{"someone's cluster", kubeconfig(t, kind, "production", "production"), "does not start with"},
 		{"another kind cluster", kubeconfig(t, kind, "kind-lodia-hardway", "kind-lodia-hardway"), "does not start with"},
 		{"Lodia's e2e cluster", kubeconfig(t, kind, "kind-lodia-e2e-local", "kind-lodia-e2e-local"), "does not start with"},
 		{"a shorter prefix", kubeconfig(t, kind, "kind-capl-dev", "kind-capl-dev"), "does not start with"},
 		{"the prefix inside the name", kubeconfig(t, kind, "x-kind-capl-e2e", "x-kind-capl-e2e"), "does not start with"},
 		{"current context absent", kubeconfig(t, kind, "kind-capl-e2e-x", "kind-capl-e2e-y"), "does not exist"},
 		{"a context without its cluster", kubeconfig(t, "", "kind-capl-e2e", "kind-capl-e2e"), "does not hold"},
-		{"the name on another host", kubeconfig(t, "https://segla.example.io:6443", "kind-capl-e2e", "kind-capl-e2e"), "not a loopback address"},
+		{"the name on another host", kubeconfig(t, "https://management.example.io:6443", "kind-capl-e2e", "kind-capl-e2e"), "not a loopback address"},
 		{"the name on a host that starts like an address", kubeconfig(t, "https://127.0.0.1.example.io:6443", "kind-capl-e2e", "kind-capl-e2e"), "not a loopback address"},
 		{"the name on a private address", kubeconfig(t, "https://10.0.0.1:6443", "kind-capl-e2e", "kind-capl-e2e"), "not a loopback address"},
 		{"the e2e cluster", kubeconfig(t, kind, "kind-capl-e2e", "kind-capl-e2e"), ""},
@@ -73,7 +73,7 @@ func TestRequireNamedCluster(t *testing.T) {
 
 func TestRequireNamedClusterHidesTheCurrentContextFromWhatTheSuiteStarts(t *testing.T) {
 	const kind = "https://127.0.0.1:6443"
-	t.Setenv("KUBECONFIG", kubeconfig(t, kind, "segla-wg", "segla-wg"))
+	t.Setenv("KUBECONFIG", kubeconfig(t, kind, "production", "production"))
 	if err := RequireNamedCluster(kubeconfig(t, kind, "kind-capl-e2e", "kind-capl-e2e")); err != nil {
 		t.Fatal(err)
 	}

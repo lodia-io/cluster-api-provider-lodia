@@ -60,6 +60,8 @@ func TestEachActOnTheControlPlaneIsLoggedOnce(t *testing.T) {
 		r := direct(t, interceptor.Funcs{})
 		untilBlockMove(t, r, lcp)
 		logsOverThreePasses(t, r, cluster, lcp, "created the ControlPlane|")
+		updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.Spec.Version = "v1.35.9" })
+		logsOverThreePasses(t, r, cluster, lcp)
 
 		cp := controlPlaneOf(cluster)
 		get(t, cp)
