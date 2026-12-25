@@ -24,7 +24,7 @@ Decided 2026-10-26.
 
 - **Letting `endpoint.loadBalancer.host`, its `konnectivity.host` and `apiServer.advertiseAddress` change until a `ControlPlane` exists.**
   Lodia may refuse a value that fits the rules but not the network, and it cannot be mended in place then.
-  But nothing exists yet, so to delete the `Cluster` and create both again loses nothing.
+  But nothing runs yet, so to delete the `Cluster` and create both again loses only what the infrastructure provider has made.
   The CRD's rules cannot see whether a `ControlPlane` exists, and the provider would take a change that Lodia refuses.
 
 ## Consequences

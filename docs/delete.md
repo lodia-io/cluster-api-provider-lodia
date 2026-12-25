@@ -52,7 +52,7 @@ An empty line means that workers are still being deleted, that the `Cluster` or 
 ## Never delete a LodiaControlPlane alone
 
 While its `Cluster` lives, an admission policy of the provider refuses that, so that no wrong selector or GitOps tool does it by accident.
-It still happens where the policy is gone, or where [the CRD is deleted](install.md#take-the-provider-away).
+It still happens where the policy is gone or not in force yet, or where [the CRD is deleted](install.md#take-the-provider-away).
 
 The cluster then goes on running, and the `LodiaControlPlane` waits with `DeletionNotConfirmed`.
 But Cluster API no longer drains a machine that it removes, and leaves its `Node` behind.
@@ -74,7 +74,7 @@ They come back only with a new `LodiaControlPlane`, and until then no new node c
 
 A new `LodiaControlPlane` can take the running `ControlPlane`, and nothing of the cluster restarts.
 The old one waits with `DeletionNotConfirmed`, and the `Cluster` stays paused until the last step.
-First mend what deleted the old one, and [put the policy back](install.md#with-neither) if it is gone, or the new one is deleted as well.
+First mend what deleted the old one, and [see that the policy is there](upgrade.md#see-that-your-clusters-are-guarded), or the new one is deleted as well.
 
 1. Save the manifest, and see that `new.yaml` holds your `spec`:
 

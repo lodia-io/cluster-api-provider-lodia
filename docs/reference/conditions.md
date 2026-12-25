@@ -50,7 +50,7 @@ When something is wrong, it takes the first of these that applies:
 |---|---|
 | `NotDeleting` | It is not being deleted. |
 | `WaitingForControlPlaneDeletion` | Lodia is at work, and the message says [at which step](../delete.md#when-the-deletion-hangs). |
-| `DeletionNotConfirmed` | The `LodiaControlPlane` was deleted, but [not its `Cluster`](../delete.md#never-delete-a-lodiacontrolplane-alone). The provider's policy refuses that, so it was gone, or the CRD was deleted. The cluster still runs, but Cluster API drains no machine that it removes: pause the `Cluster` now. To keep the cluster, [hand its `ControlPlane` over](../delete.md#hand-the-controlplane-over) to a new `LodiaControlPlane`. To end it, unpause the `Cluster` and delete it. |
+| `DeletionNotConfirmed` | The `LodiaControlPlane` was deleted, but [not its `Cluster`](../delete.md#never-delete-a-lodiacontrolplane-alone). The provider's policy refuses that, so it was gone or not in force yet, or the CRD was deleted. The cluster still runs, but Cluster API drains no machine that it removes: pause the `Cluster` now. To keep the cluster, [hand its `ControlPlane` over](../delete.md#hand-the-controlplane-over) to a new `LodiaControlPlane`. To end it, unpause the `Cluster` and delete it. |
 | `Refused` | The API server refuses a step of the deletion, and the message quotes it. |
 | `WaitingForOwnerReference` | The object does not say which `Cluster` it belongs to. While the `Cluster` exists and is not paused, Cluster API mends that by itself. Without a `Cluster`, [finish the deletion by hand](../delete.md#when-the-deletion-hangs). |
 | `InternalError` | Something else failed. The provider tries again by itself, and the manager's log says why. |

@@ -45,8 +45,12 @@ What to do depends on what you want:
     kubectl -n demo annotate lodiacontrolplane demo controlplane.lodia.io/uid-
     ```
 
-- **Nothing:** delete the copied `Cluster`, and the `LodiaControlPlane` goes with it.
-  Cluster API then deletes the machines that its `Machine`s name, too, so first see that no other cluster runs on them.
+- **Nothing:** first see whether another cluster runs on the machines that the copied `Machine`s name, as the original does after `move --from-directory`.
+    - If none does, delete the copied `Cluster`.
+      Cluster API deletes those machines, too.
+    - If one does, that would delete its workers.
+      Pause the copied `Cluster` at once, and leave it paused, since Cluster API does nothing then.
+      Delete it and its objects, and take their finalizers off, those of the `Cluster` last.
 
 A `Cluster` that GitOps creates again from its manifest is no copy, since the manifest does not hold the annotation.
 
