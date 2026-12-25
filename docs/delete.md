@@ -99,7 +99,8 @@ First mend what deleted the old one, or it deletes the new one as well.
 
     ```sh
     kubectl create -f new.yaml
-    kubectl -n demo patch controlplane demo --type merge -p "
+    kubectl -n demo patch lodiacontrolplane demo --type merge -p '{"metadata":{"finalizers":["controlplane.lodia.io/lodiacontrolplane"]}}' &&
+      kubectl -n demo patch controlplane demo --type merge -p "
     metadata:
       ownerReferences:
       - apiVersion: controlplane.lodia.io/v1alpha1
@@ -114,17 +115,17 @@ First mend what deleted the old one, or it deletes the new one as well.
 4. Unpause the `Cluster`, and wait until the new one is `Ready`:
 
     ```sh
-    kubectl -n demo patch cluster demo --type merge -p '{"spec":{"paused":false}}' &&
+    kubectl -n demo patch lodiacontrolplane demo --subresource=status --type merge -p '{"status":{"externalManagedControlPlane":true}}' &&
+      kubectl -n demo patch cluster demo --type merge -p '{"spec":{"paused":false}}' &&
       kubectl -n demo wait lodiacontrolplane demo --for=condition=Ready --timeout=5m
     ```
 
-    Remove no machine before that, since Cluster API would not drain it.
-
 You may stop after any step, and start over from the first.
 What is done already then fails, and that does no harm.
+But finish before you delete the `Cluster`, or the `ControlPlane` stays and runs on.
 
-If GitOps has made the new one already, its `Ready` says `ObjectsControlledElsewhere`.
-Then begin with the last command of step 3.
+If GitOps has made the new one already, begin with the second command of step 3.
+Its `Ready` says `ObjectsControlledElsewhere`, unless the `Cluster` is paused.
 
 With a ClusterClass the way is the same.
 But a field that you take out of the class later stays in the new object, until you remove it there too.

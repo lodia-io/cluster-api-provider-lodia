@@ -6,6 +6,7 @@ package controller_test
 import (
 	"encoding/json"
 	"maps"
+	"slices"
 	"testing"
 
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
@@ -24,7 +25,9 @@ const (
 	takeTheOwnerOff = iota
 	takeTheFinalizerOff
 	createTheNewOne
+	holdTheNewOne
 	makeItTheOwner
+	letAToolMakeIt
 )
 
 func handover(t *testing.T, cluster *clusterv1.Cluster, deleted *v1alpha1.LodiaControlPlane) []func() error {
@@ -57,6 +60,14 @@ func handover(t *testing.T, cluster *clusterv1.Cluster, deleted *v1alpha1.LodiaC
 		createTheNewOne: func() error {
 			return client.IgnoreAlreadyExists(k8s.Create(t.Context(), saved.DeepCopy()))
 		},
+		holdTheNewOne: func() error {
+			return patch(saved.DeepCopy(), map[string]any{"finalizers": []string{v1alpha1.Finalizer}})
+		},
+		letAToolMakeIt: func() error {
+			made := saved.DeepCopy()
+			made.Finalizers = nil
+			return k8s.Create(t.Context(), made)
+		},
 		makeItTheOwner: func() error {
 			created := saved.DeepCopy()
 			get(t, created)
@@ -88,7 +99,7 @@ func lodiaControlPlaneIn(t *testing.T, ns string) *v1alpha1.LodiaControlPlane {
 }
 
 func TestANewLodiaControlPlaneTakesOverTheControlPlaneOfOneThatWasDeletedAlone(t *testing.T) {
-	all := []int{takeTheOwnerOff, takeTheFinalizerOff, createTheNewOne, makeItTheOwner}
+	all := []int{takeTheOwnerOff, takeTheFinalizerOff, createTheNewOne, holdTheNewOne, makeItTheOwner}
 	for name, c := range map[string]struct {
 		before, then []int
 		says         string
@@ -98,7 +109,9 @@ func TestANewLodiaControlPlaneTakesOverTheControlPlaneOfOneThatWasDeletedAlone(t
 		"after a stop with no LodiaControlPlane":                      {all[:2], all, ""},
 		"after a stop with a new one that is not the owner":           {all[:3], all, "ControlPlane handed-over has no controller, and the provider leaves it alone"},
 		"started over after the last step":                            {all, all, "ComponentCredential handed-over.cluster-api is controlled by LodiaControlPlane handed-over-cp (UID "},
-		"once a tool has made it again and the old one was the owner": {[]int{takeTheFinalizerOff, createTheNewOne}, []int{makeItTheOwner}, "ControlPlane handed-over is controlled by LodiaControlPlane handed-over-cp (UID "},
+		"started over before the Cluster is unpaused":                 {nil, slices.Concat(all, all), ""},
+		"once a tool has made it again while the Cluster is paused":   {nil, []int{takeTheOwnerOff, takeTheFinalizerOff, letAToolMakeIt, createTheNewOne, holdTheNewOne, makeItTheOwner}, ""},
+		"once a tool has made it again and the old one was the owner": {[]int{takeTheFinalizerOff, letAToolMakeIt}, []int{holdTheNewOne, makeItTheOwner}, "ControlPlane handed-over is controlled by LodiaControlPlane handed-over-cp (UID "},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cluster, deleted, _, r, _ := readyControlPlane(t, "handed-over")
@@ -131,6 +144,11 @@ func TestANewLodiaControlPlaneTakesOverTheControlPlaneOfOneThatWasDeletedAlone(t
 						t.Fatal(err)
 					}
 					passes(t, r, deleted)
+					cp := controlPlaneOf(cluster)
+					get(t, cp)
+					if lcp := lodiaControlPlaneIn(t, cluster.Namespace); lcp != nil && metav1.IsControlledBy(cp, lcp) && !controllerutil.ContainsFinalizer(lcp, v1alpha1.Finalizer) {
+						t.Fatal("the LodiaControlPlane owns the ControlPlane without the provider's finalizer, so its next delete would not wait")
+					}
 				}
 				setPaused(t, cluster, false)
 				if lcp := lodiaControlPlaneIn(t, cluster.Namespace); lcp != nil && len(lcp.OwnerReferences) == 0 {

@@ -90,8 +90,9 @@ func TestTheGuideHandsAControlPlaneOverWithItsOwnerOffBeforeTheFinalizer(t *test
 	for _, c := range []struct{ step, commands, want string }{
 		{"save", commands.save, "kubectl -n capi-join get lodiacontrolplane w -o yaml > old.yaml &&\n  kubectl patch --local -f old.yaml "},
 		{"release", commands.release, `kubectl -n capi-join patch controlplane w --type merge -p '{"metadata":{"ownerReferences":null}}' &&` + "\n  kubectl -n capi-join patch lodiacontrolplane w "},
-		{"create", commands.create, "kubectl create -f new.yaml\nkubectl -n capi-join patch controlplane w --type merge -p \"\nmetadata:\n  ownerReferences:\n"},
-		{"unpause", commands.unpause, `kubectl -n capi-join patch cluster w --type merge -p '{"spec":{"paused":false}}' &&` + "\n  kubectl -n capi-join wait lodiacontrolplane w "},
+		{"create", commands.create, "kubectl create -f new.yaml\nkubectl -n capi-join patch lodiacontrolplane w --type merge -p '{\"metadata\":{\"finalizers\":[\"" + v1alpha1.Finalizer + "\"]}}' &&\n  kubectl -n capi-join patch controlplane w --type merge -p \"\nmetadata:\n  ownerReferences:\n"},
+		{"unpause", commands.unpause, `kubectl -n capi-join patch lodiacontrolplane w --subresource=status --type merge -p '{"status":{"externalManagedControlPlane":true}}' &&` +
+			"\n" + `  kubectl -n capi-join patch cluster w --type merge -p '{"spec":{"paused":false}}' &&` + "\n  kubectl -n capi-join wait lodiacontrolplane w "},
 	} {
 		if !strings.HasPrefix(c.commands, c.want) || strings.Contains(c.commands, "demo") {
 			t.Errorf("the commands that %s are\n%s\nwant them to begin with\n%s\nand to name no demo", c.step, c.commands, c.want)
