@@ -129,7 +129,7 @@ func unconfirmed(lcp *v1alpha1.LodiaControlPlane, cluster *clusterv1.Cluster) er
 		return err
 	}
 	return deletingIs(lcp, v1alpha1.DeletionNotConfirmedReason, fmt.Sprintf(
-		"ControlPlane %s still runs, since Cluster %s is not being deleted: pause the Cluster now, as Cluster API drains no machine that it removes meanwhile; to end the cluster, unpause the Cluster, then delete it or confirm the ControlPlane by hand with the annotation lodia.io/deletion-confirmed=true",
+		"ControlPlane %s still runs, since Cluster %s is not being deleted: pause the Cluster now, as Cluster API drains no machine that it removes meanwhile; to end the cluster, unpause the Cluster, then delete it",
 		cluster.Name, cluster.Name))
 }
 
@@ -184,8 +184,10 @@ func TestNoDeleteIsSentUntilTheControlPlaneIsConfirmed(t *testing.T) {
 			if lcp.ResourceVersion != reported {
 				t.Error("a pass that waits changed the LodiaControlPlane")
 			}
-			annotateConfirmed(t, cluster, "false")
-			waits()
+			for _, value := range []string{"false", "True"} {
+				annotateConfirmed(t, cluster, value)
+				waits()
+			}
 			if sent != 0 {
 				t.Fatalf("%d deletes were sent", sent)
 			}

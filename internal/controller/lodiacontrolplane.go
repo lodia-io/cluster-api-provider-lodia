@@ -696,8 +696,8 @@ func (r *Reconciler) reconcileDelete(ctx context.Context, cluster *clusterv1.Clu
 		// No retry: the deletion of the Cluster, or a confirmation by hand, is an event that starts the next pass.
 		case cp.GetAnnotations()[lodiav1alpha1.DeletionConfirmedAnnotation] != "true":
 			setDeleting(lcp, v1alpha1.DeletionNotConfirmedReason, fmt.Sprintf(
-				"ControlPlane %s still runs, since Cluster %s is not being deleted: pause the Cluster now, as Cluster API drains no machine that it removes meanwhile; to end the cluster, unpause the Cluster, then delete it or confirm the ControlPlane by hand with the annotation %s=true",
-				cp.GetName(), cluster.Name, lodiav1alpha1.DeletionConfirmedAnnotation))
+				"ControlPlane %s still runs, since Cluster %s is not being deleted: pause the Cluster now, as Cluster API drains no machine that it removes meanwhile; to end the cluster, unpause the Cluster, then delete it",
+				cp.GetName(), cluster.Name))
 			return nil
 		}
 		err = r.Delete(ctx, cp, client.Preconditions{UID: &uid})

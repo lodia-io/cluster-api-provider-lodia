@@ -157,7 +157,7 @@ func TestAFailedDeleteReplacesDeletionNotConfirmedAndIsReturned(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	startDeletingTheCluster(t, cluster)
+	annotateConfirmed(t, cluster, "true")
 	failure := errors.New("the API server refused the delete")
 	failing := direct(t, interceptor.Funcs{
 		Delete: func(context.Context, client.WithWatch, client.Object, ...client.DeleteOption) error { return failure },

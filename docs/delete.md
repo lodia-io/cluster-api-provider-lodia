@@ -59,14 +59,9 @@ A delete cannot be taken back.
 You can only finish it, and that deletes the running cluster.
 If you need the cluster, first take a `Backup` of its `ControlPlane`, which nothing has deleted yet, and [start a new cluster from it](move.md#start-from-a-backup).
 
-Then set `paused` back to `false`, since nothing is deleted while the `Cluster` is paused.
-Delete the `Cluster`, or confirm the `ControlPlane` by hand:
+Then set `paused` back to `false`, since nothing is deleted while the `Cluster` is paused, and delete the `Cluster`.
 
-```sh
-kubectl -n demo annotate controlplane demo --overwrite lodia.io/deletion-confirmed=true
-```
-
-If it was deleted with `--cascade=foreground`, Cluster API's credential and the Secrets `<cluster>-kubeconfig` and `<cluster>-ca` go at once.
+Argo CD [prunes in the foreground by default](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/#resources-prune-deletion-propagation-policy), and `--cascade=foreground` does the same: Cluster API's credential and the Secrets `<cluster>-kubeconfig` and `<cluster>-ca` then go at once.
 Nothing writes them again, and no new node can join.
 Deleting the `Cluster` still works.
 
