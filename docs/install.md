@@ -130,8 +130,8 @@ Not every field of `spec.manager` works: [see which](reference/manager.md#under-
 
 ## With neither
 
-`control-plane-components.yaml` still holds clusterctl's variables, so do not apply it as it is.
-With Cluster API already there, fill them in first:
+`control-plane-components.yaml` still holds clusterctl's variables.
+With Cluster API already there, fill them in:
 
 ```sh
 clusterctl generate yaml --from control-plane-components.yaml | kubectl apply -f -
@@ -148,7 +148,8 @@ That [deletes every `LodiaControlPlane` alone](delete.md#never-delete-a-lodiacon
 A policy of the provider refuses it until you confirm.
 But the manifest holds the policy as well, so a second try is not refused.
 Flux leaves the CRD alone when it prunes, and Argo CD asks first.
-If the CRD is being deleted all the same, do steps 1 and 2 of [the hand-over](delete.md#hand-the-controlplane-over) for every cluster, install the provider again, and go on with step 3.
+If the CRD is being deleted all the same, do steps 1 and 2 of [the hand-over](delete.md#hand-the-controlplane-over) for every cluster, each in its own folder.
+Then install the provider again, or [what is missing](upgrade.md#see-that-your-clusters-are-guarded) if clusterctl refuses, and go on with step 3.
 
 To take everything away, delete the `Cluster`s first, then the templates, and never a `LodiaControlPlane` itself.
 Once none is left, confirm that the CRD may go:

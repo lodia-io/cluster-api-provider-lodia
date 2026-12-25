@@ -30,7 +30,7 @@ Decided 2026-12-25.
 ## Rejected
 
 - **An annotation that lets the delete through:** one that stays in Git switches the guard off for good.
-- **The failure policy `Fail`:** it [refuses every delete](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/admission/plugin/policy/validating/dispatcher.go#L76-L89) in an API server that has not listed the `Cluster`s yet.
+- **The failure policy `Fail`:** it [refuses every delete](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/admission/plugin/policy/validating/dispatcher.go#L76-L104) in an API server that has not listed the `Cluster`s yet.
   One that starts once Cluster API's CRDs are gone never does, and there a namespace that is being deleted would hang.
 - **A list of accounts that may delete it**, as OpenShift has one: where Cluster API runs under another account, no cluster could be deleted.
 

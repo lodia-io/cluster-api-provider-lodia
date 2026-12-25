@@ -35,7 +35,7 @@ Decided 2026-10-26, extended 2026-12-25.
 
 - If somebody removes the owner reference from one of these objects, the provider does not put it back, and the garbage collector will not delete that object.
 - A deletion leaves a `ControlPlane` of something else in place.
-- After a hand-over the fields of the `LodiaControlPlane` belong to `kubectl`, too, so one that a ClusterClass drops later [stays](https://github.com/kubernetes-sigs/structured-merge-diff/blob/v6.4.2/merge/update.go#L282-L311).
+- After a hand-over the fields of the `LodiaControlPlane` belong to `kubectl`, too, so one that a ClusterClass or Argo CD's server-side apply drops later [stays](https://github.com/kubernetes-sigs/structured-merge-diff/blob/v6.4.2/merge/update.go#L282-L311).
 
 ## Code
 

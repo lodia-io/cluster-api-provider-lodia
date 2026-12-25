@@ -52,7 +52,7 @@ kubectl get validatingadmissionpolicy,validatingadmissionpolicybinding \
   -l cluster.x-k8s.io/provider=control-plane-lodia
 ```
 
-If one of the four is missing, make it again from the release that runs:
+If one of the four is missing, make what is missing again from the release that runs:
 
 ```sh
 clusterctl generate provider --control-plane lodia:<release> | kubectl create -f -

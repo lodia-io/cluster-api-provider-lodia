@@ -40,7 +40,7 @@ kubectl -n demo get lodiacontrolplane demo \
   Once the node is really gone, delete the pod with `--grace-period=0 --force`.
 - **Something is paused.**
   Neither a paused `Cluster`, a paused `LodiaControlPlane` nor a paused `ControlPlane` is deleted.
-  The message names only the last one: for the other two it stays as it was.
+  The message names only the last one.
 - **The `LodiaControlPlane` names no `Cluster`, and there is none any more.**
   To let the control plane go, annotate its `ControlPlane` with `lodia.io/deletion-confirmed=true`.
   Then remove the finalizer `controlplane.lodia.io/lodiacontrolplane` from the `LodiaControlPlane`.
@@ -121,14 +121,14 @@ First mend what deleted the old one, and [see that the policy is there](upgrade.
     ```
 
 You may stop after any step, and start over from the first.
-What is done already then fails, and that does no harm.
+What is done already then fails or is done again, and that does no harm.
 But finish before you delete the `Cluster`, or the `ControlPlane` stays and runs on.
 
 If GitOps has made the new one already, begin with the second command of step 3.
 Its `Ready` says `ObjectsControlledElsewhere`, unless the `Cluster` is paused.
 
 With a ClusterClass the way is the same.
-But a field that you take out of the class later stays in the new object, until you remove it there too.
+But there, and with Argo CD's server-side apply, a field that you take out later stays in the new object until you remove it there too.
 
 ## Deleting a namespace
 

@@ -138,6 +138,7 @@ In `e2e`:
 - **The Deployment is made while there is one worker**, so that its pod is there without a `nodeSelector`, and can move when the worker is drained.
 - **The commands of the hand-over come from the guide itself, and run in kind's node**, which has kubectl and a kubeconfig of this cluster alone.
   They are started over halfway, as a person may, and again after a second delete, as a GitOps tool may prune twice.
+  Those of its last step run once the test has unpaused the `Cluster` by itself.
 - **The policy's binding goes for each delete of the `LodiaControlPlane` alone, and comes back right after it**, so that the `Cluster` is deleted under the policy.
 - **`deletion.order: Oldest`** picks the same `Machine` as the annotation does, which the MachineSet may not have read yet.
 - **The check of the drain reads events.**
