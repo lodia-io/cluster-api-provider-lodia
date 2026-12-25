@@ -1,0 +1,35 @@
+# The CRD of LodiaControlPlanes is deleted only once confirmed
+
+Decided 2026-12-25.
+
+## Decision
+
+- **An admission policy in the components refuses to delete the CRD `lodiacontrolplanes.controlplane.lodia.io`**, until it has the annotation `lodia.io/deletion-confirmed: "true"`.
+  The refusal names the command that writes it.
+- Lodia guards the CRD of its `ControlPlane`s in the same way, and with the same annotation ([who-is-trusted](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/decisions/who-is-trusted.md)).
+- The CRD of the templates has no guard, since no cluster ends with a template.
+
+## Why
+
+- Deleting a CRD deletes its objects straight from storage, with no admission ([crd_finalizer.go](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiextensions-apiserver/pkg/controller/finalizer/crd_finalizer.go#L182-L184)).
+  So one `kubectl delete -f` on the manifest, or a prune, deletes every `LodiaControlPlane` [alone](a-controlplane-is-confirmed-only-for-its-clusters-deletion.md).
+- That cannot be mended object by object: until the last one is gone, the API server [takes no new one](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiextensions-apiserver/pkg/apiserver/customresource_handler.go#L390-L394).
+- Only `clusterctl delete --include-crd` looks first whether there are any.
+
+## Rejected
+
+- **Letting the CRD go without a confirmation once no `LodiaControlPlane` is left:** a policy for a cluster-scoped object can look only into [one namespace, which it names](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/admission/plugin/policy/generic/policy_dispatcher.go#L296-L310).
+
+## Consequences
+
+- The policy stops an accident, not a person who confirms first.
+- Whatever deletes the whole manifest deletes the policy, too, so its second try is not refused.
+- `clusterctl delete` takes the policy away and leaves the CRD.
+  `clusterctl upgrade` does the same, and [puts the new one back](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader.go#L468-L482) at once.
+- cluster-api-operator [does not list admission policies](https://github.com/kubernetes-sigs/cluster-api-operator/blob/v0.30.0/internal/controller/client_proxy.go#L135-L141), so this one stays when the operator deletes the provider.
+  A person [takes it away](../install.md#take-the-provider-away) with the CRDs.
+
+## Code
+
+- `config/policies/lodiacontrolplanes_crd.yaml`, held by `internal/controller/policy_test.go`.
+- The e2e tries the delete on what clusterctl installed, and again after its upgrade.

@@ -10,6 +10,8 @@ Decided 2026-10-26.
   A test fails when the two schemas differ.
 - **The rules that name `spec.networking` stay Lodia's alone.**
   Lodia's API server refuses the `ControlPlane`, and the provider reports [`Refused`](../reference/conditions.md#ready).
+- What no schema can see is a delete of the CRD itself, and that [an admission policy refuses](the-crd-is-deleted-only-once-confirmed.md).
+  It is no webhook: the API server evaluates it by itself.
 
 ## Why
 

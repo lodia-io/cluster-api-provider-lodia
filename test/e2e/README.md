@@ -15,8 +15,8 @@ CI runs all three on every pull request and on `main`, each in under 20 minutes.
 | | Once the `ComponentCredential` is deleted, Cluster API goes on with a new token, and the old one is refused. |
 | | Scaled to two and back, the `Machine` that goes is drained and its Node is deleted. |
 | | Each object has the owners and the finalizers that its kind wants, they come back when they are taken away, and after that nothing is written any more. |
-| | Deleting the `Cluster` leaves nothing behind, under Lodia's guard against deletions. |
-| `e2e-upgrade` | `clusterctl upgrade apply` takes the last release to this tree's build. The new manager leads, and the cluster stays as it was: its objects, its `Machine`, and the times at which `Available` last changed. With `upgrade: false` in [`test/pin`](../pin/previous-release.yaml) it installs nothing and is skipped. |
+| | Deleting the `Cluster` leaves nothing behind, under Lodia's guard against deletions. The provider's own guard refuses a delete of its CRD. |
+| `e2e-upgrade` | `clusterctl upgrade apply` takes the last release to this tree's build. The new manager leads, the CRD is guarded, and the cluster stays as it was: its objects, its `Machine`, and the times at which `Available` last changed. With `upgrade: false` in [`test/pin`](../pin/previous-release.yaml) it installs nothing and is skipped. |
 | `e2e-minor` | While Lodia takes a cluster from v1.36.4 to v1.37.0, Cluster API makes no worker of the new version. Afterwards that worker joins, and the old one is still there. |
 
 Each step is named by what it proves: `grep 'Assess(' test/e2e/*_test.go` lists them.

@@ -148,6 +148,25 @@ func TestTheRenderedManifestsMeetClusterctl(t *testing.T) {
 	runCases(t, cases)
 }
 
+func TestEveryAdmissionPolicyIsBound(t *testing.T) {
+	object := func(kind, name string) string {
+		return "apiVersion: admissionregistration.k8s.io/v1\nkind: " + kind + "\nmetadata:\n  name: " + name + "\n  namespace: ns\n  labels:\n" + label
+	}
+	policy := object("ValidatingAdmissionPolicy", "p")
+	bindingTo := func(name string) string {
+		return object("ValidatingAdmissionPolicyBinding", "p") + "spec:\n  policyName: " + name + "\n"
+	}
+	with := func(docs ...string) string {
+		return manifest(append([]string{namespace, bootstrapRole, bootstrapBinding, deployment, grant, binding, clusterRole, clusterBinding}, docs...)...)
+	}
+	runCases(t, []renderCase{
+		{"a policy and its binding", with(policy, bindingTo("p")), ""},
+		{"a policy without a binding", with(policy), "renders the ValidatingAdmissionPolicies [p] and binds []"},
+		{"a binding without a policy", with(bindingTo("p")), "renders the ValidatingAdmissionPolicies [] and binds [p]"},
+		{"a binding to a policy of another name", with(policy, bindingTo("x-p")), "renders the ValidatingAdmissionPolicies [p] and binds [x-p]"},
+	})
+}
+
 func TestEveryVariableHasANonEmptyDefault(t *testing.T) {
 	const missing = "has no default, or an empty one"
 	ok := manifest(namespace, bootstrapRole, bootstrapBinding, crd, deployment, grant, binding, clusterRole, clusterBinding)

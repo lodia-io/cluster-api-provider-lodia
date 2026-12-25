@@ -22,6 +22,7 @@ import (
 	rbacv1 "k8s.io/api/rbac/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/util/sets"
 	utilyaml "k8s.io/apimachinery/pkg/util/yaml"
 	clusterctlv1 "sigs.k8s.io/cluster-api/cmd/clusterctl/api/v1alpha3"
 	"sigs.k8s.io/cluster-api/cmd/clusterctl/client/config"
@@ -113,7 +114,7 @@ func check(r io.Reader) error {
 	// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L197-L210
 	// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L251-L261
 	// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md#components-yaml
-	errs := []error{requireContract(objs)}
+	errs := []error{requireContract(objs), requireBoundPolicies(objs)}
 	variables, err := processor.GetVariableMap(raw)
 	if err != nil {
 		return errors.Join(append(errs, fmt.Errorf("clusterctl cannot read the variables of config/default: %w", err))...)
@@ -201,6 +202,25 @@ func requireContract(objs []*unstructured.Unstructured) error {
 		errs = append(errs, errors.New("config/default renders no Deployment with a container named manager, which clusterctl looks for"))
 	}
 	return errors.Join(errs...)
+}
+
+// The API server takes a policy that no binding names, and a binding of a policy that is not there, and neither refuses anything:
+// https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/admission/plugin/policy/generic/policy_source.go#L300-L325
+func requireBoundPolicies(objs []*unstructured.Unstructured) error {
+	policies, bound := sets.New[string](), sets.New[string]()
+	for _, obj := range objs {
+		switch obj.GetKind() {
+		case "ValidatingAdmissionPolicy":
+			policies.Insert(obj.GetName())
+		case "ValidatingAdmissionPolicyBinding":
+			policy, _, _ := unstructured.NestedString(obj.Object, "spec", "policyName")
+			bound.Insert(policy)
+		}
+	}
+	if !policies.Equal(bound) {
+		return fmt.Errorf("config/default renders the ValidatingAdmissionPolicies %v and binds %v: a policy refuses nothing without a binding of its name", sets.List(policies), sets.List(bound))
+	}
+	return nil
 }
 
 // clusterctl reads a variable inside a default as text, and reports nil for an empty default as for none:

@@ -212,6 +212,12 @@ func TestTheProviderUpgradesFromThePreviousRelease(t *testing.T) {
 			})
 			return ctx
 		}).
+		Assess("the provider's policy, as the upgrade left it, refuses a delete of the LodiaControlPlanes' CRD that nobody confirmed", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+			if err := requireTheCRDGuarded(ctx, k8s); err != nil {
+				t.Fatal(err)
+			}
+			return ctx
+		}).
 		Assess("with the Cluster paused, the new manager reports Paused True on the LodiaControlPlane, and once it is unpaused, False", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 			if err := whilePaused(ctx, k8s, key, upgradeBounds.Paused, 2*time.Second, nil); err != nil {
 				t.Fatal(err)

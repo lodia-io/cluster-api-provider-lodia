@@ -97,8 +97,8 @@ func TestMain(m *testing.M) {
 	if k8s, err = client.New(cfg, client.Options{Scheme: controller.Scheme()}); err != nil {
 		stop("client", err)
 	}
-	if err := installLodiasPolicies(); err != nil {
-		stop("Lodia's policies", err)
+	if err := installThePolicies(); err != nil {
+		stop("the admission policies", err)
 	}
 	ctrl.SetLogger(zap.New(zap.UseDevMode(true)))
 	if asController, err = boundToTheClusterRole(cfg); err != nil {
@@ -131,34 +131,19 @@ func lodiaCRDs() ([]*apiextensionsv1.CustomResourceDefinition, error) {
 	return out, nil
 }
 
-func installLodiasPolicies() error {
+func installThePolicies() error {
 	ctx := context.Background()
-	files, err := fs.Glob(policies.FS, "*.yaml")
+	lodias, err := fs.Glob(policies.FS, "*.yaml")
 	if err != nil {
 		return err
 	}
-	for _, f := range files {
-		raw, err := policies.FS.ReadFile(f)
-		if err != nil {
+	for _, f := range lodias {
+		if err := createEachObjectOf(ctx, policies.FS, f); err != nil {
 			return err
 		}
-		docs := utilyaml.NewYAMLReader(bufio.NewReader(bytes.NewReader(raw)))
-		for {
-			doc, err := docs.Read()
-			if errors.Is(err, io.EOF) {
-				break
-			}
-			if err != nil {
-				return fmt.Errorf("%s: %w", f, err)
-			}
-			obj := &unstructured.Unstructured{}
-			if err := yaml.Unmarshal(doc, &obj.Object); err != nil {
-				return fmt.Errorf("%s: %w", f, err)
-			}
-			if err := k8s.Create(ctx, obj); err != nil {
-				return fmt.Errorf("%s: %w", f, err)
-			}
-		}
+	}
+	if err := createEachObjectOf(ctx, os.DirFS(filepath.Join("..", "..", "config", "policies")), "lodiacontrolplanes_crd.yaml"); err != nil {
+		return err
 	}
 	ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{GenerateName: "policy-"}}
 	if err := k8s.Create(ctx, ns); err != nil {
@@ -177,8 +162,32 @@ func installLodiasPolicies() error {
 		return err
 	}
 	return wait.PollUntilContextTimeout(ctx, 100*time.Millisecond, 30*time.Second, true, func(ctx context.Context) (bool, error) {
-		return apierrors.IsForbidden(k8s.Delete(ctx, probe, client.DryRunAll)), nil
+		return apierrors.IsForbidden(k8s.Delete(ctx, probe, client.DryRunAll)) && apierrors.IsForbidden(k8s.Delete(ctx, crdNamed(ownCRD), client.DryRunAll)), nil
 	})
+}
+
+func createEachObjectOf(ctx context.Context, fsys fs.FS, name string) error {
+	raw, err := fs.ReadFile(fsys, name)
+	if err != nil {
+		return err
+	}
+	docs := utilyaml.NewYAMLReader(bufio.NewReader(bytes.NewReader(raw)))
+	for {
+		doc, err := docs.Read()
+		if errors.Is(err, io.EOF) {
+			return nil
+		}
+		if err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		obj := &unstructured.Unstructured{}
+		if err := yaml.Unmarshal(doc, &obj.Object); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+		if err := k8s.Create(ctx, obj); err != nil {
+			return fmt.Errorf("%s: %w", name, err)
+		}
+	}
 }
 
 func confirmedDelete(ctx context.Context, cp *lodiav1alpha1.ControlPlane) error {

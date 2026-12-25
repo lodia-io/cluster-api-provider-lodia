@@ -145,5 +145,26 @@ Install the provider again, and it goes on.
 
 Never delete its CRDs while there is a cluster: not with `kubectl delete -f` on the whole manifest, and not with a prune.
 That [deletes every `LodiaControlPlane` alone](delete.md#never-delete-a-lodiacontrolplane-alone), all at once.
-`clusterctl delete --include-crd` refuses while there is a `LodiaControlPlane` or a template, and asks you to delete it.
-Delete the `Cluster`s, then the templates, and never a `LodiaControlPlane` itself.
+A policy of the provider refuses it until you confirm.
+But the manifest holds the policy as well, so a second try is not refused.
+
+To take everything away, delete the `Cluster`s first, then the templates, and never a `LodiaControlPlane` itself.
+Once none is left, confirm that the CRD may go:
+
+```sh
+kubectl get lodiacontrolplanes,lodiacontrolplanetemplates --all-namespaces
+kubectl annotate crd lodiacontrolplanes.controlplane.lodia.io lodia.io/deletion-confirmed=true
+```
+
+Then take the provider away as you installed it:
+
+- **With clusterctl:** `clusterctl delete --control-plane lodia --include-crd`.
+  It refuses while there is a `LodiaControlPlane`, and asks you to delete it: delete its `Cluster` instead.
+- **With cluster-api-operator:** delete the `ControlPlaneProvider`, and then the CRDs and the policy, which the operator leaves:
+
+    ```sh
+    kubectl delete crd,validatingadmissionpolicy,validatingadmissionpolicybinding \
+      -l cluster.x-k8s.io/provider=control-plane-lodia
+    ```
+
+- **With neither:** `kubectl delete -f` on the manifest.

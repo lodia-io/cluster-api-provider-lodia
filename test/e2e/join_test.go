@@ -227,6 +227,12 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 			})
 			return ctx
 		}).
+		Assess("the provider's policy, as clusterctl installed it, refuses a delete of the LodiaControlPlanes' CRD that nobody confirmed", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+			if err := requireTheCRDGuarded(ctx, k8s); err != nil {
+				t.Fatal(err)
+			}
+			return ctx
+		}).
 		Assess("clusterctl's move waits for the block-move annotation of the LodiaControlPlane, and is ended there", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 			c, err := newClusterctl(ctx, cfg, filepath.Join(repositoryDir(cfg), clusterctlConfigFile))
 			if err != nil {
