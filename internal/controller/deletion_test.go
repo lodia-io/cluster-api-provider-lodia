@@ -124,20 +124,91 @@ func startDeletingTheCluster(t *testing.T, cluster *clusterv1.Cluster) {
 	}
 }
 
-func refused(lcp *v1alpha1.LodiaControlPlane, cluster *clusterv1.Cluster) error {
+func unconfirmed(lcp *v1alpha1.LodiaControlPlane, cluster *clusterv1.Cluster) error {
 	if err := ready(lcp, metav1.ConditionFalse, clusterv1.DeletingReason, pointsToDeleting); err != nil {
 		return err
 	}
-	if err := deletingIs(lcp, v1alpha1.DeletionNotConfirmedReason, fmt.Sprintf(
-		"ControlPlane %s is not deleted, since the provider confirms its delete only while Cluster %s is being deleted: delete the Cluster, or confirm the ControlPlane by hand; the API server answered: ",
-		cluster.Name, cluster.Name)); err != nil {
-		return err
+	message := fmt.Sprintf(
+		"ControlPlane %s still runs, since Cluster %s is not being deleted: pause the Cluster now, as Cluster API drains no machine that it removes meanwhile; to end the cluster, unpause the Cluster, then delete it",
+		cluster.Name, cluster.Name)
+	if c := condition(lcp, clusterv1.DeletingCondition); c == nil || c.Status != metav1.ConditionTrue || c.Reason != v1alpha1.DeletionNotConfirmedReason || c.Message != message {
+		return fmt.Errorf("Deleting is %+v, want True %s %q", c, v1alpha1.DeletionNotConfirmedReason, message)
 	}
-	return deletingIs(lcp, v1alpha1.DeletionNotConfirmedReason, fmt.Sprintf(
-		"kubectl annotate controlplane %s --namespace %s --overwrite %s=true", cluster.Name, cluster.Namespace, lodiav1alpha1.DeletionConfirmedAnnotation))
+	return nil
 }
 
-func TestALodiaControlPlaneDeletedAloneLeavesTheControlPlaneAndReportsTheRefusal(t *testing.T) {
+var confirmations = map[string]func(*testing.T, *clusterv1.Cluster){
+	"the Cluster deleted": startDeletingTheCluster,
+	"the ControlPlane confirmed by hand": func(t *testing.T, cluster *clusterv1.Cluster) {
+		annotateConfirmed(t, cluster, "true")
+	},
+}
+
+func annotateConfirmed(t *testing.T, cluster *clusterv1.Cluster, value string) {
+	t.Helper()
+	cp := controlPlaneOf(cluster)
+	get(t, cp)
+	before := cp.DeepCopy()
+	metav1.SetMetaDataAnnotation(&cp.ObjectMeta, lodiav1alpha1.DeletionConfirmedAnnotation, value)
+	if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before)); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestNoDeleteIsSentUntilTheControlPlaneIsConfirmed(t *testing.T) {
+	for name, confirm := range confirmations {
+		t.Run(name, func(t *testing.T) {
+			cluster, lcp, cp, _, _ := readyControlPlane(t, "unsent")
+			sent := 0
+			r := direct(t, interceptor.Funcs{
+				Delete: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.DeleteOption) error {
+					sent++
+					get(t, cp)
+					if got := cp.Annotations[lodiav1alpha1.DeletionConfirmedAnnotation]; got != "true" {
+						t.Errorf("a delete was sent while %s is %q", lodiav1alpha1.DeletionConfirmedAnnotation, got)
+						return errors.New("not confirmed")
+					}
+					return c.Delete(ctx, obj, opts...)
+				},
+			})
+			if err := k8s.Delete(t.Context(), lcp); err != nil {
+				t.Fatal(err)
+			}
+			waits := func() {
+				t.Helper()
+				passes(t, r, lcp)
+				get(t, lcp)
+				if err := unconfirmed(lcp, cluster); err != nil {
+					t.Error(err)
+				}
+			}
+			waits()
+			reported := lcp.ResourceVersion
+			waits()
+			if lcp.ResourceVersion != reported {
+				t.Error("a pass that waits changed the LodiaControlPlane")
+			}
+			for _, value := range []string{"false", "True"} {
+				annotateConfirmed(t, cluster, value)
+				waits()
+			}
+			if sent != 0 {
+				t.Fatalf("%d deletes were sent", sent)
+			}
+
+			confirm(t, cluster)
+			passes(t, r, lcp)
+			if sent != 1 {
+				t.Errorf("%d deletes were sent after the confirmation, want one", sent)
+			}
+			absent(t, cp)
+			passes(t, r, lcp)
+			absent(t, lcp)
+		})
+	}
+}
+
+func TestALodiaControlPlaneDeletedAloneLeavesTheControlPlaneUnconfirmedAndSaysSo(t *testing.T) {
 	cluster, lcp, cp, r, _ := readyControlPlane(t, "alone")
 	if err := k8s.Delete(t.Context(), lcp); err != nil {
 		t.Fatal(err)
@@ -157,29 +228,18 @@ func TestALodiaControlPlaneDeletedAloneLeavesTheControlPlaneAndReportsTheRefusal
 			t.Fatalf("the provider confirmed the ControlPlane: %q", got)
 		}
 	}
-	if err := refused(lcp, cluster); err != nil {
+	if err := unconfirmed(lcp, cluster); err != nil {
 		t.Error(err)
 	}
 	available(t, lcp, metav1.ConditionFalse, clusterv1.DeletingReason)
 }
 
-func TestARefusedDeleteGoesOnOnceTheClusterIsDeletedOrTheControlPlaneConfirmed(t *testing.T) {
-	for name, remedy := range map[string]func(*testing.T, *clusterv1.Cluster){
-		"the Cluster deleted": startDeletingTheCluster,
-		"the ControlPlane confirmed by hand": func(t *testing.T, cluster *clusterv1.Cluster) {
-			cp := controlPlaneOf(cluster)
-			get(t, cp)
-			before := cp.DeepCopy()
-			metav1.SetMetaDataAnnotation(&cp.ObjectMeta, lodiav1alpha1.DeletionConfirmedAnnotation, "true")
-			if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before)); err != nil {
-				t.Fatal(err)
-			}
-		},
-	} {
+func TestAnUnconfirmedDeletionGoesOnOnceTheClusterIsDeletedOrTheControlPlaneConfirmed(t *testing.T) {
+	for name, confirm := range confirmations {
 		t.Run(name, func(t *testing.T) {
 			ns := namespace(t)
 			startManager(t, ns)
-			cluster, lcp := create(t, ns, "refused")
+			cluster, lcp := create(t, ns, "unconfirmed")
 			cp := controlPlaneOf(cluster)
 			eventually(t, func() error { return k8s.Get(t.Context(), client.ObjectKeyFromObject(cp), cp) })
 			before := cp.DeepCopy()
@@ -192,11 +252,11 @@ func TestARefusedDeleteGoesOnOnceTheClusterIsDeletedOrTheControlPlaneConfirmed(t
 			}
 			eventually(t, func() error {
 				get(t, lcp)
-				return refused(lcp, cluster)
+				return unconfirmed(lcp, cluster)
 			})
 			settled(t, lcp)
 
-			remedy(t, cluster)
+			confirm(t, cluster)
 			eventually(t, func() error {
 				get(t, cp)
 				if cp.DeletionTimestamp.IsZero() {
@@ -206,7 +266,7 @@ func TestARefusedDeleteGoesOnOnceTheClusterIsDeletedOrTheControlPlaneConfirmed(t
 				if err := ready(lcp, metav1.ConditionFalse, clusterv1.DeletingReason, pointsToDeleting); err != nil {
 					return err
 				}
-				return deletingIs(lcp, v1alpha1.WaitingForControlPlaneDeletionReason, "waiting for ControlPlane "+ns+"/refused to be deleted")
+				return deletingIs(lcp, v1alpha1.WaitingForControlPlaneDeletionReason, "waiting for ControlPlane "+ns+"/unconfirmed to be deleted")
 			})
 		})
 	}
@@ -413,7 +473,8 @@ func TestAReadErrorWhileDeletingKeepsTheFinalizer(t *testing.T) {
 }
 
 func TestAFailedDeleteIsReturnedAndKeepsTheFinalizer(t *testing.T) {
-	_, lcp, cp, _, _ := readyControlPlane(t, "delete-error")
+	cluster, lcp, cp, _, _ := readyControlPlane(t, "delete-error")
+	startDeletingTheCluster(t, cluster)
 	if err := k8s.Delete(t.Context(), lcp); err != nil {
 		t.Fatal(err)
 	}
@@ -455,25 +516,29 @@ func TestNoOwnerReferenceAndNoDeletionWaits(t *testing.T) {
 	absent(t, controlPlaneOf(cluster))
 }
 
-func TestAForbiddenDeleteWhileTheClusterIsDeletedIsReturnedForARetry(t *testing.T) {
-	cluster, lcp, _, _, _ := readyControlPlane(t, "forbidden-deleting")
-	startDeletingTheCluster(t, cluster)
-	if err := k8s.Delete(t.Context(), lcp); err != nil {
-		t.Fatal(err)
-	}
-	answer := apierrors.NewForbidden(schema.GroupResource{Group: "lodia.io", Resource: "controlplanes"}, cluster.Name, nil)
-	forbidden := direct(t, interceptor.Funcs{
-		Delete: func(context.Context, client.WithWatch, client.Object, ...client.DeleteOption) error { return answer },
-	})
-	if err := pass(t.Context(), forbidden, lcp); !apierrors.IsForbidden(err) {
-		t.Fatalf("the pass returned %v, want the refusal returned for a retry", err)
-	}
-	get(t, lcp)
-	if err := deletingIs(lcp, v1alpha1.RefusedReason, answer.Error()); err != nil {
-		t.Error(err)
-	}
-	if err := ready(lcp, metav1.ConditionFalse, clusterv1.DeletingReason, pointsToDeleting); err != nil {
-		t.Error(err)
+func TestAForbiddenDeleteOfAConfirmedControlPlaneIsReturnedForARetry(t *testing.T) {
+	for name, confirm := range confirmations {
+		t.Run(name, func(t *testing.T) {
+			cluster, lcp, _, _, _ := readyControlPlane(t, "forbidden-deleting")
+			confirm(t, cluster)
+			if err := k8s.Delete(t.Context(), lcp); err != nil {
+				t.Fatal(err)
+			}
+			answer := apierrors.NewForbidden(schema.GroupResource{Group: "lodia.io", Resource: "controlplanes"}, cluster.Name, nil)
+			forbidden := direct(t, interceptor.Funcs{
+				Delete: func(context.Context, client.WithWatch, client.Object, ...client.DeleteOption) error { return answer },
+			})
+			if err := pass(t.Context(), forbidden, lcp); !apierrors.IsForbidden(err) {
+				t.Fatalf("the pass returned %v, want the refusal returned for a retry", err)
+			}
+			get(t, lcp)
+			if err := deletingIs(lcp, v1alpha1.RefusedReason, answer.Error()); err != nil {
+				t.Error(err)
+			}
+			if err := ready(lcp, metav1.ConditionFalse, clusterv1.DeletingReason, pointsToDeleting); err != nil {
+				t.Error(err)
+			}
+		})
 	}
 }
 

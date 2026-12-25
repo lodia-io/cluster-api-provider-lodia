@@ -5,6 +5,7 @@ package controller
 
 import (
 	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -15,6 +16,7 @@ import (
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
 	"k8s.io/apimachinery/pkg/runtime"
 	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/apimachinery/pkg/util/validation/field"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/util/conditions"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -469,25 +471,48 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 func TestAWriteErrorIsReportedOnlyWhenRetryingCannotHelpUntilSomethingChanges(t *testing.T) {
 	elsewhere := &controlledElsewhereError{object: named("Secret", "alpha-ca")}
 	resource := schema.GroupResource{Group: "lodia.io", Resource: "controlplanes"}
+	invalid := apierrors.NewInvalid(schema.GroupKind{Group: "lodia.io", Kind: "ControlPlane"}, "alpha", nil)
+	forbidden := apierrors.NewForbidden(resource, "alpha", errors.New("the namespace is terminating"))
+	internal := apierrors.NewInternalError(errors.New("etcdserver: leader changed"))
+	const denial = `admission webhook "policies.example.com" denied the request: no public load balancers`
+	const listed = `admission webhook "policies.example.com" denied the request: ControlPlane.lodia.io "alpha" is invalid: [spec.version: too old, spec.endpoint: public]`
 	for _, c := range []struct {
-		name   string
-		err    error
-		reason string
+		name    string
+		errs    []error
+		reason  string
+		message string
 	}{
-		{"no error", nil, ""},
-		{"an object controlled elsewhere", elsewhere, v1alpha1.ObjectsControlledElsewhereReason},
-		{"an object controlled elsewhere beside another error", errors.Join(errors.New("first"), elsewhere), v1alpha1.ObjectsControlledElsewhereReason},
-		{"an invalid object", apierrors.NewInvalid(schema.GroupKind{Group: "lodia.io", Kind: "ControlPlane"}, "alpha", nil), v1alpha1.RefusedReason},
-		{"a forbidden write", apierrors.NewForbidden(resource, "alpha", errors.New("the namespace is terminating")), v1alpha1.RefusedReason},
-		{"a conflict", apierrors.NewConflict(resource, "alpha", errors.New("the UID changed")), ""},
-		{"an unavailable server", apierrors.NewServiceUnavailable("the API server is restarting"), ""},
-		{"an internal error", apierrors.NewInternalError(errors.New("etcdserver: leader changed")), ""},
-		{"a plain error", errors.New("boom"), ""},
+		{"no error", []error{nil}, "", ""},
+		{"an object controlled elsewhere", []error{elsewhere}, v1alpha1.ObjectsControlledElsewhereReason, elsewhere.Error()},
+		{"an object controlled elsewhere beside another error", []error{errors.New("first"), elsewhere}, v1alpha1.ObjectsControlledElsewhereReason, elsewhere.Error()},
+		{"an object controlled elsewhere before a refusal", []error{elsewhere, forbidden}, v1alpha1.ObjectsControlledElsewhereReason, elsewhere.Error() + "\n" + forbidden.Error()},
+		{"an object controlled elsewhere after a refusal", []error{forbidden, elsewhere}, v1alpha1.ObjectsControlledElsewhereReason, forbidden.Error() + "\n" + elsewhere.Error()},
+		{"an invalid object", []error{invalid}, v1alpha1.RefusedReason, invalid.Error()},
+		{"a forbidden write", []error{forbidden}, v1alpha1.RefusedReason, forbidden.Error()},
+		{"a webhook's denial without a code", []error{apierrors.NewBadRequest(denial)}, v1alpha1.RefusedReason, denial},
+		{"a webhook's denial that lists fields without causes", []error{apierrors.NewBadRequest(listed)}, v1alpha1.RefusedReason, listed},
+		{"a webhook's denial with causes that it does not list", []error{&apierrors.StatusError{ErrStatus: metav1.Status{
+			Code: http.StatusUnprocessableEntity, Message: denial, Details: &metav1.StatusDetails{Causes: []metav1.StatusCause{
+				{Field: "spec.version", Message: "too old"}, {Field: "spec.endpoint", Message: "public"},
+			}},
+		}}}, v1alpha1.RefusedReason, denial},
+		{"a refusal behind an internal error", []error{internal, forbidden}, v1alpha1.RefusedReason, forbidden.Error()},
+		{"a refusal before an internal error", []error{forbidden, internal}, v1alpha1.RefusedReason, forbidden.Error()},
+		{"an expired token", []error{apierrors.NewUnauthorized("the token has expired")}, "", ""},
+		{"a namespace that is gone", []error{apierrors.NewNotFound(schema.GroupResource{Resource: "namespaces"}, "tenants")}, "", ""},
+		{"a conflict", []error{apierrors.NewConflict(resource, "alpha", errors.New("the UID changed"))}, "", ""},
+		{"too many requests", []error{apierrors.NewTooManyRequests("try again later", 1)}, "", ""},
+		{"an unavailable server", []error{apierrors.NewServiceUnavailable("the API server is restarting")}, "", ""},
+		{"an internal error", []error{internal}, "", ""},
+		{"a plain error", []error{errors.New("boom")}, "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			lcp := &v1alpha1.LodiaControlPlane{}
-			if err := reportWriteError(lcp, c.err); !errors.Is(err, c.err) {
-				t.Errorf("returned %v, want %v", err, c.err)
+			returned := reportWriteError(lcp, c.errs...)
+			for _, err := range c.errs {
+				if !errors.Is(returned, err) {
+					t.Errorf("returned %v, want %v in it", returned, err)
+				}
 			}
 			got := meta.FindStatusCondition(lcp.Status.Conditions, clusterv1.ReadyCondition)
 			switch {
@@ -495,10 +520,25 @@ func TestAWriteErrorIsReportedOnlyWhenRetryingCannotHelpUntilSomethingChanges(t 
 				t.Errorf("Ready is %+v, want it unset", got)
 			case c.reason != "" && got == nil:
 				t.Errorf("Ready is unset, want %s", c.reason)
-			case c.reason != "" && (got.Status != metav1.ConditionFalse || got.Reason != c.reason || got.Message != c.err.Error()):
-				t.Errorf("Ready is %s %s %q, want False %s %q", got.Status, got.Reason, got.Message, c.reason, c.err.Error())
+			case c.reason != "" && (got.Status != metav1.ConditionFalse || got.Reason != c.reason || got.Message != c.message):
+				t.Errorf("Ready is %s %s %q, want False %s %q", got.Status, got.Reason, got.Message, c.reason, c.message)
 			}
 		})
+	}
+}
+
+func TestARefusalOfSeveralFieldsHasOneTextWhateverTheirOrder(t *testing.T) {
+	networking := field.NewPath("spec", "networking")
+	const mask = "must be a network in CIDR notation with no bits set beyond its prefix length"
+	pods := field.Invalid(networking.Child("podCIDRs").Index(0), "192.168.0.1/16", mask)
+	services := field.Invalid(networking.Child("serviceCIDRs").Index(0), "10.128.0.1/12", mask)
+	const want = `ControlPlane.lodia.io "alpha" is invalid: [spec.networking.podCIDRs[0]: Invalid value: "192.168.0.1/16": ` + mask +
+		`, spec.networking.serviceCIDRs[0]: Invalid value: "10.128.0.1/12": ` + mask + `]`
+	for _, causes := range []field.ErrorList{{pods, services}, {services, pods}} {
+		err := apierrors.NewInvalid(schema.GroupKind{Group: "lodia.io", Kind: "ControlPlane"}, "alpha", causes)
+		if got, ok := refusal(err); !ok || got != want {
+			t.Errorf("the text of %q is %q (%t), want %q", err, got, ok, want)
+		}
 	}
 }
 

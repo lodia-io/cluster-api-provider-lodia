@@ -1,6 +1,6 @@
 # The status is Lodia's, and there are no replica counts
 
-Decided 2026-10-26, what `Ready` names on 2026-11-29, and `EndpointMismatch` on 2026-12-23.
+Decided 2026-10-26, what `Ready` names on 2026-11-29, `EndpointMismatch` on 2026-12-23, and a failed apply on 2026-12-25.
 
 ## Decision
 
@@ -12,6 +12,7 @@ Decided 2026-10-26, what `Ready` names on 2026-11-29, and `EndpointMismatch` on 
     3. Lodia's `Progressing`, if it is false at the current generation with `Unsupported`, `Failed`, `MaintenanceFailed` or `TimeZoneUnsupported`.
     4. Lodia's `Ready` at the current generation.
     5. `Unknown`, with `LatestGenerationNotObserved`, while Lodia's `Ready` is about an older generation.
+- **A `True` becomes that `Unknown` while the provider's own apply of the `ControlPlane` fails**, since the stored one may lack the last edit.
 - **`controlPlaneInitialized` is set once**, when Lodia's `Ready` is first true and both Secrets are copied.
 - `status.version` is Lodia's `status.kubernetes.version`, the oldest that any part runs.
 - **There is no `spec.replicas`**, no scale subresource, no selector and no counter.

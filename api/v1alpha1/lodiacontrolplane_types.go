@@ -44,7 +44,7 @@ const (
 	// WaitingForControlPlaneDeletionReason: the ControlPlane is being deleted, and the message quotes Lodia once its Ready says Deleting.
 	WaitingForControlPlaneDeletionReason = "WaitingForControlPlaneDeletion"
 
-	// DeletionNotConfirmedReason: Lodia refuses the delete without a confirmation, which the provider gives only once the Cluster is being deleted.
+	// DeletionNotConfirmedReason: the LodiaControlPlane is being deleted, its Cluster is not, and nobody confirmed the ControlPlane by hand: the provider leaves it running.
 	// The message says what to do.
 	DeletionNotConfirmedReason = "DeletionNotConfirmed"
 

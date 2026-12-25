@@ -1,6 +1,6 @@
 # The provider confirms the deletion of a ControlPlane only when its Cluster is deleted
 
-Decided 2026-11-23.
+Decided 2026-11-23, and that no delete is sent without a confirmation on 2026-12-25.
 
 ## Decision
 
@@ -8,7 +8,7 @@ Decided 2026-11-23.
   The provider writes it in two cases:
     - while the `Cluster` is being deleted, before it deletes the `ControlPlane`;
     - once the `Cluster` is gone, before it gives up its finalizer and leaves the rest to the garbage collector.
-- **A `LodiaControlPlane` that is deleted alone gets no confirmation.**
+- **A `LodiaControlPlane` that is deleted alone gets no confirmation, and the provider sends no delete without one.**
   It keeps its finalizer, and `Deleting` names the remedies ([the guide](../delete.md#never-delete-a-lodiacontrolplane-alone)).
 - Without an owner reference to the `Cluster` the provider waits and confirms nothing.
 - The confirmation carries the UID that the pass read, so it never reaches a `ControlPlane` that was made since under the same name.
@@ -17,6 +17,8 @@ Decided 2026-11-23.
 
 - Lodia's guard is there for a wrong selector or a GitOps prune ([who-is-trusted](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/decisions/who-is-trusted.md)).
   These delete a `LodiaControlPlane` as easily as a `ControlPlane`, so to confirm every deletion would only move the hole one object up.
+- That guard is an admission policy, which goes with Lodia's chart, and a `LodiaControlPlane` that was deleted alone may wait for weeks.
+  So the provider sends nothing that only the policy would stop.
 - Deleting the `Cluster` is how a person asks Cluster API to delete its control plane.
 - The confirmation has to come before the finalizer goes.
   Lodia refuses the garbage collector, too, and a confirmation that comes later does not wake it: it may try again only after a quarter of an hour.
@@ -32,7 +34,7 @@ Decided 2026-11-23.
 ## Consequences
 
 - A prune that takes the `Cluster` takes the cluster with it.
-- A refused delete ends the pass without an error, since trying again changes nothing.
+- An unconfirmed deletion ends the pass without an error, since trying again changes nothing.
   An event of the `Cluster` or of the `ControlPlane` starts the next pass.
 - A `LodiaControlPlane` with neither an owner reference nor a `Cluster` waits for a person.
 - Deleting a namespace needs no confirmation, since Lodia lets that pass.

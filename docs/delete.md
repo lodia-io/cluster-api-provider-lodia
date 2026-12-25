@@ -43,17 +43,25 @@ An empty line means that workers are still being deleted, that the `Cluster` or 
 
 ## Never delete a LodiaControlPlane alone
 
-Without its `Cluster` being deleted, the provider does not confirm.
+Without its `Cluster` being deleted, the provider leaves the `ControlPlane` alone.
 This is so that a wrong selector or a GitOps tool cannot delete a cluster by accident.
 The `LodiaControlPlane` then waits with `DeletionNotConfirmed`, and the cluster goes on running.
-But Cluster API loses its access to it within a week.
+But Cluster API no longer drains a machine that it removes, and leaves its `Node` behind.
+Within a week it also loses its access to the cluster.
+
+So pause the `Cluster` at once, which stops every rollout and every `MachineHealthCheck`:
+
+```sh
+kubectl -n demo patch cluster demo --type merge -p '{"spec":{"paused":true}}'
+```
 
 A delete cannot be taken back.
 You can only finish it, and that deletes the running cluster.
 If you need the cluster, first take a `Backup` of its `ControlPlane`, which nothing has deleted yet, and [start a new cluster from it](move.md#start-from-a-backup).
-Then delete the `Cluster`, or confirm the `ControlPlane` with the command that the message shows.
 
-If it was deleted with `--cascade=foreground`, Cluster API's credential and the Secrets `<cluster>-kubeconfig` and `<cluster>-ca` go at once.
+Then set `paused` back to `false`, since nothing is deleted while the `Cluster` is paused, and delete the `Cluster`.
+
+Argo CD [prunes in the foreground by default](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/#resources-prune-deletion-propagation-policy), and `--cascade=foreground` does the same: Cluster API's credential and the Secrets `<cluster>-kubeconfig` and `<cluster>-ca` then go at once.
 Nothing writes them again, and no new node can join.
 Deleting the `Cluster` still works.
 

@@ -14,7 +14,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/util/conditions"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -147,17 +146,18 @@ func TestAReadyFromBeforeTheDeletionIsNotCopiedAndADeletingOneAtAnOlderGeneratio
 	deletingSays(t, lcp, metav1.ConditionTrue, v1alpha1.WaitingForControlPlaneDeletionReason, "ControlPlane "+cp.Namespace+"/before: DatastoreReady: deleting the snapshots")
 }
 
-func TestAnErrorReplacesTheRefusalOfAnUnconfirmedDeleteAndIsReturned(t *testing.T) {
+func TestAFailedDeleteReplacesDeletionNotConfirmedAndIsReturned(t *testing.T) {
 	cluster, lcp, _, r, _ := readyControlPlane(t, "replaced")
 	if err := k8s.Delete(t.Context(), lcp); err != nil {
 		t.Fatal(err)
 	}
 	passes(t, r, lcp)
 	get(t, lcp)
-	if err := refused(lcp, cluster); err != nil {
+	if err := unconfirmed(lcp, cluster); err != nil {
 		t.Fatal(err)
 	}
 
+	annotateConfirmed(t, cluster, "true")
 	failure := errors.New("the API server refused the delete")
 	failing := direct(t, interceptor.Funcs{
 		Delete: func(context.Context, client.WithWatch, client.Object, ...client.DeleteOption) error { return failure },
@@ -289,7 +289,7 @@ func TestThePassThatWritesTheAnnotationsWritesNoStatus(t *testing.T) {
 }
 
 func TestARefusedConfirmationIsNamedInDeletingAndReturned(t *testing.T) {
-	answer := apierrors.NewInvalid(schema.GroupKind{Group: "lodia.io", Kind: "ControlPlane"}, "confirmed", nil)
+	answer := apierrors.NewBadRequest(`admission webhook "policies.example.com" denied the request: annotations are frozen`)
 	refusing := interceptor.Funcs{
 		Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
 			if isControlPlane(obj) {

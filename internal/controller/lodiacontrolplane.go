@@ -11,6 +11,7 @@ import (
 	"errors"
 	"fmt"
 	"net"
+	"net/http"
 	"reflect"
 	"slices"
 	"strings"
@@ -329,12 +330,20 @@ func (r *Reconciler) reconcileNormal(ctx context.Context, cluster *clusterv1.Clu
 		return reportWriteError(lcp, applyErr)
 	}
 	credentialErr := r.applyCredential(ctx, cluster, lcp)
-	copied, copyErr := r.copySecrets(ctx, cluster, lcp, cp)
-	copyErr = errors.Join(credentialErr, copyErr)
+	copied, copyErrs := r.copySecrets(ctx, cluster, lcp, cp)
+	accessErrs := append([]error{credentialErr}, copyErrs...)
 	if err := report(cluster, lcp, cp, copied); err != nil {
-		return errors.Join(err, applyErr, copyErr)
+		return errors.Join(err, applyErr, errors.Join(accessErrs...))
 	}
-	return errors.Join(reportWriteError(lcp, copyErr), reportWriteError(lcp, applyErr))
+	err = errors.Join(reportWriteError(lcp, accessErrs...), reportWriteError(lcp, applyErr))
+	// The stored ControlPlane, whose Ready this is, may lack the edit that the failed apply carried.
+	// The cause stays in the log: a text that differs at each try would be a status write, whose event starts the next try without a back-off.
+	if applyErr != nil && conditions.IsTrue(lcp, clusterv1.ReadyCondition) {
+		conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionUnknown,
+			Reason:  lodiav1alpha1.ReasonLatestGenerationNotObserved,
+			Message: fmt.Sprintf("the last apply of ControlPlane %s failed, so it may lack your last edit; the provider tries again", cp.GetName())})
+	}
+	return err
 }
 
 // The patch is locked on the resourceVersion that the pass read.
@@ -475,11 +484,11 @@ func (r *Reconciler) applyCredential(ctx context.Context, cluster *clusterv1.Clu
 }
 
 // copySecrets says whether both Secrets of Cluster API's contract repeat the credential's.
-func (r *Reconciler) copySecrets(ctx context.Context, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, cp *unstructured.Unstructured) (bool, error) {
+func (r *Reconciler) copySecrets(ctx context.Context, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, cp *unstructured.Unstructured) (bool, []error) {
 	issued := metadata(secretKind, cluster.Namespace, lodiav1alpha1.ComponentCredentialSecretName(credentialName(cluster.Name)))
 	// A predecessor's Secret may still await the garbage collector.
 	if err := r.Get(ctx, client.ObjectKeyFromObject(issued), issued); err != nil || !metav1.IsControlledBy(issued, cp) {
-		return false, client.IgnoreNotFound(err)
+		return false, []error{client.IgnoreNotFound(err)}
 	}
 	var source *corev1.Secret
 	var errs []error
@@ -498,7 +507,7 @@ func (r *Reconciler) copySecrets(ctx context.Context, cluster *clusterv1.Cluster
 		if source == nil {
 			source = &corev1.Secret{}
 			if err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(issued), source); err != nil || !metav1.IsControlledBy(source, cp) {
-				return false, errors.Join(append(errs, client.IgnoreNotFound(err))...)
+				return false, append(errs, client.IgnoreNotFound(err))
 			}
 		}
 		_, err := r.apply(ctx, cluster, lcp, copied, source.ResourceVersion, map[string]any{
@@ -507,8 +516,7 @@ func (r *Reconciler) copySecrets(ctx context.Context, cluster *clusterv1.Cluster
 		})
 		errs = append(errs, err)
 	}
-	err := errors.Join(errs...)
-	return err == nil, err
+	return errors.Join(errs...) == nil, errs
 }
 
 // ownerFixes are the reasons of Lodia's Progressing for what the owner has to fix.
@@ -599,17 +607,46 @@ func setDown(lcp *v1alpha1.LodiaControlPlane, reason, message string) {
 	}
 }
 
-func reportWriteError(lcp *v1alpha1.LodiaControlPlane, err error) error {
-	var elsewhere *controlledElsewhereError
-	switch {
-	case errors.As(err, &elsewhere):
-		conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionFalse,
-			Reason: v1alpha1.ObjectsControlledElsewhereReason, Message: err.Error()})
-	case apierrors.IsInvalid(err) || apierrors.IsForbidden(err):
-		conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionFalse,
-			Reason: v1alpha1.RefusedReason, Message: err.Error()})
+func reportWriteError(lcp *v1alpha1.LodiaControlPlane, errs ...error) error {
+	reason := v1alpha1.RefusedReason
+	var messages []string
+	for _, err := range errs {
+		if elsewhere, ok := errors.AsType[*controlledElsewhereError](err); ok {
+			reason = v1alpha1.ObjectsControlledElsewhereReason
+			messages = append(messages, elsewhere.Error())
+		} else if answer, ok := refusal(err); ok {
+			messages = append(messages, answer)
+		}
 	}
-	return err
+	if len(messages) > 0 {
+		conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionFalse, Reason: reason, Message: strings.Join(messages, "\n")})
+	}
+	return errors.Join(errs...)
+}
+
+// refusal is the API server's answer to err's request, if the request itself is what it refuses.
+func refusal(err error) (string, bool) {
+	status, ok := errors.AsType[*apierrors.StatusError](err)
+	if !ok {
+		return "", false
+	}
+	answer := status.ErrStatus
+	if answer.Code < http.StatusBadRequest || answer.Code >= http.StatusInternalServerError ||
+		slices.Contains([]int32{http.StatusUnauthorized, http.StatusNotFound, http.StatusConflict, http.StatusTooManyRequests}, answer.Code) {
+		return "", false
+	}
+	// The API server lists the causes in a random order, and a text that differs at each try would be a status write each time:
+	// https://github.com/kubernetes/apiextensions-apiserver/blob/v0.37.3/pkg/apiserver/schema/cel/validation.go#L844-L861
+	object, _, listed := strings.Cut(answer.Message, " is invalid: [")
+	if !listed || answer.Details == nil || len(answer.Details.Causes) < 2 {
+		return answer.Message, true
+	}
+	causes := make([]string, 0, len(answer.Details.Causes))
+	for _, c := range answer.Details.Causes {
+		causes = append(causes, c.Field+": "+c.Message)
+	}
+	slices.Sort(causes)
+	return object + " is invalid: [" + strings.Join(causes, ", ") + "]", true
 }
 
 type controlledElsewhereError struct {
@@ -638,19 +675,20 @@ func (r *Reconciler) reconcileDelete(ctx context.Context, cluster *clusterv1.Clu
 	if cp.GetDeletionTimestamp().IsZero() {
 		uid := cp.GetUID()
 		// docs/decisions/a-controlplane-is-confirmed-only-for-its-clusters-deletion.md says why.
-		if !cluster.DeletionTimestamp.IsZero() {
+		switch {
+		case !cluster.DeletionTimestamp.IsZero():
 			if err := r.confirm(ctx, cp); err != nil {
 				return reportDeletionError(lcp, err)
 			}
-		}
-		switch err := r.Delete(ctx, cp, client.Preconditions{UID: &uid}); {
 		// No retry: the deletion of the Cluster, or a confirmation by hand, is an event that starts the next pass.
-		case apierrors.IsForbidden(err) && cluster.DeletionTimestamp.IsZero():
+		case cp.GetAnnotations()[lodiav1alpha1.DeletionConfirmedAnnotation] != "true":
 			setDeleting(lcp, v1alpha1.DeletionNotConfirmedReason, fmt.Sprintf(
-				"ControlPlane %s is not deleted, since the provider confirms its delete only while Cluster %s is being deleted: delete the Cluster, or confirm the ControlPlane by hand; the API server answered: %v",
-				cp.GetName(), cluster.Name, err))
+				"ControlPlane %s still runs, since Cluster %s is not being deleted: pause the Cluster now, as Cluster API drains no machine that it removes meanwhile; to end the cluster, unpause the Cluster, then delete it",
+				cp.GetName(), cluster.Name))
 			return nil
-		case err != nil && !apierrors.IsNotFound(err):
+		}
+		err = r.Delete(ctx, cp, client.Preconditions{UID: &uid})
+		if client.IgnoreNotFound(err) != nil {
 			return reportDeletionError(lcp, err)
 		}
 	}
@@ -725,8 +763,8 @@ func setDeleting(lcp *v1alpha1.LodiaControlPlane, reason, message string) {
 
 // The owner can mend what the API server refuses, so the message quotes it; any other error stays in the log.
 func reportDeletionError(lcp *v1alpha1.LodiaControlPlane, err error) error {
-	if apierrors.IsForbidden(err) || apierrors.IsInvalid(err) {
-		setDeleting(lcp, v1alpha1.RefusedReason, err.Error())
+	if answer, ok := refusal(err); ok {
+		setDeleting(lcp, v1alpha1.RefusedReason, answer)
 	} else {
 		setDeleting(lcp, clusterv1.InternalErrorReason, "Please check controller logs for errors")
 	}

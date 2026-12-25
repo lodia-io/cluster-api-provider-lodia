@@ -27,17 +27,18 @@ Cluster API shows it on the `Cluster` as `ControlPlaneAvailable`.
 It is true while the control plane works with all that you asked for.
 When something is wrong, it takes the first of these that applies:
 
-1. The provider cannot write what it has to: the reasons are below.
+1. The API server refuses what the provider writes, or one of its objects belongs to something else: the reasons are below.
 2. A part of the control plane does not work: Lodia's `Ready` says which.
 3. The `Cluster` has another address than the API, so new nodes cannot join.
 4. You have something to fix, such as a version that Lodia does not run: Lodia's `Progressing` says what.
 5. Lodia waits for something: its `Ready` says for what.
+6. Lodia may not have your last edit yet, or is at work on it.
 
 | Reason | What it means, and what to do |
 |---|---|
 | `NotYetReported` | Lodia has not said anything yet. If this stays, see that Lodia runs. |
-| `LatestGenerationNotObserved` | Lodia is still taking up your last edit. |
-| `Refused` | The API server refuses [an object that the provider makes](fields.md#what-the-provider-makes), and the message quotes its answer. Mend the field that it names. If a running cluster cannot take the change, put the old value back. Only where no `ControlPlane` was ever made, delete the `Cluster` and create it anew. |
+| `LatestGenerationNotObserved` | Lodia is at work on your last edit, or may lack it, since the provider's last write failed and is tried again. The message says which. If the provider goes on failing, the manager's log says why. |
+| `Refused` | The API server, or a policy or webhook behind it, refuses [an object that the provider makes](fields.md#what-the-provider-makes), and the message quotes the answer. Mend what it names. If a running cluster cannot take the change, put the old value back. Only where no `ControlPlane` was ever made, delete the `Cluster` and create it anew. |
 | `ObjectsControlledElsewhere` | One of those objects belongs to something else, or to nobody. The message names it and its owner. Nothing is overwritten: delete it if it is a leftover, and the provider goes on. |
 | `ControlPlaneNotFound` | Lodia's `ControlPlane` of a running cluster [is gone](../move.md#a-controlplane-that-is-gone), and is not made again. |
 | `CopyOfAnotherObject` | This object was [moved or restored](../move.md#a-copy-is-refused), and nothing is built for it. |
@@ -49,8 +50,8 @@ When something is wrong, it takes the first of these that applies:
 |---|---|
 | `NotDeleting` | It is not being deleted. |
 | `WaitingForControlPlaneDeletion` | Lodia is at work, and the message says [at which step](../delete.md#when-the-deletion-hangs). |
-| `DeletionNotConfirmed` | The `LodiaControlPlane` was deleted, but [not its `Cluster`](../delete.md#never-delete-a-lodiacontrolplane-alone). The cluster still runs, and finishing the delete ends it: if you need it, take a `Backup` first. Then delete the `Cluster`, or confirm the `ControlPlane` with the command in the message. |
-| `Refused` | The API server refuses something else, and the message quotes it. |
+| `DeletionNotConfirmed` | The `LodiaControlPlane` was deleted, but [not its `Cluster`](../delete.md#never-delete-a-lodiacontrolplane-alone). The cluster still runs, but Cluster API drains no machine that it removes: pause the `Cluster` now. Finishing the delete ends the cluster: if you need it, take a `Backup` first. Then unpause the `Cluster` and delete it. |
+| `Refused` | The API server refuses a step of the deletion, and the message quotes it. |
 | `WaitingForOwnerReference` | The object does not say which `Cluster` it belongs to. While the `Cluster` exists and is not paused, Cluster API mends that by itself. Without a `Cluster`, do by hand what the message says. |
 | `InternalError` | Something else failed. The manager's log has it. |
 | `DeletionCompleted` | The provider is done, and a finalizer of somebody else still holds the object. |
