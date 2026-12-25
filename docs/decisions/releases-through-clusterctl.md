@@ -17,7 +17,7 @@ Decided 2026-11-11.
   Its version is `v0.0.0-<time>-<commit>`, [Go's form](https://go.dev/ref/mod#pseudo-versions) for a commit with no release before it, and its components go to the branch `builds`.
   It is [for trying things out](../install.md#a-build-of-main), and nothing deletes it.
 - There are only pre-releases until Lodia has a stable release and the provider is built on it.
-- Renovate moves dependencies, but not Lodia's API, Cluster API, or what Cluster API pins.
+- Renovate moves dependencies and the tools of the build, but not Lodia's API, Cluster API, what Cluster API pins, or the Kubernetes of the tests.
 
 ## Why
 

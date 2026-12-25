@@ -97,6 +97,9 @@ Versions, checksums and digests stand in [`install_test.go`](install_test.go), b
 | Helm | [`ci.yml`](../../.github/workflows/ci.yml) |
 | the release that `e2e-upgrade` starts from | [`test/pin`](../pin/previous-release.yaml), after [each release](../../CONTRIBUTING.md#release-a-version) |
 
+Renovate moves agnhost, ko, kustomize and Helm, and the others move by hand.
+The digest of an image:
+
 ```sh
 go run github.com/google/go-containerregistry/cmd/crane@v0.22.1 digest <image>
 ```
