@@ -31,6 +31,7 @@ import (
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
+	"k8s.io/klog/v2"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	clusterctlv1 "sigs.k8s.io/cluster-api/cmd/clusterctl/api/v1alpha3"
 	"sigs.k8s.io/cluster-api/util"
@@ -323,6 +324,9 @@ func (r *Reconciler) reconcileNormal(ctx context.Context, cluster *clusterv1.Clu
 	if !settled {
 		var applied *unstructured.Unstructured
 		if applied, applyErr = r.apply(ctx, cluster, lcp, cp, spec, map[string]any{"spec": spec}); applyErr == nil {
+			if cp.GetUID() == "" {
+				ctrl.LoggerFrom(ctx).Info("created the ControlPlane", "controlPlane", klog.KObj(applied))
+			}
 			cp = applied
 		}
 	}
@@ -685,11 +689,14 @@ func (r *Reconciler) reconcileDelete(ctx context.Context, cluster *clusterv1.Clu
 	_, err := r.current(ctx, lcp, cp, nil)
 	var elsewhere *controlledElsewhereError
 	switch {
-	case err == nil && cp.GetUID() == "" || errors.As(err, &elsewhere):
-		completeDeletion(lcp)
+	case errors.As(err, &elsewhere):
+		completeDeletion(ctx, lcp, cp, elsewhere.Error())
 		return nil
 	case err != nil:
 		return reportDeletionError(lcp, cp, err)
+	case cp.GetUID() == "":
+		completeDeletion(ctx, lcp, cp, "no ControlPlane is left")
+		return nil
 	}
 	if cp.GetDeletionTimestamp().IsZero() {
 		uid := cp.GetUID()
@@ -700,14 +707,16 @@ func (r *Reconciler) reconcileDelete(ctx context.Context, cluster *clusterv1.Clu
 				return reportDeletionError(lcp, cp, err)
 			}
 		// No retry: the deletion of the Cluster, or a confirmation by hand, is an event that starts the next pass.
-		case cp.GetAnnotations()[lodiav1alpha1.DeletionConfirmedAnnotation] != "true":
+		case !isConfirmed(cp):
 			setDeleting(lcp, v1alpha1.DeletionNotConfirmedReason, fmt.Sprintf(
 				"ControlPlane %s still runs, since Cluster %s is not being deleted: pause the Cluster now, as Cluster API drains no machine that it removes meanwhile; to end the cluster, unpause the Cluster, then delete it",
 				cp.GetName(), cluster.Name))
 			return nil
 		}
-		err = r.Delete(ctx, cp, client.Preconditions{UID: &uid})
-		if client.IgnoreNotFound(err) != nil {
+		switch err := r.Delete(ctx, cp, client.Preconditions{UID: &uid}); {
+		case err == nil:
+			ctrl.LoggerFrom(ctx).Info("asked Lodia to delete the ControlPlane", "controlPlane", klog.KObj(cp))
+		case !apierrors.IsNotFound(err):
 			return reportDeletionError(lcp, cp, err)
 		}
 	}
@@ -744,14 +753,16 @@ func (r *Reconciler) reconcileDeleteWithoutCluster(ctx context.Context, lcp *v1a
 			return reportDeletionError(lcp, cp, err)
 		}
 	}
-	completeDeletion(lcp)
+	completeDeletion(ctx, lcp, cp, "the Cluster is gone")
 	return nil
 }
 
 // Conditions are written only while another finalizer holds the object.
 // The patch helper sends them before the finalizer's removal, and that write starts a pass that fails on an object already gone.
-func completeDeletion(lcp *v1alpha1.LodiaControlPlane) {
-	controllerutil.RemoveFinalizer(lcp, v1alpha1.Finalizer)
+func completeDeletion(ctx context.Context, lcp *v1alpha1.LodiaControlPlane, cp *unstructured.Unstructured, reason string) {
+	if controllerutil.RemoveFinalizer(lcp, v1alpha1.Finalizer) {
+		ctrl.LoggerFrom(ctx).Info("releasing the LodiaControlPlane", "controlPlane", klog.KObj(cp), "reason", reason)
+	}
 	if len(lcp.Finalizers) > 0 {
 		setDeleting(lcp, clusterv1.DeletionCompletedReason, "Deletion completed")
 	}
@@ -824,5 +835,16 @@ func (r *Reconciler) confirm(ctx context.Context, cp *unstructured.Unstructured)
 	if err != nil {
 		return err
 	}
-	return r.Patch(ctx, cp, client.RawPatch(types.MergePatchType, confirmation))
+	alreadyConfirmed := isConfirmed(cp)
+	if err := r.Patch(ctx, cp, client.RawPatch(types.MergePatchType, confirmation)); err != nil {
+		return err
+	}
+	if !alreadyConfirmed {
+		ctrl.LoggerFrom(ctx).Info("confirmed the deletion of the ControlPlane", "controlPlane", klog.KObj(cp))
+	}
+	return nil
+}
+
+func isConfirmed(cp *unstructured.Unstructured) bool {
+	return cp.GetAnnotations()[lodiav1alpha1.DeletionConfirmedAnnotation] == "true"
 }
