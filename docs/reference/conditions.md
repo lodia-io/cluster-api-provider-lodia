@@ -36,8 +36,8 @@ When something is wrong, it takes the first of these that applies:
 | Reason | What it means, and what to do |
 |---|---|
 | `NotYetReported` | Lodia has not said anything yet. If this stays, see that Lodia runs. |
-| `LatestGenerationNotObserved` | Lodia is still taking up your last edit. |
-| `Refused` | The API server refuses [an object that the provider makes](fields.md#what-the-provider-makes), and the message quotes its answer. Mend the field that it names. If a running cluster cannot take the change, put the old value back. Only where no `ControlPlane` was ever made, delete the `Cluster` and create it anew. |
+| `LatestGenerationNotObserved` | Your last edit is not taken up yet: Lodia is at work on it, or the provider could not write it and tries again. The message says which. If the provider goes on failing, the manager's log says why. |
+| `Refused` | The API server, or a policy or webhook behind it, refuses [an object that the provider makes](fields.md#what-the-provider-makes), and the message quotes the answer. Mend what it names. If a running cluster cannot take the change, put the old value back. Only where no `ControlPlane` was ever made, delete the `Cluster` and create it anew. |
 | `ObjectsControlledElsewhere` | One of those objects belongs to something else, or to nobody. The message names it and its owner. Nothing is overwritten: delete it if it is a leftover, and the provider goes on. |
 | `ControlPlaneNotFound` | Lodia's `ControlPlane` of a running cluster [is gone](../move.md#a-controlplane-that-is-gone), and is not made again. |
 | `CopyOfAnotherObject` | This object was [moved or restored](../move.md#a-copy-is-refused), and nothing is built for it. |

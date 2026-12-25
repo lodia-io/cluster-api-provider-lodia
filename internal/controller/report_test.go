@@ -6,6 +6,7 @@ package controller_test
 import (
 	"context"
 	"errors"
+	"fmt"
 	"strings"
 	"testing"
 
@@ -105,6 +106,86 @@ func TestAForbiddenWriteIsReportedAsRefused(t *testing.T) {
 			}
 			available(t, lcp, metav1.ConditionTrue, lodiav1alpha1.ReasonReachable)
 		})
+	}
+}
+
+func TestARefusalOfSeveralFieldsIsWrittenOnce(t *testing.T) {
+	_, lcp := create(t, namespace(t), "several", func(c *clusterv1.Cluster, _ *v1alpha1.LodiaControlPlane) {
+		c.Spec.ClusterNetwork.Services.CIDRBlocks = []string{"10.128.0.1/12"}
+		c.Spec.ClusterNetwork.Pods.CIDRBlocks = []string{"192.168.0.1/16"}
+	})
+	r := direct(t, interceptor.Funcs{})
+	untilBlockMove(t, r, lcp)
+
+	var written string
+	for try := range 10 {
+		if err := pass(t.Context(), r, lcp); !apierrors.IsInvalid(err) {
+			t.Fatalf("the pass returned %v, want the refusal", err)
+		}
+		get(t, lcp)
+		for _, name := range []string{"podCIDRs", "serviceCIDRs"} {
+			if err := ready(lcp, metav1.ConditionFalse, v1alpha1.RefusedReason, "spec.networking."+name+"[0]: Invalid value"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		if try > 0 && lcp.ResourceVersion != written {
+			t.Fatalf("try %d wrote the status again: %q", try, condition(lcp, clusterv1.ReadyCondition).Message)
+		}
+		written = lcp.ResourceVersion
+	}
+}
+
+func TestAnEditWhoseApplyFailsTakesReadyFromTrueUntilOneSucceeds(t *testing.T) {
+	_, lcp, cp, r, _ := readyControlPlane(t, "unwritten")
+	updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.Spec.Version = "v1.35.9" })
+	tries := 0
+	failing := direct(t, interceptor.Funcs{
+		Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+			if isControlPlaneApply(obj) {
+				tries++
+				return apierrors.NewInternalError(fmt.Errorf("failed calling webhook: try %d", tries))
+			}
+			return c.Apply(ctx, obj, opts...)
+		},
+	})
+	fails := func() {
+		t.Helper()
+		if err := pass(t.Context(), failing, lcp); !apierrors.IsInternalError(err) {
+			t.Fatalf("the pass returned %v, want the failure", err)
+		}
+		get(t, lcp)
+	}
+
+	var written string
+	for try := range 3 {
+		fails()
+		if err := ready(lcp, metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved,
+			"the last apply of ControlPlane unwritten failed, so it may lack your last edit; the provider tries again"); err != nil {
+			t.Fatal(err)
+		}
+		if try > 0 && lcp.ResourceVersion != written {
+			t.Fatalf("try %d wrote the status again", try)
+		}
+		written = lcp.ResourceVersion
+	}
+	available(t, lcp, metav1.ConditionTrue, lodiav1alpha1.ReasonReachable)
+
+	lodiaSaysReady(t, cp, cp.Generation, lodiav1alpha1.ReasonSchedulerNotLeading, "the scheduler does not lead")
+	fails()
+	if err := ready(lcp, metav1.ConditionFalse, lodiav1alpha1.ReasonSchedulerNotLeading, "the scheduler does not lead"); err != nil {
+		t.Error(err)
+	}
+
+	passes(t, r, lcp)
+	get(t, cp)
+	if cp.Spec.Version != "v1.35.9" {
+		t.Fatalf("version %s", cp.Spec.Version)
+	}
+	setReady(t, cp)
+	passes(t, r, lcp)
+	get(t, lcp)
+	if err := ready(lcp, metav1.ConditionTrue, lodiav1alpha1.ReasonReady, ""); err != nil {
+		t.Error(err)
 	}
 }
 

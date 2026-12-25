@@ -14,7 +14,6 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	"k8s.io/apimachinery/pkg/api/meta"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
-	"k8s.io/apimachinery/pkg/runtime/schema"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/util/conditions"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -290,7 +289,7 @@ func TestThePassThatWritesTheAnnotationsWritesNoStatus(t *testing.T) {
 }
 
 func TestARefusedConfirmationIsNamedInDeletingAndReturned(t *testing.T) {
-	answer := apierrors.NewInvalid(schema.GroupKind{Group: "lodia.io", Kind: "ControlPlane"}, "confirmed", nil)
+	answer := apierrors.NewBadRequest(`admission webhook "policies.example.com" denied the request: annotations are frozen`)
 	refusing := interceptor.Funcs{
 		Patch: func(ctx context.Context, c client.WithWatch, obj client.Object, patch client.Patch, opts ...client.PatchOption) error {
 			if isControlPlane(obj) {

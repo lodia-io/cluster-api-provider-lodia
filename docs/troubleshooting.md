@@ -7,7 +7,7 @@ kubectl -n demo get lodiacontrolplane demo -o jsonpath=\
 '{range .status.conditions[*]}{.type}{"\t"}{.status}{"\t"}{.reason}{"\t"}{.message}{"\n"}{end}'
 ```
 
-The message of the one that is false names the cause, and [Conditions](reference/conditions.md) says what to do about each reason.
+The message of the one that is not true names the cause, and [Conditions](reference/conditions.md) says what to do about each reason.
 
 ## There are no conditions
 
@@ -122,6 +122,6 @@ For a person's kubeconfig, [rotate the cluster's credentials](https://github.com
 
 ## An edit does nothing
 
-- `Ready` says [`Refused`](reference/conditions.md#ready) if the API server did not take it.
+- `Ready` says [`Refused`](reference/conditions.md#ready) if the API server did not take it, and `LatestGenerationNotObserved` until Lodia has it.
 - `Paused` is true if somebody [paused](reference/conditions.md#paused) the `Cluster`, or a [`clusterctl move`](move.md#after-a-move-that-was-refused) was tried.
 - `Paused` can also be false while Lodia's own `ControlPlane` is paused.
