@@ -51,6 +51,7 @@ kubectl -n demo get controlplane demo \
 
 Lodia does not go back to an older minor version.
 [Start a new cluster](move.md#start-from-a-backup) from the `Backup` that it took before the upgrade instead.
+Without a bucket it took none, and there is no way back.
 
 ## Patches by themselves
 

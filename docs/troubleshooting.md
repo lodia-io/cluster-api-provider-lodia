@@ -7,7 +7,7 @@ kubectl -n demo get lodiacontrolplane demo -o jsonpath=\
 '{range .status.conditions[*]}{.type}{"\t"}{.status}{"\t"}{.reason}{"\t"}{.message}{"\n"}{end}'
 ```
 
-If `Ready` is not true, its message names the cause, and [Conditions](reference/conditions.md) says what to do about each reason.
+If `Ready` is not true, its message names the cause, and [Conditions](reference/conditions.md) says what to do.
 
 ## There are no conditions
 
@@ -35,7 +35,7 @@ kubectl -n demo describe machineset,machine
 
 | What you see | Why, and what to do |
 |---|---|
-| no Machine, and `is provisioning`, `is upgrading`, `pending version upgrade` or `waiting for version` | The cluster is being made or upgraded. This ends by itself unless `Ready` names a cause. |
+| no Machine, and `is provisioning`, `is upgrading`, `pending version upgrade` or `waiting for version` | The cluster is being made or upgraded. This ends by itself unless `Ready`, or `TopologyReconciled` of the `Cluster`, names a cause. |
 | no Machine, and `version skew policy` | The workers have another minor version. [Set the control plane's](upgrade-kubernetes.md). |
 | a Machine without bootstrap data, and `missing key data` in the log of the kubeadm bootstrap provider | Cluster API is older than [v1.15.0](install.md). |
 | the same, and `lodiacontrolplanes` is `forbidden` there | That provider has another ServiceAccount than [the variables](install.md#variables) say. |

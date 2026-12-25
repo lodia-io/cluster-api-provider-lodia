@@ -145,4 +145,5 @@ Install the provider again, and it goes on.
 
 Never delete its CRDs while there is a cluster: not with `kubectl delete -f` on the whole manifest, and not with a prune.
 That [deletes every `LodiaControlPlane` alone](delete.md#never-delete-a-lodiacontrolplane-alone), all at once.
-`clusterctl delete --include-crd` refuses while there is one: delete the `Cluster`s then, and not the objects that it names.
+`clusterctl delete --include-crd` refuses while there is a `LodiaControlPlane` or a template, and asks you to delete it.
+Delete the `Cluster`s, then the templates, and never a `LodiaControlPlane` itself.
