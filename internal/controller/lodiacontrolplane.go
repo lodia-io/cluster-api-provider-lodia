@@ -813,6 +813,14 @@ func (r *Reconciler) confirmTheGoneClustersControlPlane(ctx context.Context, lcp
 	case cp.GetUID() == "" || !cp.GetDeletionTimestamp().IsZero():
 		return nil
 	}
+	// The cache lags behind, and a confirmation ends the cluster.
+	// A Cluster of this name counts whatever its UID, as it does once the cache shows it.
+	switch err := r.APIReader.Get(ctx, client.ObjectKeyFromObject(cp), &clusterv1.Cluster{}); {
+	case err == nil:
+		return fmt.Errorf("the API server has Cluster %s, which the cache does not show", cp.GetName())
+	case !apierrors.IsNotFound(err):
+		return err
+	}
 	return r.confirm(ctx, cp)
 }
 

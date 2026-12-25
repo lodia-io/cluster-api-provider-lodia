@@ -1,6 +1,6 @@
 # The provider confirms the deletion of a ControlPlane only when its Cluster is deleted
 
-Decided 2026-11-23, and that no delete is sent without a confirmation on 2026-12-25.
+Decided 2026-11-23, extended 2026-12-25.
 
 ## Decision
 
@@ -10,6 +10,8 @@ Decided 2026-11-23, and that no delete is sent without a confirmation on 2026-12
     - once the `Cluster` is gone, before it gives up its finalizer and leaves the rest to the garbage collector.
 - **A `LodiaControlPlane` that is deleted alone gets no confirmation, and the provider sends no delete without one.**
   It keeps its finalizer, and `Deleting` names the remedies ([the guide](../delete.md#never-delete-a-lodiacontrolplane-alone)).
+- A `Cluster` is gone once the API server has none of its name.
+  The provider asks it past the cache, which lags behind, right before it confirms.
 - Without an owner reference to the `Cluster` the provider waits and confirms nothing.
 - The confirmation carries the UID that the pass read, so it never reaches a `ControlPlane` that was made since under the same name.
 
@@ -28,6 +30,8 @@ Decided 2026-11-23, and that no delete is sent without a confirmation on 2026-12
 ## Rejected
 
 - **Confirming every deletion of a `LodiaControlPlane`, or the `ControlPlane` when it is made:** either leaves no guard for any cluster of the provider.
+- **Taking a `Cluster` of the same name with another UID for gone:** Cluster API [looks a `Cluster` up by its name alone](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/util/util.go#L160-L190).
+  So the cache's lag would decide whether the cluster lives.
 - **Letting a `LodiaControlPlane` without an owner reference go:** if its `Cluster` lives, that one loses its control plane object, and the `ControlPlane` its owner.
 - **Confirming such a one:** whoever may edit and delete it could delete the cluster and keep the `Cluster`.
 
@@ -36,6 +40,7 @@ Decided 2026-11-23, and that no delete is sent without a confirmation on 2026-12
 - A prune that takes the `Cluster` takes the cluster with it.
 - An unconfirmed deletion ends the pass without an error, since trying again changes nothing.
   An event of the `Cluster` or of the `ControlPlane` starts the next pass.
+- If the API server has a `Cluster` that the cache does not show, the pass fails, and is tried again until both say the same.
 - A `LodiaControlPlane` with neither an owner reference nor a `Cluster` waits for a person.
 - Deleting a namespace needs no confirmation, since Lodia lets that pass.
 

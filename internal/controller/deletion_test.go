@@ -4,6 +4,7 @@
 package controller_test
 
 import (
+	"cmp"
 	"context"
 	"errors"
 	"fmt"
@@ -19,6 +20,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/controller/controllerutil"
 
 	"go.lodia.io/cluster-api-provider-lodia/api/v1alpha1"
+	"go.lodia.io/cluster-api-provider-lodia/internal/controller"
 )
 
 func TestDeletingTheClusterConfirmsAndDeletesTheControlPlaneAndWaitsUntilItIsGone(t *testing.T) {
@@ -335,6 +337,105 @@ func TestAFailedConfirmationKeepsTheFinalizerOnceTheClusterIsGone(t *testing.T) 
 	}
 	passes(t, r, lcp)
 	absent(t, lcp)
+}
+
+func answeringClusterReads(t *testing.T, answer func(error) error) *controller.Reconciler {
+	t.Helper()
+	return direct(t, interceptor.Funcs{
+		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+			err := c.Get(ctx, key, obj, opts...)
+			if _, ok := obj.(*clusterv1.Cluster); ok {
+				return answer(err)
+			}
+			return err
+		},
+	})
+}
+
+func staysUnconfirmed(t *testing.T, lcp *v1alpha1.LodiaControlPlane, cp *lodiav1alpha1.ControlPlane) {
+	t.Helper()
+	get(t, lcp)
+	if !controllerutil.ContainsFinalizer(lcp, v1alpha1.Finalizer) {
+		t.Errorf("finalizers %v", lcp.Finalizers)
+	}
+	get(t, cp)
+	if _, ok := cp.Annotations[lodiav1alpha1.DeletionConfirmedAnnotation]; ok || !cp.DeletionTimestamp.IsZero() {
+		t.Errorf("the ControlPlane was confirmed or deleted: annotations %v, deletion %v", cp.Annotations, cp.DeletionTimestamp)
+	}
+}
+
+func TestAClusterThatOnlyTheCacheDoesNotShowIsNotGone(t *testing.T) {
+	for name, replace := range map[string]func(*testing.T, *clusterv1.Cluster){
+		"the one that owns the LodiaControlPlane": func(*testing.T, *clusterv1.Cluster) {},
+		"one made since under its name": func(t *testing.T, cluster *clusterv1.Cluster) {
+			again := &clusterv1.Cluster{ObjectMeta: metav1.ObjectMeta{Namespace: cluster.Namespace, Name: cluster.Name}, Spec: cluster.Spec}
+			deleteTheCluster(t, cluster)
+			if err := k8s.Create(t.Context(), again); err != nil {
+				t.Fatal(err)
+			}
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cluster, lcp, cp, r, _ := readyControlPlane(t, "lagging")
+			replace(t, cluster)
+			if err := k8s.Delete(t.Context(), lcp); err != nil {
+				t.Fatal(err)
+			}
+			lagging := answeringClusterReads(t, func(error) error {
+				return apierrors.NewNotFound(schema.GroupResource{Group: clusterv1.GroupVersion.Group, Resource: "clusters"}, "lagging")
+			})
+			lagging.APIReader = r.APIReader
+
+			fails(t, lagging, lcp, "the API server has Cluster lagging, which the cache does not show")
+			staysUnconfirmed(t, lcp, cp)
+			deletingSays(t, lcp, metav1.ConditionTrue, clusterv1.InternalErrorReason,
+				"ControlPlane lagging is not deleted yet: the provider tries again, and its log has the reason")
+
+			passes(t, r, lcp)
+			staysUnconfirmed(t, lcp, cp)
+			if err := unconfirmed(lcp, cluster); err != nil {
+				t.Error(err)
+			}
+		})
+	}
+}
+
+func TestAGoneClusterIsReadPastTheCacheOnceAndAFailedReadConfirmsNothing(t *testing.T) {
+	cluster, lcp, cp, r, _ := readyControlPlane(t, "read-past")
+	reads := 0
+	var failure error
+	r.APIReader = answeringClusterReads(t, func(err error) error {
+		reads++
+		return cmp.Or(failure, err)
+	}).APIReader
+	passes(t, r, lcp)
+	if err := k8s.Delete(t.Context(), lcp); err != nil {
+		t.Fatal(err)
+	}
+	passes(t, r, lcp)
+	if reads != 0 {
+		t.Errorf("%d reads of a Cluster past the cache, which shows it", reads)
+	}
+
+	deleteTheCluster(t, cluster)
+	failure = apierrors.NewServiceUnavailable("the API server is restarting")
+	if err := pass(t.Context(), r, lcp); !apierrors.IsServiceUnavailable(err) {
+		t.Fatalf("the pass returned %v", err)
+	}
+	staysUnconfirmed(t, lcp, cp)
+	deletingSays(t, lcp, metav1.ConditionTrue, clusterv1.InternalErrorReason,
+		"ControlPlane read-past is not deleted yet: the provider tries again, and its log has the reason")
+
+	reads, failure = 0, nil
+	passes(t, r, lcp)
+	absent(t, lcp)
+	get(t, cp)
+	if got := cp.Annotations[lodiav1alpha1.DeletionConfirmedAnnotation]; got != "true" {
+		t.Errorf("%s is %q", lodiav1alpha1.DeletionConfirmedAnnotation, got)
+	}
+	if reads != 1 {
+		t.Errorf("%d reads of the gone Cluster past the cache, want one", reads)
+	}
 }
 
 func TestADeletedLodiaControlPlaneWithoutTheOwnerReferenceWaitsForIt(t *testing.T) {
