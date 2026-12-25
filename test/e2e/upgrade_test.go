@@ -212,8 +212,8 @@ func TestTheProviderUpgradesFromThePreviousRelease(t *testing.T) {
 			})
 			return ctx
 		}).
-		Assess("the provider's policy, as the upgrade left it, refuses a delete of the LodiaControlPlanes' CRD that nobody confirmed", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
-			if err := requireTheCRDGuarded(ctx, k8s); err != nil {
+		Assess("the provider's policies, as the upgrade left them, refuse a delete of the LodiaControlPlanes' CRD that nobody confirmed, and one of the LodiaControlPlane while its Cluster lives", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+			if err := errors.Join(requireTheCRDGuarded(ctx, k8s), requireTheControlPlaneGuarded(ctx, k8s, key)); err != nil {
 				t.Fatal(err)
 			}
 			return ctx

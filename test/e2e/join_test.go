@@ -228,8 +228,8 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 			})
 			return ctx
 		}).
-		Assess("the provider's policy, as clusterctl installed it, refuses a delete of the LodiaControlPlanes' CRD that nobody confirmed", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
-			if err := requireTheCRDGuarded(ctx, k8s); err != nil {
+		Assess("the provider's policies, as clusterctl installed them, refuse a delete of the LodiaControlPlanes' CRD that nobody confirmed, and one of the LodiaControlPlane while its Cluster lives", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+			if err := errors.Join(requireTheCRDGuarded(ctx, k8s), requireTheControlPlaneGuarded(ctx, k8s, key)); err != nil {
 				t.Fatal(err)
 			}
 			return ctx
@@ -277,14 +277,15 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 			})
 			return ctx
 		}).
-		Assess("a LodiaControlPlane that is deleted alone, in the foreground as Argo CD prunes, waits with DeletionNotConfirmed", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+		Assess("a LodiaControlPlane that is deleted alone while the policy is away, in the foreground as Argo CD prunes, waits with DeletionNotConfirmed", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 			var err error
 			if intact, err = runningOf(ctx, k8s, key); err != nil {
 				t.Fatal(err)
 			}
-			lcp := &v1alpha1.LodiaControlPlane{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name}}
-			if err := k8s.Delete(ctx, lcp, client.PropagationPolicy(metav1.DeletePropagationForeground)); err != nil {
-				t.Fatal(err)
+			bounded, cancel := within(ctx, bounds.DeletedAlone)
+			defer cancel()
+			if err := deleteAlone(bounded, k8s, key, time.Second, client.PropagationPolicy(metav1.DeletePropagationForeground)); err != nil {
+				t.Fatal(errors.Join(err, context.Cause(bounded)))
 			}
 			until(ctx, t, bounds.Unconfirmed, "the LodiaControlPlane waits, and its ControlPlane is left alone", func(ctx context.Context) error {
 				return requireUnconfirmed(ctx, k8s, key)
@@ -323,7 +324,7 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 				if err := run(ctx, commands.create); err != nil {
 					return err
 				}
-				if err := k8s.Delete(ctx, &v1alpha1.LodiaControlPlane{ObjectMeta: metav1.ObjectMeta{Namespace: key.Namespace, Name: key.Name}}); err != nil {
+				if err := deleteAlone(ctx, k8s, key, time.Second); err != nil {
 					return err
 				}
 				return run(ctx, commands.save, commands.release, commands.create)

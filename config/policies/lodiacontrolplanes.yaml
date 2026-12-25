@@ -1,0 +1,41 @@
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: lodiacontrolplanes
+spec:
+  failurePolicy: Ignore
+  paramKind:
+    apiVersion: cluster.x-k8s.io/v1beta2
+    kind: Cluster
+  matchConstraints:
+    resourceRules:
+    - apiGroups:
+      - controlplane.lodia.io
+      apiVersions:
+      - "*"
+      operations:
+      - DELETE
+      resources:
+      - lodiacontrolplanes
+  validations:
+  - expression: >-
+      has(params.metadata.deletionTimestamp) || has(namespaceObject.metadata.deletionTimestamp) ||
+      params.?spec.?controlPlaneRef.?apiGroup.orValue('') != 'controlplane.lodia.io' ||
+      params.?spec.?controlPlaneRef.?kind.orValue('') != 'LodiaControlPlane' ||
+      params.?spec.?controlPlaneRef.?name.orValue('') != oldObject.metadata.name
+    messageExpression: >-
+      'LodiaControlPlane ' + oldObject.metadata.name +
+      ' is deleted only with its Cluster: to end the cluster, delete Cluster ' + params.metadata.name
+    reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: lodiacontrolplanes
+spec:
+  policyName: lodiacontrolplanes
+  paramRef:
+    selector: {}
+    parameterNotFoundAction: Allow
+  validationActions:
+  - Deny

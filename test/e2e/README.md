@@ -16,8 +16,8 @@ CI runs all three on every pull request and on `main`, each in under 20 minutes.
 | | A `LodiaControlPlane` that is deleted alone leaves the cluster running. With the commands of [the guide](../../docs/delete.md#hand-the-controlplane-over) a new one takes its `ControlPlane` over, and no pod of it restarts. |
 | | Scaled to two and back, the `Machine` that goes is drained and its Node is deleted. |
 | | Each object has the owners and the finalizers that its kind wants, they come back when they are taken away, and after that nothing is written any more. |
-| | Deleting the `Cluster` leaves nothing behind, under Lodia's guard against deletions. The provider's own guard refuses a delete of its CRD. |
-| `e2e-upgrade` | `clusterctl upgrade apply` takes the last release to this tree's build. The new manager leads, the CRD is guarded, and the cluster stays as it was: its objects, its `Machine`, and the times at which `Available` last changed. With `upgrade: false` in [`test/pin`](../pin/previous-release.yaml) it installs nothing and is skipped. |
+| | Deleting the `Cluster` leaves nothing behind, under the guards of Lodia and of the provider. The provider's refuse a delete of its CRD, and of the `LodiaControlPlane` while its `Cluster` lives. |
+| `e2e-upgrade` | `clusterctl upgrade apply` takes the last release to this tree's build. The new manager leads, the CRD and the `LodiaControlPlane` are guarded, and the cluster stays as it was: its objects, its `Machine`, and the times at which `Available` last changed. With `upgrade: false` in [`test/pin`](../pin/previous-release.yaml) it installs nothing and is skipped. |
 | `e2e-minor` | While Lodia takes a cluster from v1.36.4 to v1.37.0, Cluster API makes no worker of the new version. Afterwards that worker joins, and the old one is still there. |
 
 Each step is named by what it proves: `grep 'Assess(' test/e2e/*_test.go` lists them.
@@ -138,6 +138,7 @@ In `e2e`:
 - **The Deployment is made while there is one worker**, so that its pod is there without a `nodeSelector`, and can move when the worker is drained.
 - **The commands of the hand-over come from the guide itself, and run in kind's node**, which has kubectl and a kubeconfig of this cluster alone.
   They are started over halfway, as a person may, and again after a second delete, as a GitOps tool may prune twice.
+- **The policy's binding goes for each delete of the `LodiaControlPlane` alone, and comes back right after it**, so that the `Cluster` is deleted under the policy.
 - **`deletion.order: Oldest`** picks the same `Machine` as the annotation does, which the MachineSet may not have read yet.
 - **The check of the drain reads events.**
   If `externalManagedControlPlane` were wrong, the `Machine` would go all the same, without a drain and with its Node left behind.

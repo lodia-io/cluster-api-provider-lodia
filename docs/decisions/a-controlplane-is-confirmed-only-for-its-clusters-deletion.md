@@ -10,6 +10,7 @@ Decided 2026-11-23, extended 2026-12-25.
     - once the `Cluster` is gone, before it gives up its finalizer and leaves the rest to the garbage collector.
 - **A `LodiaControlPlane` that is deleted alone gets no confirmation, and the provider sends no delete without one.**
   It keeps its finalizer, and `Deleting` names the remedies ([the guide](../delete.md#never-delete-a-lodiacontrolplane-alone)).
+  Before that [a policy refuses the delete](a-lodiacontrolplane-is-deleted-only-with-its-cluster.md), so this is for one that got past it.
 - If such a one was deleted in the foreground, the provider takes the finalizer `foregroundDeletion` off it.
 - A `Cluster` is gone once the API server has none of its name.
   The provider asks it past the cache, which lags behind, right before it confirms.
@@ -19,9 +20,9 @@ Decided 2026-11-23, extended 2026-12-25.
 ## Why
 
 - Lodia's guard is there for a wrong selector or a GitOps prune ([who-is-trusted](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/decisions/who-is-trusted.md)).
-  These delete a `LodiaControlPlane` as easily as a `ControlPlane`, so to confirm every deletion would only move the hole one object up.
-- That guard is an admission policy, which goes with Lodia's chart, and a `LodiaControlPlane` that was deleted alone may wait for weeks.
-  So the provider sends nothing that only the policy would stop.
+  These hit a `LodiaControlPlane` as easily as a `ControlPlane`, so to confirm every deletion would only move the hole one object up.
+- Both guards are admission policies, which somebody can take away, and a `LodiaControlPlane` that was deleted alone may wait for weeks.
+  So the provider sends nothing that only a policy would stop.
 - While an owner has `foregroundDeletion`, the garbage collector [asks for the delete](https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/controller/garbagecollector/garbagecollector.go#L480-L484) of its `ControlPlane` again and again.
   Without it, the owner counts as one that stays.
 - Kubernetes says to take a finalizer off only where [its purpose is met in another way](https://github.com/kubernetes/website/blob/bbd9b901035ca6cc8756abc6aa972c1c440b3e49/content/en/docs/concepts/overview/working-with-objects/finalizers.md).
@@ -45,7 +46,7 @@ Decided 2026-11-23, extended 2026-12-25.
 - A prune that takes the `Cluster` takes the cluster with it.
 - An unconfirmed deletion ends the pass without an error, since trying again changes nothing.
   An event of the `Cluster` or of the `ControlPlane` starts the next pass.
-- Of a deletion in the foreground, only Lodia's policy stops the first moment: until the provider's next pass, which a pause of the `Cluster` puts off.
+- If a deletion in the foreground gets past the provider's policy, only Lodia's stops the first moment: until the provider's next pass, which a pause of the `Cluster` puts off.
   The credential and the Secrets that the provider made are usually gone by then.
 - If the API server has a `Cluster` that the cache does not show, the pass fails, and is tried again until both say the same.
 - A `LodiaControlPlane` with neither an owner reference nor a `Cluster` waits for a person.

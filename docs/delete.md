@@ -14,6 +14,7 @@ kubectl -n demo delete cluster demo
 ```
 
 Cluster API deletes the workers, and then the control plane.
+If a tool deletes the `LodiaControlPlane` at the same time, that may be refused: it goes with the `Cluster` all the same.
 Lodia deletes a `ControlPlane` only with a confirmation, and here the provider gives it.
 
 What becomes of etcd's volumes and of the snapshots in the bucket, [the `DatastoreClass` decides](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/guides/delete.md#what-happens-to-the-data).
@@ -50,9 +51,10 @@ An empty line means that workers are still being deleted, that the `Cluster` or 
 
 ## Never delete a LodiaControlPlane alone
 
-Without its `Cluster` being deleted, the provider leaves the `ControlPlane` alone.
-This is so that a wrong selector or a GitOps tool cannot delete a cluster by accident.
-The `LodiaControlPlane` then waits with `DeletionNotConfirmed`, and the cluster goes on running.
+While its `Cluster` lives, an admission policy of the provider refuses that, so that no wrong selector or GitOps tool does it by accident.
+It still happens where the policy is gone, or where [the CRD is deleted](install.md#take-the-provider-away).
+
+The cluster then goes on running, and the `LodiaControlPlane` waits with `DeletionNotConfirmed`.
 But Cluster API no longer drains a machine that it removes, and leaves its `Node` behind.
 Within a week it also loses its access to the cluster.
 
@@ -65,16 +67,14 @@ kubectl -n demo patch cluster demo --type merge -p '{"spec":{"paused":true}}'
 To keep the cluster, [hand its `ControlPlane` over](#hand-the-controlplane-over).
 To end it, set `paused` back to `false`, since nothing is deleted while the `Cluster` is paused, and delete the `Cluster`.
 
-Argo CD [prunes in the foreground by default](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/#resources-prune-deletion-propagation-policy), and `--cascade=foreground` does the same.
-Kubernetes then deletes what the `LodiaControlPlane` owns until the provider stops that, and for this moment only Lodia's own policy saves the `ControlPlane`.
-Cluster API's credential and the Secrets `<cluster>-kubeconfig` and `<cluster>-ca` are usually gone by then.
+A delete in the foreground, as [Argo CD prunes](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/#resources-prune-deletion-propagation-policy), usually takes Cluster API's credential and the Secrets `<cluster>-kubeconfig` and `<cluster>-ca` as well.
 They come back only with a new `LodiaControlPlane`, and until then no new node can join.
 
 ## Hand the ControlPlane over
 
 A new `LodiaControlPlane` can take the running `ControlPlane`, and nothing of the cluster restarts.
 The old one waits with `DeletionNotConfirmed`, and the `Cluster` stays paused until the last step.
-First mend what deleted the old one, or it deletes the new one as well.
+First mend what deleted the old one, and [put the policy back](install.md#with-neither) if it is gone, or the new one is deleted as well.
 
 1. Save the manifest, and see that `new.yaml` holds your `spec`:
 

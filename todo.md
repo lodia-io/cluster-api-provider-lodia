@@ -27,10 +27,5 @@
   That test holds the flag names meanwhile.
 - Weigh a `RollingOut` condition on the `LodiaControlPlane`, which Cluster API reads into the `Cluster`'s `RollingOut` ([control-plane.md](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L743-L744), [cluster_controller_status.go](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_status.go#L903-L911)), for a change Lodia's `Progressing` reports as rolling or as stopped.
   Cluster API's status proposal surfaces a blocked operation in that operation's own condition ([proposal](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/proposals/20240916-improve-status-in-CAPI-resources.md?plain=1#L1041-L1043)), while the provider's `Ready` names what stops a change ([status-mirrors-lodia](docs/decisions/status-mirrors-lodia.md)).
-- Weigh an admission policy that refuses to delete a `LodiaControlPlane` while its `Cluster` is there and is not being deleted.
-  A wrong selector or a prune would then fail with a message, and nothing would have to be [handed over](docs/delete.md#hand-the-controlplane-over).
-  It would hold in the first moment of a deletion in the foreground, too, when [only Lodia's policy does](docs/decisions/a-controlplane-is-confirmed-only-for-its-clusters-deletion.md).
-  With the `Cluster`s of the namespace as the policy's parameters the provider needs no code for it: [each of them is asked, and one refusal is enough](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/admission/plugin/policy/validating/dispatcher.go#L199-L243).
-  Look first at the deletion of a namespace, which deletes its kinds in no fixed order.
 - Decide what the provider does once Lodia can hibernate a tenant.
   The API is then down on purpose, while Cluster API reports the `Cluster` as unavailable and a `MachineHealthCheck` replaces every node.

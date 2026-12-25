@@ -162,7 +162,7 @@ Then take the provider away as you installed it:
 
 - **With clusterctl:** `clusterctl delete --control-plane lodia --include-crd`.
   It refuses while there is a `LodiaControlPlane`, and asks you to delete it: delete its `Cluster` instead.
-- **With cluster-api-operator:** delete the `ControlPlaneProvider`, and then the CRDs and the policy, which the operator leaves:
+- **With cluster-api-operator:** delete the `ControlPlaneProvider`, and then the CRDs and the policies, which the operator leaves:
 
     ```sh
     kubectl delete crd,validatingadmissionpolicy,validatingadmissionpolicybinding \
