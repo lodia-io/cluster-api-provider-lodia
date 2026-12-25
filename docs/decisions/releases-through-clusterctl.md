@@ -17,7 +17,7 @@ Decided 2026-11-11.
   Its version is `v0.0.0-<time>-<commit>`, [Go's form](https://go.dev/ref/mod#pseudo-versions) for a commit with no release before it, and its components go to the branch `builds`.
   It is [for trying things out](../install.md#a-build-of-main), and nothing deletes it.
 - There are only pre-releases until Lodia has a stable release and the provider is built on it.
-- Renovate moves dependencies, but not Lodia's API, Cluster API, or what Cluster API pins.
+- Renovate moves dependencies and the tools of the build, but not Lodia's API, Cluster API, what Cluster API pins, or the Kubernetes of the tests.
 
 ## Why
 
@@ -41,8 +41,8 @@ Decided 2026-11-11.
 ## Consequences
 
 - **An upgrade through clusterctl leaves things behind**, so a release must not count on them being gone:
-    - cluster-scoped objects and CRDs that the new release no longer has;
-    - fields that it no longer sets in an object.
+    - [cluster-scoped objects](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/components.go#L133-L215) and [CRDs](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader.go#L468-L476) that the new release no longer has;
+    - [fields](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/components.go#L123-L129) that it no longer sets in an object.
 - A ClusterRoleBinding with another `roleRef` fails the upgrade, since Kubernetes [does not let it change](https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/apis/rbac/validation/validation.go#L206).
 - A security fix passes Renovate's limits, for the modules that otherwise move by hand, too.
 - `v0.1.0-alpha.1` has no signatures.

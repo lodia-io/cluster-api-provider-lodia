@@ -1,6 +1,7 @@
 # Upgrade Kubernetes
 
 First the control plane, then the workers.
+Before you start, see that [your release of Lodia runs the version](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/reference/versions.md).
 
 1. Set the newer version in the `LodiaControlPlane`:
 
@@ -17,8 +18,10 @@ First the control plane, then the workers.
     ```
 
 3. Set the same version in `spec.template.spec.version` of each MachineDeployment.
+   If its infrastructure template names an image, make a new template with an image of that version, and name it [in the same edit](https://cluster-api.sigs.k8s.io/user/guide/lifecycle/upgrades#workers).
 
 With a [ClusterClass](cluster-class.md) you set `spec.topology.version` of the `Cluster` instead, and Cluster API does all three.
+An image follows only if [a patch of the class](https://cluster-api.sigs.k8s.io/user/guide/configuration/cluster-class/write-clusterclass#builtin-variables) takes its name from the version.
 
 ## What happens meanwhile
 
@@ -46,7 +49,9 @@ kubectl -n demo get controlplane demo \
   -o jsonpath='{.status.conditions[?(@.type=="Progressing")].message}{"\n"}'
 ```
 
-There is no way back to an older minor version.
+Lodia does not go back to an older minor version.
+[Start a new cluster](move.md#start-from-a-backup) from the `Backup` that it took before the upgrade instead.
+Without a bucket it took none, and there is no way back.
 
 ## Patches by themselves
 

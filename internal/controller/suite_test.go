@@ -282,6 +282,13 @@ func passes(t *testing.T, r *controller.Reconciler, lcp *v1alpha1.LodiaControlPl
 	}
 }
 
+func fails(t *testing.T, r *controller.Reconciler, lcp *v1alpha1.LodiaControlPlane, message string) {
+	t.Helper()
+	if err := pass(t.Context(), r, lcp); err == nil || !strings.Contains(err.Error(), message) {
+		t.Fatalf("the pass returned %v, want %q in it", err, message)
+	}
+}
+
 func untilBlockMove(t *testing.T, r *controller.Reconciler, lcp *v1alpha1.LodiaControlPlane) {
 	t.Helper()
 	for range 5 {

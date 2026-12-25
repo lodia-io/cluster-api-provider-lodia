@@ -9,7 +9,7 @@ Decided 2026-10-26.
 
 ## Why
 
-- A worker needs no key: the kubeadm bootstrap provider takes the hash of the certificate, and nothing else.
+- A worker needs no key: the kubeadm bootstrap provider [takes the hash of the certificate](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L1311-L1323), and nothing else.
 - That provider keeps the data of every such Secret in memory ([setup.go](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/setup/setup.go#L48-L75)).
   The key would be there, and within reach of everybody who may read the namespace's Secrets.
 

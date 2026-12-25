@@ -14,11 +14,10 @@ It writes one Lodia `ControlPlane`, one `ComponentCredential` and two Secrets pe
 - `CONTRIBUTING.md` — build, test, commits and cutting a release.
 - `todo.md` — findings and work waiting for triage.
 - Lodia's `docs/README.md` and `docs/decisions/` at the commit `LODIA_COMMIT` of the `Makefile`, which is also the commit of the version of `go.lodia.io/lodia/api` in `go.mod` and in `api/go.mod`: the one a pseudo-version names, or the one a release's tag points at.
-- The platform rules of Segla's handbook apply to how we work (https://gitlab.com/segla/handbook/-/blob/main/README.md): decisions in the format of `writing/decisions.md`, documentation layout from `writing/docs-layout.md`.
 
 ## Working from a task
 
-A task's body is its work order (handbook `process/work-orders.md`).
+A task's body is its work order.
 Read **Authority** first; **Out of scope** is binding, findings outside it go to `todo.md`; a task is not Done until **Landing** is paid: the docs above, in the same change.
 
 ## Commands
@@ -27,11 +26,11 @@ Read **Authority** first; **Out of scope** is binding, findings outside it go to
 - `make generate` — deepcopy functions, the CRDs in `api/crds`, and the controller's ClusterRole in `config/rbac/role.yaml`; commit the result.
 - `make verify` — the one check whose exit code says a change is done: generated files current, both modules tidy, `config/default` rendered and checked, and compared with the components of the release that `test/pin/previous-release.yaml` names, `metadata.yaml`, the release's render with no push, lint and unit and envtest tests of both modules.
   It needs `origin/main` fetched, and CI runs it on every pull request.
-  It does not validate `.github/renovate.json5`: CI runs `npx --yes --package renovate@44.257.9 -- renovate-config-validator --strict` beside it, so run that when the file changes.
+  It does not validate `.github/renovate.json5`: CI runs `renovate-config-validator` beside it, so run that, with the command in `ci.yml`, when the file changes.
 - `make e2e` — the suite in `test/e2e` on a kind cluster of its own; it refuses any other cluster (`docs/decisions/e2e-on-a-named-cluster.md`), and CI runs it.
 - `make e2e-upgrade` — the upgrade from the previous release, which `test/pin/previous-release.yaml` names, to the tree's build, on a kind cluster of its own; CI runs it too.
 - `make e2e-minor` — a minor step of a Cluster's control plane, v1.36.4 to v1.37.0, with a second MachineDeployment held until Lodia has run it, on a kind cluster of its own; CI runs it too.
-- `make release-check TAG=vX.Y.Z` — refuses a tag before it is pushed, a tag at or below a published release of its line, a local `vX.Y.Z` or `api/vX.Y.Z` that is missing or at another commit, and a commit whose upgrade pin is not the newest published release below the tag.
+- `make release-check TAG=vX.Y.Z` — refuses a tag before it is pushed, a tag at or below a published release of its line, a local `vX.Y.Z` or `api/vX.Y.Z` that is missing, not signed or at another commit, and a commit whose upgrade pin is not the newest published release below the tag.
 - Cluster API moves in both `go.mod` files: `go get sigs.k8s.io/cluster-api/api@vX` in `api/`, `go get sigs.k8s.io/cluster-api/api@vX sigs.k8s.io/cluster-api@vX` in the root, then `go mod tidy` in each.
   `sigs.k8s.io/cluster-api@vX` alone leaves `sigs.k8s.io/cluster-api/api` at the old version.
   Lodia's `go.lodia.io/lodia/api` moves the same way, with `LODIA_COMMIT` in the `Makefile`; `TestTheAPIModulePinsWhatTheMainModuleDoes` fails when the two `go.mod` files differ on either module.

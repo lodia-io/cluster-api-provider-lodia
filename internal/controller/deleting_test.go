@@ -166,7 +166,7 @@ func TestAFailedDeleteReplacesDeletionNotConfirmedAndIsReturned(t *testing.T) {
 		t.Fatalf("the pass returned %v", err)
 	}
 	get(t, lcp)
-	deletingSays(t, lcp, metav1.ConditionTrue, clusterv1.InternalErrorReason, "Please check controller logs for errors")
+	deletingSays(t, lcp, metav1.ConditionTrue, clusterv1.InternalErrorReason, "ControlPlane replaced is not deleted yet: the provider tries again, and its log has the reason")
 }
 
 func TestAnotherFinalizerKeepsTheLodiaControlPlaneWhichSaysTheDeletionCompleted(t *testing.T) {
@@ -239,22 +239,27 @@ func TestTheLastPassOfADeletionWritesNoConditions(t *testing.T) {
 			t.Errorf("the pass sent %d status patches", sent)
 		}
 	})
-	t.Run("the ControlPlane never created", func(t *testing.T) {
-		cluster, lcp := create(t, namespace(t), "last-none")
-		sent := 0
-		r := countingStatusPatches(t, &sent)
-		untilBlockMove(t, r, lcp)
-		startDeletingTheCluster(t, cluster)
-		if err := k8s.Delete(t.Context(), lcp); err != nil {
-			t.Fatal(err)
-		}
-		sent = 0
-		passes(t, r, lcp)
-		absent(t, lcp)
-		if sent != 0 {
-			t.Errorf("the pass sent %d status patches", sent)
-		}
-	})
+	for name, remove := range map[string]func(*testing.T, *clusterv1.Cluster){
+		"the ControlPlane never created":                      startDeletingTheCluster,
+		"the ControlPlane never created and the Cluster gone": deleteTheCluster,
+	} {
+		t.Run(name, func(t *testing.T) {
+			cluster, lcp := create(t, namespace(t), "last-none")
+			sent := 0
+			r := countingStatusPatches(t, &sent)
+			untilBlockMove(t, r, lcp)
+			remove(t, cluster)
+			if err := k8s.Delete(t.Context(), lcp); err != nil {
+				t.Fatal(err)
+			}
+			sent = 0
+			passes(t, r, lcp)
+			absent(t, lcp)
+			if sent != 0 {
+				t.Errorf("the pass sent %d status patches", sent)
+			}
+		})
+	}
 	t.Run("the Cluster gone", func(t *testing.T) {
 		cluster, lcp, _, _, _ := readyControlPlane(t, "last-gone")
 		deleteTheCluster(t, cluster)
@@ -315,7 +320,7 @@ func TestARefusedConfirmationIsNamedInDeletingAndReturned(t *testing.T) {
 			if !controllerutil.ContainsFinalizer(lcp, v1alpha1.Finalizer) {
 				t.Errorf("finalizers %v", lcp.Finalizers)
 			}
-			deletingSays(t, lcp, metav1.ConditionTrue, v1alpha1.RefusedReason, answer.Error())
+			deletingSays(t, lcp, metav1.ConditionTrue, v1alpha1.RefusedReason, "the API server refuses the deletion of ControlPlane confirmed: "+answer.Error())
 			readyAndAvailablePointToDeleting(t, lcp)
 		})
 	}
@@ -347,7 +352,7 @@ func TestAMissingOwnerReferenceLeavesTheClustersPauseAndHeedsTheAnnotation(t *te
 	updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { delete(l.Annotations, clusterv1.PausedAnnotation) })
 	passes(t, r, lcp)
 	get(t, lcp)
-	if err := deletingIs(lcp, v1alpha1.WaitingForOwnerReferenceReason, "the owner reference to the Cluster is missing"); err != nil {
+	if err := deletingIs(lcp, v1alpha1.WaitingForOwnerReferenceReason, "the LodiaControlPlane names no Cluster as its owner"); err != nil {
 		t.Error(err)
 	}
 	if c := condition(lcp, clusterv1.PausedCondition); c == nil || c.Status != metav1.ConditionTrue {

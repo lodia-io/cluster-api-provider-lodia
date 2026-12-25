@@ -1,22 +1,48 @@
 {
   extends: ["config:recommended", "schedule:weekly"],
+  ignorePresets: [":ignoreModulesAndTests"],
   postUpdateOptions: ["gomodTidyAll"],
   vulnerabilityAlerts: { enabled: true },
   customManagers: [
     {
       customType: "regex",
-      managerFilePatterns: ["/^\\.ko\\.yaml$/"],
+      managerFilePatterns: ["/^\\.ko\\.yaml$/", "/^test/e2e/scale_test\\.go$/"],
       matchStrings: [
-        "defaultBaseImage: (?<depName>[^:@\\s]+):(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
+        "(?<depName>[^:@\\s\"]+):(?<currentValue>[^@\\s\"]+)@(?<currentDigest>sha256:[a-f0-9]{64})",
       ],
       datasourceTemplate: "docker",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^Makefile$/", "/^test/e2e/(README\\.md|tool_test\\.go)$/"],
+      matchStrings: [
+        "(?<depName>[a-z0-9.]+\\.[a-z]+/[^@\\s\"]+?)(/cmd/[^@/\\s\"]+)?@(?<currentValue>v\\d+\\.\\d+\\.\\d+)",
+      ],
+      datasourceTemplate: "go",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^hack/releasecheck/release_test\\.go$/"],
+      matchStrings: ["\"cosign-release\": \"(?<currentValue>v[^\"]+)\""],
+      depNameTemplate: "sigstore/cosign",
+      datasourceTemplate: "github-releases",
+    },
+    {
+      customType: "regex",
+      managerFilePatterns: ["/^\\.github/workflows/ci\\.yml$/"],
+      matchStrings: ["--package (?<depName>renovate)@(?<currentValue>\\S+)"],
+      datasourceTemplate: "npm",
     },
   ],
   packageRules: [
     {
-      matchPackageNames: ["!go"],
+      matchPackageNames: ["!go", "!renovate"],
       matchUpdateTypes: ["minor", "patch", "digest"],
       groupName: "all non-major dependencies",
+    },
+    {
+      matchPackageNames: ["renovate"],
+      dependencyDashboardApproval: true,
     },
     {
       matchManagers: ["gomod"],
@@ -38,7 +64,7 @@
     },
     {
       matchManagers: ["github-actions"],
-      matchDepTypes: ["uses-with", "github-runner"],
+      matchDepTypes: ["github-runner"],
       enabled: false,
     },
   ],

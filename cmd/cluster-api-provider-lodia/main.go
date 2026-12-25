@@ -8,6 +8,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"runtime/debug"
 	"time"
 
 	"github.com/spf13/pflag"
@@ -98,16 +99,18 @@ func main() {
 		os.Exit(1)
 	}
 	log := ctrl.Log.WithName("setup")
+	if build, ok := debug.ReadBuildInfo(); ok {
+		log.Info("starting cluster-api-provider-lodia", "version", build.Main.Version)
+	}
 
 	mgr, err := controller.NewManager(ctrl.GetConfigOrDie(), config)
 	if err != nil {
-		log.Error(err, "build the manager")
+		log.Error(err, "could not set up the manager")
 		os.Exit(1)
 	}
 
-	log.Info("starting the manager")
 	if err := mgr.Start(ctrl.SetupSignalHandler()); err != nil {
-		log.Error(err, "run the manager")
+		log.Error(err, "the manager stopped")
 		os.Exit(1)
 	}
 }

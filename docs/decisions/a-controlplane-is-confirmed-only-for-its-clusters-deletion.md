@@ -21,7 +21,7 @@ Decided 2026-11-23, and that no delete is sent without a confirmation on 2026-12
   So the provider sends nothing that only the policy would stop.
 - Deleting the `Cluster` is how a person asks Cluster API to delete its control plane.
 - The confirmation has to come before the finalizer goes.
-  Lodia refuses the garbage collector, too, and a confirmation that comes later does not wake it: it may try again only after a quarter of an hour.
+  Lodia refuses the garbage collector, too, and a confirmation that comes later does not wake it: it may [try again](https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/controller/garbagecollector/garbagecollector.go#L297-L312) only after [a quarter of an hour](https://github.com/kubernetes/client-go/blob/v0.37.3/util/workqueue/default_rate_limiters.go#L50-L52).
 - Cluster API writes the owner reference again on every pass ([cluster_controller_phases.go](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_phases.go#L51-L66)).
   Until it does, nobody can tell which `Cluster`, if any, asked for the deletion.
 

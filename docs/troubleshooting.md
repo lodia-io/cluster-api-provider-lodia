@@ -7,13 +7,13 @@ kubectl -n demo get lodiacontrolplane demo -o jsonpath=\
 '{range .status.conditions[*]}{.type}{"\t"}{.status}{"\t"}{.reason}{"\t"}{.message}{"\n"}{end}'
 ```
 
-The message of the one that is not true names the cause, and [Conditions](reference/conditions.md) says what to do about each reason.
+If `Ready` is not true, its message names the cause, and [Conditions](reference/conditions.md) says what to do.
 
 ## There are no conditions
 
 The provider has not touched the object.
 
-- `spec.controlPlaneRef` of the `Cluster` has to name it, with the group `controlplane.lodia.io`.
+- An unpaused `Cluster` has to name it in `spec.controlPlaneRef`, with the group `controlplane.lodia.io`.
 - The manager has to run:
 
     ```sh
@@ -35,7 +35,7 @@ kubectl -n demo describe machineset,machine
 
 | What you see | Why, and what to do |
 |---|---|
-| no Machine, and `is provisioning` or `is upgrading` | The control plane is not there yet, or is being upgraded. This ends by itself. |
+| no Machine, and `is provisioning`, `is upgrading`, `pending version upgrade` or `waiting for version` | The cluster is being made or upgraded. This ends by itself unless `Ready`, or `TopologyReconciled` of the `Cluster`, names a cause. |
 | no Machine, and `version skew policy` | The workers have another minor version. [Set the control plane's](upgrade-kubernetes.md). |
 | a Machine without bootstrap data, and `missing key data` in the log of the kubeadm bootstrap provider | Cluster API is older than [v1.15.0](install.md). |
 | the same, and `lodiacontrolplanes` is `forbidden` there | That provider has another ServiceAccount than [the variables](install.md#variables) say. |
@@ -79,12 +79,12 @@ Otherwise replace the machines that call the wrong address:
     ```
 
     Those that come in their place join.
-    What was on the disks of the old ones is lost.
+    What the old disks held is lost.
 
     A MachinePool keeps the wrong address in the one `KubeadmConfig` of its instances, under `discovery`: before you replace them, give it a new one without that address.
 
 4. If you did step 2, set `holdControllerManager` back to `true` once the new nodes are there.
-    Until then the next broken link moves every pod.
+    Until then the next broken link may move pods that work.
 
 ## Ready is true, but the Cluster is not initialized
 
@@ -99,7 +99,7 @@ A cluster [from a `Backup`](move.md#start-from-a-backup) gets its kubeconfig at 
 
 ## The cluster works, but Cluster API says it does not
 
-Cluster API and its kubeadm bootstrap provider call the Service `<cluster>-kube-apiserver` in the namespace of the cluster.
+Cluster API and its kubeadm bootstrap provider call the Service `<cluster>-kube-apiserver` in the cluster's namespace.
 See that pods in `capi-system` and `capi-kubeadm-bootstrap-system` reach it: a NetworkPolicy or a service mesh may stand between them.
 
 ## All machines are replaced at once

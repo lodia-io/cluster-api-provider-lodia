@@ -31,6 +31,7 @@ import (
 	utilruntime "k8s.io/apimachinery/pkg/util/runtime"
 	clientgoscheme "k8s.io/client-go/kubernetes/scheme"
 	"k8s.io/client-go/rest"
+	"k8s.io/klog/v2"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	clusterctlv1 "sigs.k8s.io/cluster-api/cmd/clusterctl/api/v1alpha3"
 	"sigs.k8s.io/cluster-api/util"
@@ -323,6 +324,9 @@ func (r *Reconciler) reconcileNormal(ctx context.Context, cluster *clusterv1.Clu
 	if !settled {
 		var applied *unstructured.Unstructured
 		if applied, applyErr = r.apply(ctx, cluster, lcp, cp, spec, map[string]any{"spec": spec}); applyErr == nil {
+			if cp.GetUID() == "" {
+				ctrl.LoggerFrom(ctx).Info("created the ControlPlane", "controlPlane", klog.KObj(applied))
+			}
 			cp = applied
 		}
 	}
@@ -456,7 +460,7 @@ func (r *Reconciler) apply(ctx context.Context, cluster *clusterv1.Cluster, lcp 
 	u.SetLabels(map[string]string{clusterv1.ClusterNameLabel: cluster.Name})
 	u.SetOwnerReferences([]metav1.OwnerReference{*metav1.NewControllerRef(lcp, v1alpha1.GroupVersion.WithKind("LodiaControlPlane"))})
 	if err := r.Apply(ctx, client.ApplyConfigurationFromUnstructured(u), client.FieldOwner(FieldManager), client.ForceOwnership); err != nil {
-		return nil, err
+		return nil, &applyError{kind: u.GetKind(), name: u.GetName(), err: err}
 	}
 	r.lastAppliesOf(lcp)[obj.GetName()] = lastApply{from: from, record: recordOf(u)}
 	return u, nil
@@ -542,7 +546,7 @@ func report(cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, u *unst
 		lcp.Status.Versions = []clusterv1.StatusVersion{{Version: k.Version}}
 	}
 	if err := conditions.SetMirrorConditionFromUnstructured(u, lcp, lodiav1alpha1.ConditionReachable,
-		conditions.TargetConditionType(clusterv1.AvailableCondition)); err != nil {
+		conditions.TargetConditionType(clusterv1.AvailableCondition), unreported(cp.Name, lodiav1alpha1.ConditionReachable)); err != nil {
 		return err
 	}
 	ready := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReady)
@@ -561,12 +565,17 @@ func report(cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, u *unst
 		return nil
 	}
 	if ready == nil || ready.ObservedGeneration == cp.Generation {
-		return conditions.SetMirrorConditionFromUnstructured(u, lcp, lodiav1alpha1.ConditionReady)
+		return conditions.SetMirrorConditionFromUnstructured(u, lcp, lodiav1alpha1.ConditionReady, unreported(cp.Name, lodiav1alpha1.ConditionReady))
 	}
 	conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionUnknown,
 		Reason:  lodiav1alpha1.ReasonLatestGenerationNotObserved,
-		Message: fmt.Sprintf("ControlPlane %s reports Ready for generation %d of %d", cp.Name, ready.ObservedGeneration, cp.Generation)})
+		Message: fmt.Sprintf("Ready of ControlPlane %s does not cover its last edit yet", cp.Name)})
 	return nil
+}
+
+func unreported(name, conditionType string) conditions.FallbackCondition {
+	return conditions.FallbackCondition{Status: metav1.ConditionUnknown, Reason: conditions.NotYetReportedReason,
+		Message: fmt.Sprintf("waiting for Lodia to report %s of ControlPlane %s", conditionType, name)}
 }
 
 // callsElsewhere says whether new nodes, which call the Cluster's endpoint, miss the API server.
@@ -598,7 +607,8 @@ func (r *Reconciler) refuseCopy(ctx context.Context, lcp *v1alpha1.LodiaControlP
 
 // docs/decisions/objects-of-another-controller-are-left-alone.md says why a lost ControlPlane is not made again.
 func reportLost(lcp *v1alpha1.LodiaControlPlane, name string) {
-	setDown(lcp, v1alpha1.ControlPlaneNotFoundReason, fmt.Sprintf("ControlPlane %s is gone and is not recreated: delete the Cluster to start over", name))
+	setDown(lcp, v1alpha1.ControlPlaneNotFoundReason, fmt.Sprintf(
+		"ControlPlane %s is gone, and a new one would be empty, so none is made: delete the Cluster and create it anew, from a Backup if there is one", name))
 }
 
 func setDown(lcp *v1alpha1.LodiaControlPlane, reason, message string) {
@@ -615,16 +625,29 @@ func reportWriteError(lcp *v1alpha1.LodiaControlPlane, errs ...error) error {
 			reason = v1alpha1.ObjectsControlledElsewhereReason
 			messages = append(messages, elsewhere.Error())
 		} else if answer, ok := refusal(err); ok {
+			if write, ok := errors.AsType[*applyError](err); ok {
+				answer = fmt.Sprintf("the API server refuses %s %s: %s", write.kind, write.name, answer)
+			}
 			messages = append(messages, answer)
 		}
 	}
 	if len(messages) > 0 {
-		conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionFalse, Reason: reason, Message: strings.Join(messages, "\n")})
+		conditions.Set(lcp, metav1.Condition{Type: clusterv1.ReadyCondition, Status: metav1.ConditionFalse, Reason: reason, Message: strings.Join(messages, "; ")})
 	}
 	return errors.Join(errs...)
 }
 
-// refusal is the API server's answer to err's request, if the request itself is what it refuses.
+// An applyError names the object of a failed apply, which the denial of a webhook does not.
+type applyError struct {
+	kind, name string
+	err        error
+}
+
+func (e *applyError) Error() string { return fmt.Sprintf("apply %s %s: %v", e.kind, e.name, e.err) }
+
+func (e *applyError) Unwrap() error { return e.err }
+
+// refusal is the API server's answer to err's request in one line, if the request itself is what it refuses.
 func refusal(err error) (string, bool) {
 	status, ok := errors.AsType[*apierrors.StatusError](err)
 	if !ok {
@@ -637,16 +660,16 @@ func refusal(err error) (string, bool) {
 	}
 	// The API server lists the causes in a random order, and a text that differs at each try would be a status write each time:
 	// https://github.com/kubernetes/apiextensions-apiserver/blob/v0.37.3/pkg/apiserver/schema/cel/validation.go#L844-L861
-	object, _, listed := strings.Cut(answer.Message, " is invalid: [")
-	if !listed || answer.Details == nil || len(answer.Details.Causes) < 2 {
-		return answer.Message, true
+	message := answer.Message
+	if object, _, listed := strings.Cut(message, " is invalid: ["); listed && answer.Details != nil && len(answer.Details.Causes) > 1 {
+		causes := make([]string, 0, len(answer.Details.Causes))
+		for _, c := range answer.Details.Causes {
+			causes = append(causes, c.Field+": "+c.Message)
+		}
+		slices.Sort(causes)
+		message = object + " is invalid: [" + strings.Join(causes, ", ") + "]"
 	}
-	causes := make([]string, 0, len(answer.Details.Causes))
-	for _, c := range answer.Details.Causes {
-		causes = append(causes, c.Field+": "+c.Message)
-	}
-	slices.Sort(causes)
-	return object + " is invalid: [" + strings.Join(causes, ", ") + "]", true
+	return strings.Join(strings.Fields(message), " "), true
 }
 
 type controlledElsewhereError struct {
@@ -656,9 +679,9 @@ type controlledElsewhereError struct {
 func (e *controlledElsewhereError) Error() string {
 	kind := e.object.GetObjectKind().GroupVersionKind().Kind
 	if owner := metav1.GetControllerOf(e.object); owner != nil {
-		return fmt.Sprintf("%s %s is controlled by %s %s (uid %s)", kind, e.object.GetName(), owner.Kind, owner.Name, owner.UID)
+		return fmt.Sprintf("%s %s is controlled by %s %s (UID %s), and the provider leaves it alone", kind, e.object.GetName(), owner.Kind, owner.Name, owner.UID)
 	}
-	return fmt.Sprintf("%s %s exists without a controller", kind, e.object.GetName())
+	return fmt.Sprintf("%s %s has no controller, and the provider leaves it alone", kind, e.object.GetName())
 }
 
 func (r *Reconciler) reconcileDelete(ctx context.Context, cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane) error {
@@ -666,11 +689,14 @@ func (r *Reconciler) reconcileDelete(ctx context.Context, cluster *clusterv1.Clu
 	_, err := r.current(ctx, lcp, cp, nil)
 	var elsewhere *controlledElsewhereError
 	switch {
-	case err == nil && cp.GetUID() == "" || errors.As(err, &elsewhere):
-		completeDeletion(lcp)
+	case errors.As(err, &elsewhere):
+		completeDeletion(ctx, lcp, cp, elsewhere.Error())
 		return nil
 	case err != nil:
-		return reportDeletionError(lcp, err)
+		return reportDeletionError(lcp, cp, err)
+	case cp.GetUID() == "":
+		completeDeletion(ctx, lcp, cp, "no ControlPlane is left")
+		return nil
 	}
 	if cp.GetDeletionTimestamp().IsZero() {
 		uid := cp.GetUID()
@@ -678,18 +704,20 @@ func (r *Reconciler) reconcileDelete(ctx context.Context, cluster *clusterv1.Clu
 		switch {
 		case !cluster.DeletionTimestamp.IsZero():
 			if err := r.confirm(ctx, cp); err != nil {
-				return reportDeletionError(lcp, err)
+				return reportDeletionError(lcp, cp, err)
 			}
 		// No retry: the deletion of the Cluster, or a confirmation by hand, is an event that starts the next pass.
-		case cp.GetAnnotations()[lodiav1alpha1.DeletionConfirmedAnnotation] != "true":
+		case !isConfirmed(cp):
 			setDeleting(lcp, v1alpha1.DeletionNotConfirmedReason, fmt.Sprintf(
 				"ControlPlane %s still runs, since Cluster %s is not being deleted: pause the Cluster now, as Cluster API drains no machine that it removes meanwhile; to end the cluster, unpause the Cluster, then delete it",
 				cp.GetName(), cluster.Name))
 			return nil
 		}
-		err = r.Delete(ctx, cp, client.Preconditions{UID: &uid})
-		if client.IgnoreNotFound(err) != nil {
-			return reportDeletionError(lcp, err)
+		switch err := r.Delete(ctx, cp, client.Preconditions{UID: &uid}); {
+		case err == nil:
+			ctrl.LoggerFrom(ctx).Info("asked Lodia to delete the ControlPlane", "controlPlane", klog.KObj(cp))
+		case !apierrors.IsNotFound(err):
+			return reportDeletionError(lcp, cp, err)
 		}
 	}
 	setDeleting(lcp, v1alpha1.WaitingForControlPlaneDeletionReason, waitingFor(cp))
@@ -713,26 +741,28 @@ func (r *Reconciler) reconcileDeleteWithoutCluster(ctx context.Context, lcp *v1a
 	}()
 
 	if !clusterIsGone && controllerutil.ContainsFinalizer(lcp, v1alpha1.Finalizer) {
-		setDeleting(lcp, v1alpha1.WaitingForOwnerReferenceReason, fmt.Sprintf(
-			"the owner reference to the Cluster is missing, and the provider deletes nothing without it: Cluster API writes it again while the Cluster exists and is not paused; if the Cluster is gone, confirm the delete of its ControlPlane by hand with the annotation %s=true, and remove the finalizer %s",
-			lodiav1alpha1.DeletionConfirmedAnnotation, v1alpha1.Finalizer))
+		setDeleting(lcp, v1alpha1.WaitingForOwnerReferenceReason,
+			"the LodiaControlPlane names no Cluster as its owner, so the provider deletes nothing; Cluster API writes the owner reference again while the Cluster exists and is not paused")
 		return nil
 	}
+	cp := controlPlane(lcp.Namespace, ownerClusterName(lcp))
 	if clusterIsGone {
 		// Once this object is gone, the garbage collector deletes the ControlPlane, and Lodia admits that only when confirmed.
 		// A confirmation after the refusal would not wake the collector.
-		if err := r.confirmTheGoneClustersControlPlane(ctx, lcp); err != nil {
-			return reportDeletionError(lcp, err)
+		if err := r.confirmTheGoneClustersControlPlane(ctx, lcp, cp); err != nil {
+			return reportDeletionError(lcp, cp, err)
 		}
 	}
-	completeDeletion(lcp)
+	completeDeletion(ctx, lcp, cp, "the Cluster is gone")
 	return nil
 }
 
 // Conditions are written only while another finalizer holds the object.
 // The patch helper sends them before the finalizer's removal, and that write starts a pass that fails on an object already gone.
-func completeDeletion(lcp *v1alpha1.LodiaControlPlane) {
-	controllerutil.RemoveFinalizer(lcp, v1alpha1.Finalizer)
+func completeDeletion(ctx context.Context, lcp *v1alpha1.LodiaControlPlane, cp *unstructured.Unstructured, reason string) {
+	if controllerutil.RemoveFinalizer(lcp, v1alpha1.Finalizer) {
+		ctrl.LoggerFrom(ctx).Info("releasing the LodiaControlPlane", "controlPlane", klog.KObj(cp), "reason", reason)
+	}
 	if len(lcp.Finalizers) > 0 {
 		setDeleting(lcp, clusterv1.DeletionCompletedReason, "Deletion completed")
 	}
@@ -761,18 +791,18 @@ func setDeleting(lcp *v1alpha1.LodiaControlPlane, reason, message string) {
 	conditions.Set(lcp, metav1.Condition{Type: clusterv1.DeletingCondition, Status: metav1.ConditionTrue, Reason: reason, Message: message})
 }
 
-// The owner can mend what the API server refuses, so the message quotes it; any other error stays in the log.
-func reportDeletionError(lcp *v1alpha1.LodiaControlPlane, err error) error {
+// The owner can mend what the API server refuses, so the message quotes it.
+// Any other error stays in the log, since its text may differ at each try.
+func reportDeletionError(lcp *v1alpha1.LodiaControlPlane, cp *unstructured.Unstructured, err error) error {
 	if answer, ok := refusal(err); ok {
-		setDeleting(lcp, v1alpha1.RefusedReason, answer)
+		setDeleting(lcp, v1alpha1.RefusedReason, fmt.Sprintf("the API server refuses the deletion of ControlPlane %s: %s", cp.GetName(), answer))
 	} else {
-		setDeleting(lcp, clusterv1.InternalErrorReason, "Please check controller logs for errors")
+		setDeleting(lcp, clusterv1.InternalErrorReason, fmt.Sprintf("ControlPlane %s is not deleted yet: the provider tries again, and its log has the reason", cp.GetName()))
 	}
 	return err
 }
 
-func (r *Reconciler) confirmTheGoneClustersControlPlane(ctx context.Context, lcp *v1alpha1.LodiaControlPlane) error {
-	cp := controlPlane(lcp.Namespace, ownerClusterName(lcp))
+func (r *Reconciler) confirmTheGoneClustersControlPlane(ctx context.Context, lcp *v1alpha1.LodiaControlPlane, cp *unstructured.Unstructured) error {
 	_, err := r.current(ctx, lcp, cp, nil)
 	var elsewhere *controlledElsewhereError
 	switch {
@@ -805,5 +835,16 @@ func (r *Reconciler) confirm(ctx context.Context, cp *unstructured.Unstructured)
 	if err != nil {
 		return err
 	}
-	return r.Patch(ctx, cp, client.RawPatch(types.MergePatchType, confirmation))
+	alreadyConfirmed := isConfirmed(cp)
+	if err := r.Patch(ctx, cp, client.RawPatch(types.MergePatchType, confirmation)); err != nil {
+		return err
+	}
+	if !alreadyConfirmed {
+		ctrl.LoggerFrom(ctx).Info("confirmed the deletion of the ControlPlane", "controlPlane", klog.KObj(cp))
+	}
+	return nil
+}
+
+func isConfirmed(cp *unstructured.Unstructured) bool {
+	return cp.GetAnnotations()[lodiav1alpha1.DeletionConfirmedAnnotation] == "true"
 }

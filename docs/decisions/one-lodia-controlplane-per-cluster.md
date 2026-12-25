@@ -13,7 +13,7 @@ Decided 2026-10-26.
 
 ## Why
 
-- An owner has to be in the namespace of what it owns.
+- An owner has to be [in the namespace of what it owns](https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/#owner-references-in-object-specifications).
 - `externalManagedControlPlane` is what Cluster API reads before it deletes a worker.
   Without it the worker is neither drained nor is its Node deleted ([machine_controller.go](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L834-L884)), and nothing says so.
 - The spec is converted as a whole, so a new field of Lodia's needs no code here.
@@ -21,7 +21,7 @@ Decided 2026-10-26.
 
 ## Rejected
 
-- **Naming the `ControlPlane` after the `LodiaControlPlane`:** a ClusterClass gives that one a random name.
+- **Naming the `ControlPlane` after the `LodiaControlPlane`:** a ClusterClass [gives that one a random name](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/exp/topology/desiredstate/desired_state.go#L354-L357) by default.
 - **Writing the endpoint into the infrastructure's object**, as [Kamaji's provider](https://github.com/clastix/cluster-api-control-plane-provider-kamaji/blob/v0.21.0/controllers/kamajicontrolplane_controller_cluster_patch.go#L104-L151) does: that object belongs to the infrastructure provider.
   This one would also need the right to patch every kind of them.
 

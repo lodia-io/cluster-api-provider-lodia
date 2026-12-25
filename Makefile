@@ -18,6 +18,7 @@ IMAGE_TAG ?= latest
 COMMIT ?= HEAD
 RELEASE_DIR ?= out
 GITHUB_REPO = lodia-io/cluster-api-provider-lodia
+IMAGE_SOURCE = org.opencontainers.image.source=https://github.com/$(GITHUB_REPO)
 RELEASE_IMAGE = go run ./hack/releasecheck image --repository=$(IMAGE_REPOSITORY) --tag=$(IMAGE_TAG) $(RELEASE_DIR)/control-plane-components.yaml
 RELEASE_WORKFLOW = $(GITHUB_REPO)/.github/workflows/release.yml
 RELEASE_REF = refs/tags/$(IMAGE_TAG)
@@ -25,6 +26,7 @@ VERIFY_IDENTITY = --certificate-identity https://github.com/$(RELEASE_WORKFLOW)@
 VERIFY_ATTESTATION = -R $(GITHUB_REPO) --signer-workflow $(RELEASE_WORKFLOW) --source-ref $(RELEASE_REF)
 BUILDS_REMOTE ?= https://github.com/$(GITHUB_REPO).git
 GENERATED = api/v1alpha1/zz_generated.deepcopy.go api/crds/*.yaml config/rbac/role.yaml
+RACE_PACKAGES = ./internal/controller ./test/clusterctlproxy
 
 .PHONY: generate
 generate: ## regenerate deepcopy functions, the CRDs in api/crds, and the controller's ClusterRole
@@ -41,8 +43,9 @@ lint:
 	cd api && golangci-lint run ./...
 
 .PHONY: test
-test: ## unit and envtest tests; envtest runs a real API server and etcd
-	assets="$$(go tool setup-envtest use $(ENVTEST_K8S_VERSION) -p path)" && KUBEBUILDER_ASSETS="$$assets" go test ./...
+test: ## unit and envtest tests, those of RACE_PACKAGES with the race detector; envtest runs a real API server and etcd
+	assets="$$(go tool setup-envtest use $(ENVTEST_K8S_VERSION) -p path)" && KUBEBUILDER_ASSETS="$$assets" go test $$(go list ./... | grep -vxF "$$(go list $(RACE_PACKAGES))")
+	assets="$$(go tool setup-envtest use $(ENVTEST_K8S_VERSION) -p path)" && KUBEBUILDER_ASSETS="$$assets" go test -race $(RACE_PACKAGES)
 	cd api && go test ./...
 
 .PHONY: render
@@ -62,7 +65,7 @@ upgrade-components: render ## compare the render of config/default with the comp
 .PHONY: release-components
 release-components: render ## write $(RELEASE_DIR)/control-plane-components.yaml: config/default with the manager's image built by ko for $(PLATFORMS) and named by digest in $(IMAGE_REPOSITORY), tagged $(IMAGE_TAG), pushed unless KO_PUSH=false
 	mkdir -p $(RELEASE_DIR)
-	KO_DOCKER_REPO=$(IMAGE_REPOSITORY) go run $(KO) resolve --bare --platform=$(PLATFORMS) --push=$(KO_PUSH) --tags=$(IMAGE_TAG) -f $(RENDER) > $(RELEASE_DIR)/control-plane-components.yaml.tmp
+	KO_DOCKER_REPO=$(IMAGE_REPOSITORY) go run $(KO) resolve --bare --platform=$(PLATFORMS) --push=$(KO_PUSH) --tags=$(IMAGE_TAG) --image-label=$(IMAGE_SOURCE) --image-annotation=$(IMAGE_SOURCE) -f $(RENDER) > $(RELEASE_DIR)/control-plane-components.yaml.tmp
 	mv $(RELEASE_DIR)/control-plane-components.yaml.tmp $(RELEASE_DIR)/control-plane-components.yaml
 
 .PHONY: release-image
@@ -113,7 +116,7 @@ release-verify-attestations: ## run what a user runs for the tag IMAGE_TAG, with
 	gh attestation verify metadata.yaml $(VERIFY_ATTESTATION)
 
 .PHONY: release-check
-release-check: ## refuse TAG before it is pushed: a semver tag with a series in metadata.yaml at COMMIT, a series for every tag there is, TAG above every published release of its line, COMMIT on origin/main with every run of ci.yml green, the local tags TAG and api/TAG at COMMIT, the pin of the upgrade e2e at COMMIT naming the newest published release below TAG; reads GitHub with $$GITHUB_TOKEN, or with gh's
+release-check: ## refuse TAG before it is pushed: a semver tag with a series in metadata.yaml at COMMIT, a series for every tag there is, TAG above every published release of its line, COMMIT on origin/main with every run of ci.yml green, the local tags TAG and api/TAG signed and at COMMIT, the pin of the upgrade e2e at COMMIT naming the newest published release below TAG; reads GitHub with $$GITHUB_TOKEN, or with gh's
 	@[ -n "$(TAG)" ] || { echo "usage: make release-check TAG=vX.Y.Z [COMMIT=<sha>]"; exit 1; }
 	git fetch --quiet --tags origin main
 	GITHUB_TOKEN="$${GITHUB_TOKEN:-$$(gh auth token)}" go run ./hack/releasecheck tag --commit="$(COMMIT)" "$(TAG)"

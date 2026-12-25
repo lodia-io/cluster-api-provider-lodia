@@ -21,7 +21,7 @@ CI runs all three on every pull request and on `main`, each in under 20 minutes.
 
 Each step is named by what it proves: `grep 'Assess(' test/e2e/*_test.go` lists them.
 
-No run installs the provider through cluster-api-operator ([`todo.md`](../../todo.md)), or has workers on real infrastructure.
+No run installs the provider through cluster-api-operator ([`todo.md`](../../todo.md)), makes a cluster from a ClusterClass, starts one from a `Backup`, or has workers on real infrastructure.
 
 ## Run one yourself
 
@@ -96,6 +96,9 @@ Versions, checksums and digests stand in [`install_test.go`](install_test.go), b
 | kustomize | the `Makefile` |
 | Helm | [`ci.yml`](../../.github/workflows/ci.yml) |
 | the release that `e2e-upgrade` starts from | [`test/pin`](../pin/previous-release.yaml), after [each release](../../CONTRIBUTING.md#release-a-version) |
+
+Renovate moves agnhost, ko, kustomize and Helm, and the others move by hand.
+The digest of an image:
 
 ```sh
 go run github.com/google/go-containerregistry/cmd/crane@v0.22.1 digest <image>

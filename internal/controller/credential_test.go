@@ -43,8 +43,8 @@ func TestACredentialThatAnotherHoldsIsLeftAloneAndReportedBesideAHeldCopy(t *tes
 		controlled bool
 		message    string
 	}{
-		"controlled by another": {true, "ComponentCredential held.cluster-api is controlled by ConfigMap another (uid "},
-		"without a controller":  {false, "ComponentCredential held.cluster-api exists without a controller"},
+		"controlled by another": {true, "ComponentCredential held.cluster-api is controlled by ConfigMap another (UID "},
+		"without a controller":  {false, "ComponentCredential held.cluster-api has no controller, and the provider leaves it alone"},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cluster, lcp := create(t, namespace(t), "held")
@@ -64,16 +64,12 @@ func TestACredentialThatAnotherHoldsIsLeftAloneAndReportedBesideAHeldCopy(t *tes
 			r := direct(t, interceptor.Funcs{})
 			untilBlockMove(t, r, lcp)
 
-			if err := pass(t.Context(), r, lcp); err == nil {
-				t.Fatal("the pass returned no error")
-			}
+			fails(t, r, lcp, held.message)
 			cp := controlPlaneOf(cluster)
 			get(t, cp)
 			setReady(t, cp)
 			lodiaSecrets(t, cluster, ownedBy(cp))
-			if err := pass(t.Context(), r, lcp); err == nil {
-				t.Fatal("the pass returned no error")
-			}
+			fails(t, r, lcp, held.message)
 			get(t, lcp)
 			if err := ready(lcp, metav1.ConditionFalse, v1alpha1.ObjectsControlledElsewhereReason, held.message); err != nil {
 				t.Error(err)
@@ -93,11 +89,9 @@ func TestACredentialThatAnotherHoldsIsLeftAloneAndReportedBesideAHeldCopy(t *tes
 			if err := k8s.Update(t.Context(), kubeconfig); err != nil {
 				t.Fatal(err)
 			}
-			if err := pass(t.Context(), r, lcp); err == nil {
-				t.Fatal("the pass returned no error")
-			}
+			fails(t, r, lcp, held.message)
 			get(t, lcp)
-			for _, message := range []string{held.message, "Secret held-kubeconfig exists without a controller"} {
+			for _, message := range []string{held.message, "Secret held-kubeconfig has no controller, and the provider leaves it alone"} {
 				if err := ready(lcp, metav1.ConditionFalse, v1alpha1.ObjectsControlledElsewhereReason, message); err != nil {
 					t.Error(err)
 				}

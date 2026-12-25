@@ -20,7 +20,7 @@ Decided 2026-11-11.
 
 ## Consequences
 
-- RBAC cannot limit `create` by name, so the provider can still create a Lease under any name that is free.
+- RBAC [cannot limit `create` by name](https://kubernetes.io/docs/reference/access-authn-authz/rbac/#referring-to-resources), so the provider can still create a Lease under any name that is free.
 - **These limits stop a mistake, not an attacker.**
   The provider may write `ComponentCredential`s and read their Secrets, so it can be `cluster-admin` of every cluster.
   It also has to create Secrets in every namespace.

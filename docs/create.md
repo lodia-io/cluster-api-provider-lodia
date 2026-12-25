@@ -28,6 +28,7 @@ spec:
     nodePort: {}
 ```
 
+Take a `version` that [your release of Lodia runs](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/reference/versions.md).
 The rest of `spec` is that of Lodia's `ControlPlane`, under the same names: see [Fields](reference/fields.md#the-spec).
 To let an infrastructure provider make the machines, add its object as `infrastructureRef`.
 That object needs [the address of the API](#write-the-address-into-the-infrastructures-object), too.
@@ -60,6 +61,7 @@ These cannot change later:
   Its port is Lodia's choice, and `clusterNetwork.apiServerPort` is ignored.
 - `datastoreClassName`, `highAvailability.failureTolerance` once it is set, `restoreFrom` but for its `release`, and a few fields of `apiServer`.
   These refuse the change with a message.
+  To change `failureTolerance`, take `highAvailability` away, which stops the API for about 20 seconds, and then add it with the other value.
 
 ## Choose an address that stays
 

@@ -186,7 +186,7 @@ func TestAPassWithNothingToChangeSendsNoRequest(t *testing.T) {
 	}
 	eventually(t, func() error {
 		get(t, lcp)
-		return ready(lcp, metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "generation 1 of 2")
+		return ready(lcp, metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "does not cover its last edit yet")
 	})
 	settled(t, lcp)
 
@@ -377,7 +377,7 @@ func TestACacheThatLagsBehindCostsAReadAndNoWrite(t *testing.T) {
 			t.Errorf("%d applies and %d reads, want none and one", lag.applies, lag.reads)
 		}
 		get(t, lcp)
-		if err := ready(lcp, metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "generation 1 of 2"); err != nil {
+		if err := ready(lcp, metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "does not cover its last edit yet"); err != nil {
 			t.Error(err)
 		}
 	})

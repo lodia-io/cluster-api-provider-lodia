@@ -22,11 +22,16 @@ The class names it:
 ```yaml
 spec:
   controlPlane:
+    naming:
+      template: "{{ .cluster.name }}"
     templateRef:
       apiVersion: controlplane.lodia.io/v1alpha1
       kind: LodiaControlPlaneTemplate
       name: standard
 ```
+
+`naming` gives the `LodiaControlPlane` the name of its `Cluster`, as the commands on the other pages have it.
+Without it the name ends in five random characters, as `demo-x7k2p`: `kubectl -n demo get lodiacontrolplanes` shows it.
 
 The template has every field of a `LodiaControlPlane` but three:
 
@@ -34,6 +39,7 @@ The template has every field of a `LodiaControlPlane` but three:
   Write it without a suffix: `v1.38.0`, not `v1.38.0+build.1`.
 - `controlPlaneEndpoint` is the provider's.
 - `restoreFrom` belongs to one cluster only.
+  To start one [from a `Backup`](move.md#start-from-a-backup), make it without `topology`.
 
 What differs from cluster to cluster comes from [variables and patches](https://cluster-api.sigs.k8s.io/user/guide/configuration/cluster-class/write-clusterclass) of the class.
 That is mostly the endpoint: its hostnames, or both hosts of a load balancer with the annotations that ask for them.
@@ -53,6 +59,7 @@ These are for control planes made of Machines, and a `LodiaControlPlane` has no 
 ## Change a class
 
 An edit of the class, or of its template, reaches every cluster of the class.
+An edit of the template alone takes up to ten minutes, since Cluster API does not watch templates.
 Lodia takes it for an edit by the owner: it starts at once, outside every [maintenance window](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/guides/upgrade-kubernetes.md#maintenance-windows), and in all those clusters together.
 
 To go one by one, make a second class and move each cluster to it, by `spec.topology.classRef.name`.

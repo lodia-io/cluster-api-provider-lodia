@@ -75,10 +75,11 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 		return condition(lodiav1alpha1.ConditionReady, metav1.ConditionFalse, lodiav1alpha1.ReasonSchedulerNotLeading, notLeading, generation)
 	}
 	trueVerdict := func(reason, message string) verdict { return verdict{metav1.ConditionTrue, reason, message} }
-	notObserved := verdict{metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "ControlPlane cp reports Ready for generation 1 of 2"}
+	notObserved := verdict{metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "Ready of ControlPlane cp does not cover its last edit yet"}
 	reached := trueVerdict(lodiav1alpha1.ReasonReachable, "the public endpoint answers /readyz")
 	mirroredReady := trueVerdict(lodiav1alpha1.ReasonReady, "every readiness condition is True")
-	notYetReported := verdict{metav1.ConditionUnknown, conditions.NotYetReportedReason, ""}
+	notYetReady := verdict{metav1.ConditionUnknown, conditions.NotYetReportedReason, "waiting for Lodia to report Ready of ControlPlane cp"}
+	notYetReachable := verdict{metav1.ConditionUnknown, conditions.NotYetReportedReason, "waiting for Lodia to report Reachable of ControlPlane cp"}
 	initialized := new(true)
 	previous := &v1alpha1.LodiaControlPlane{
 		Spec: v1alpha1.LodiaControlPlaneSpec{ControlPlaneEndpoint: clusterv1.APIEndpoint{Host: "198.51.100.1", Port: 6443}},
@@ -125,14 +126,14 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 	cases := []reportCase{
 		{
 			name: "nothing reported yet",
-			want: reported{Ready: notYetReported, Available: notYetReported},
+			want: reported{Ready: notYetReady, Available: notYetReachable},
 		},
 		{
 			name:   "nothing reported yet keeps what was reported before",
 			before: previous,
 			want: reported{
 				Endpoint: previous.Spec.ControlPlaneEndpoint, Initialized: initialized, Version: "v1.35.8", Versions: []string{"v1.35.8"},
-				Ready: notYetReported, Available: notYetReported,
+				Ready: notYetReady, Available: notYetReachable,
 			},
 		},
 		{
@@ -159,7 +160,7 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 			copied: true,
 			want: reported{
 				Initialized: initialized,
-				Ready:       verdict{metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "ControlPlane cp reports Ready for generation 1 of 2"},
+				Ready:       notObserved,
 				Available:   trueVerdict(lodiav1alpha1.ReasonReachable, "the public endpoint answers /readyz"),
 			},
 		},
@@ -203,10 +204,7 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 			name:       "a failure Progressing reports for an earlier edit is not taken",
 			generation: 3,
 			status:     lodiav1alpha1.ControlPlaneStatus{Conditions: []metav1.Condition{refusedReady(1), progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonFailed, 2), reachable(1)}},
-			want: reported{
-				Ready:     verdict{metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "ControlPlane cp reports Ready for generation 1 of 3"},
-				Available: reached,
-			},
+			want:       reported{Ready: notObserved, Available: reached},
 		},
 		{
 			name: "Unsupported over Ready Unknown at the current generation is Progressing's verdict",
@@ -214,7 +212,7 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 				condition(lodiav1alpha1.ConditionReady, metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "APIServerReady is not reported for generation 2", 2),
 				progressing(metav1.ConditionFalse, lodiav1alpha1.ReasonUnsupported, 2),
 			}},
-			want: reported{Ready: verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonUnsupported, "APIServerReady: Refused: " + refusal}, Available: notYetReported},
+			want: reported{Ready: verdict{metav1.ConditionFalse, lodiav1alpha1.ReasonUnsupported, "APIServerReady: Refused: " + refusal}, Available: notYetReachable},
 		},
 		{
 			name:   "Failed over Ready False at an older generation is Progressing's verdict",
@@ -476,6 +474,7 @@ func TestAWriteErrorIsReportedOnlyWhenRetryingCannotHelpUntilSomethingChanges(t 
 	internal := apierrors.NewInternalError(errors.New("etcdserver: leader changed"))
 	const denial = `admission webhook "policies.example.com" denied the request: no public load balancers`
 	const listed = `admission webhook "policies.example.com" denied the request: ControlPlane.lodia.io "alpha" is invalid: [spec.version: too old, spec.endpoint: public]`
+	write := func(kind, name string, err error) error { return &applyError{kind: kind, name: name, err: err} }
 	for _, c := range []struct {
 		name    string
 		errs    []error
@@ -485,11 +484,15 @@ func TestAWriteErrorIsReportedOnlyWhenRetryingCannotHelpUntilSomethingChanges(t 
 		{"no error", []error{nil}, "", ""},
 		{"an object controlled elsewhere", []error{elsewhere}, v1alpha1.ObjectsControlledElsewhereReason, elsewhere.Error()},
 		{"an object controlled elsewhere beside another error", []error{errors.New("first"), elsewhere}, v1alpha1.ObjectsControlledElsewhereReason, elsewhere.Error()},
-		{"an object controlled elsewhere before a refusal", []error{elsewhere, forbidden}, v1alpha1.ObjectsControlledElsewhereReason, elsewhere.Error() + "\n" + forbidden.Error()},
-		{"an object controlled elsewhere after a refusal", []error{forbidden, elsewhere}, v1alpha1.ObjectsControlledElsewhereReason, forbidden.Error() + "\n" + elsewhere.Error()},
+		{"an object controlled elsewhere before a refusal", []error{elsewhere, forbidden}, v1alpha1.ObjectsControlledElsewhereReason, elsewhere.Error() + "; " + forbidden.Error()},
+		{"an object controlled elsewhere after a refusal", []error{forbidden, elsewhere}, v1alpha1.ObjectsControlledElsewhereReason, forbidden.Error() + "; " + elsewhere.Error()},
 		{"an invalid object", []error{invalid}, v1alpha1.RefusedReason, invalid.Error()},
 		{"a forbidden write", []error{forbidden}, v1alpha1.RefusedReason, forbidden.Error()},
 		{"a webhook's denial without a code", []error{apierrors.NewBadRequest(denial)}, v1alpha1.RefusedReason, denial},
+		{"a webhook's denial of a write", []error{write("ControlPlane", "alpha", apierrors.NewBadRequest(denial))}, v1alpha1.RefusedReason, "the API server refuses ControlPlane alpha: " + denial},
+		{"two writes refused", []error{write("Secret", "alpha-kubeconfig", forbidden), write("Secret", "alpha-ca", forbidden)}, v1alpha1.RefusedReason,
+			"the API server refuses Secret alpha-kubeconfig: " + forbidden.Error() + "; the API server refuses Secret alpha-ca: " + forbidden.Error()},
+		{"a webhook's denial in several lines", []error{apierrors.NewBadRequest(denial + "\n\nowner:\n  no owner\n")}, v1alpha1.RefusedReason, denial + " owner: no owner"},
 		{"a webhook's denial that lists fields without causes", []error{apierrors.NewBadRequest(listed)}, v1alpha1.RefusedReason, listed},
 		{"a webhook's denial with causes that it does not list", []error{&apierrors.StatusError{ErrStatus: metav1.Status{
 			Code: http.StatusUnprocessableEntity, Message: denial, Details: &metav1.StatusDetails{Causes: []metav1.StatusCause{
@@ -504,6 +507,7 @@ func TestAWriteErrorIsReportedOnlyWhenRetryingCannotHelpUntilSomethingChanges(t 
 		{"too many requests", []error{apierrors.NewTooManyRequests("try again later", 1)}, "", ""},
 		{"an unavailable server", []error{apierrors.NewServiceUnavailable("the API server is restarting")}, "", ""},
 		{"an internal error", []error{internal}, "", ""},
+		{"a write that failed", []error{write("ControlPlane", "alpha", internal)}, "", ""},
 		{"a plain error", []error{errors.New("boom")}, "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -558,12 +562,12 @@ func TestAnObjectControlledElsewhereIsNamedWithItsController(t *testing.T) {
 	}{
 		{
 			"a controller", named("ControlPlane", "alpha", metav1.OwnerReference{Kind: "ConfigMap", Name: "previous", UID: "abc", Controller: new(true)}),
-			"ControlPlane alpha is controlled by ConfigMap previous (uid abc)",
+			"ControlPlane alpha is controlled by ConfigMap previous (UID abc), and the provider leaves it alone",
 		},
-		{"no controller", named("Secret", "alpha"), "Secret alpha exists without a controller"},
+		{"no controller", named("Secret", "alpha"), "Secret alpha has no controller, and the provider leaves it alone"},
 		{
 			"an owner that is not a controller", named("Secret", "alpha", metav1.OwnerReference{Kind: "ConfigMap", Name: "bystander", UID: "def"}),
-			"Secret alpha exists without a controller",
+			"Secret alpha has no controller, and the provider leaves it alone",
 		},
 	} {
 		t.Run(c.name, func(t *testing.T) {

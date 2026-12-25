@@ -3,6 +3,10 @@
 There is no last snapshot.
 If you may want the cluster back, [take a `Backup`](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/guides/backup.md) first.
 
+What the cluster made in a cloud can stay behind: disks, load balancers and DNS records.
+A cluster that you [start from its `Backup`](move.md#start-from-a-backup) needs them.
+If you do not need them, delete inside the cluster first, while its nodes run: claims with their workloads, Services of type `LoadBalancer`, Ingresses and Gateways.
+
 Then delete the `Cluster`:
 
 ```sh
@@ -36,6 +40,9 @@ kubectl -n demo get lodiacontrolplane demo \
 - **Something is paused.**
   Neither a paused `Cluster`, a paused `LodiaControlPlane` nor a paused `ControlPlane` is deleted.
   The message names only the last one: for the other two it stays as it was.
+- **The `LodiaControlPlane` names no `Cluster`, and there is none any more.**
+  To let the control plane go, annotate its `ControlPlane` with `lodia.io/deletion-confirmed=true`.
+  Then remove the finalizer `controlplane.lodia.io/lodiacontrolplane` from the `LodiaControlPlane`.
 
 An empty line means that workers are still being deleted, that the `Cluster` or the `LodiaControlPlane` is paused, or that [the provider does not run](troubleshooting.md#there-are-no-conditions).
 

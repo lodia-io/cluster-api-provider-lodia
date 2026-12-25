@@ -44,7 +44,8 @@ func TestAnInitializedControlPlaneIsNotRecreated(t *testing.T) {
 	absent(t, cp)
 	get(t, lcp)
 	initialized(t, lcp)
-	if err := ready(lcp, metav1.ConditionFalse, v1alpha1.ControlPlaneNotFoundReason, "ControlPlane xi is gone"); err != nil {
+	if err := ready(lcp, metav1.ConditionFalse, v1alpha1.ControlPlaneNotFoundReason,
+		"ControlPlane xi is gone, and a new one would be empty, so none is made: delete the Cluster and create it anew, from a Backup if there is one"); err != nil {
 		t.Error(err)
 	}
 	available(t, lcp, metav1.ConditionFalse, v1alpha1.ControlPlaneNotFoundReason)
@@ -212,11 +213,10 @@ func TestAStaleCacheDoesNotHideALeftoverControlPlane(t *testing.T) {
 	}
 
 	lagBehind(t, r).shown = noControlPlane
-	if err := pass(t.Context(), r, lcp); err == nil {
-		t.Fatal("the pass returned no error")
-	}
+	const held = "ControlPlane stale has no controller, and the provider leaves it alone"
+	fails(t, r, lcp, held)
 	get(t, lcp)
-	if err := ready(lcp, metav1.ConditionFalse, v1alpha1.ObjectsControlledElsewhereReason, "ControlPlane stale exists without a controller"); err != nil {
+	if err := ready(lcp, metav1.ConditionFalse, v1alpha1.ObjectsControlledElsewhereReason, held); err != nil {
 		t.Error(err)
 	}
 	got := controlPlaneOf(&clusterv1.Cluster{ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "stale"}})
