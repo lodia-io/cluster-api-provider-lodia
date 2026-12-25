@@ -156,6 +156,14 @@ func TestALodiaControlPlaneIsDeletedOnlyWithItsCluster(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	carrying := func(uid func(*v1alpha1.LodiaControlPlane) string) func(*testing.T, *clusterv1.Cluster) {
+		return func(t *testing.T, cluster *clusterv1.Cluster) {
+			t.Helper()
+			updateSpec(t, lodiaControlPlaneIn(t, cluster.Namespace), func(l *v1alpha1.LodiaControlPlane) {
+				metav1.SetMetaDataAnnotation(&l.ObjectMeta, v1alpha1.UIDAnnotation, uid(l))
+			})
+		}
+	}
 	rows := []struct {
 		name    string
 		refused bool
@@ -164,6 +172,8 @@ func TestALodiaControlPlaneIsDeletedOnlyWithItsCluster(t *testing.T) {
 		{"its Cluster lives", true, func(*testing.T, *clusterv1.Cluster) {}},
 		{"its Cluster is paused", true, func(t *testing.T, cluster *clusterv1.Cluster) { setPaused(t, cluster, true) }},
 		{"its Cluster lives, and another beside it", true, beside},
+		{"its Cluster lives, and it carries its own UID", true, carrying(func(l *v1alpha1.LodiaControlPlane) string { return string(l.UID) })},
+		{"it is a copy, which carries the UID of another", false, carrying(func(*v1alpha1.LodiaControlPlane) string { return sourceUID })},
 		{"its Cluster is being deleted", false, startDeletingTheCluster},
 		{"its Cluster is being deleted, and another lives beside it", false, func(t *testing.T, cluster *clusterv1.Cluster) {
 			beside(t, cluster)

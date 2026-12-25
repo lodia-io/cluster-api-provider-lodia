@@ -9,7 +9,9 @@ Decided 2026-12-25.
 - The policy's parameters are the `Cluster`s of the same namespace.
   The API server [holds the delete against each of them](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/admission/plugin/policy/validating/dispatcher.go#L199-L243), and one refusal is enough.
   So the provider needs no code for it, and no rights.
-- **Nothing on the object opens the policy.**
+- **It lets [a copy](hosted-control-planes-do-not-move.md) go**, whose annotation `controlplane.lodia.io/uid` names another object.
+  A copy has no `ControlPlane`, and its `Cluster` may name the machines of the original, so the refusal must not send anybody to delete that `Cluster`.
+- **Nothing else on the object opens the policy.**
   Whoever has to delete one alone deletes the policy's binding first.
 - **Its failure policy is `Ignore`.**
   A delete that gets past it [does not end the cluster](a-controlplane-is-confirmed-only-for-its-clusters-deletion.md).
@@ -28,8 +30,8 @@ Decided 2026-12-25.
 ## Rejected
 
 - **An annotation that lets the delete through:** one that stays in Git switches the guard off for good.
-- **The failure policy `Fail`:** it [refuses every delete](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/admission/plugin/policy/validating/dispatcher.go#L76-L89) for as long as the API server cannot read the `Cluster`s, such as after Cluster API's CRDs are gone.
-  A namespace that is being deleted would then hang.
+- **The failure policy `Fail`:** it [refuses every delete](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/admission/plugin/policy/validating/dispatcher.go#L76-L89) in an API server that has not listed the `Cluster`s yet.
+  One that starts once Cluster API's CRDs are gone never does, and there a namespace that is being deleted would hang.
 - **A list of accounts that may delete it**, as OpenShift has one: where Cluster API runs under another account, no cluster could be deleted.
 
 ## Consequences
@@ -37,10 +39,11 @@ Decided 2026-12-25.
 - A tool that deletes both objects at once may be refused the `LodiaControlPlane`.
   Cluster API then deletes it with the `Cluster`.
   If the policy has not seen that the `Cluster` is being deleted, it refuses Cluster API, too, which [tries again](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller.go#L443-L456).
+- A tool that deletes the `LodiaControlPlane` first, and waits until it is gone, gets no further.
+  Argo CD does so [where that has a later sync wave](https://github.com/argoproj/argo-cd/blob/v3.6.7/controller/sort_delete.go#L24-L40) than the `Cluster`: delete the `Cluster` yourself.
 - The policy does not see [a deletion of the CRD](the-crd-is-deleted-only-once-confirmed.md), and `clusterctl upgrade` takes it away for a moment.
 - Whoever installs the components needs [`get`](https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/registry/admissionregistration/validatingadmissionpolicy/authz.go#L85-L103) and [`list`](https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/registry/admissionregistration/validatingadmissionpolicybinding/authz.go#L99-L134) on the `Cluster`s of all namespaces.
 - Each API server [watches every `Cluster`](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/admission/plugin/policy/generic/policy_source.go#L418-L448) for it, and keeps them in memory.
-- [A copy that the provider refuses](hosted-control-planes-do-not-move.md) goes with its `Cluster`, too.
 
 ## Code
 

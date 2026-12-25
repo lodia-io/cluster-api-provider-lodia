@@ -20,6 +20,7 @@ spec:
   validations:
   - expression: >-
       has(params.metadata.deletionTimestamp) || has(namespaceObject.metadata.deletionTimestamp) ||
+      oldObject.metadata.?annotations['controlplane.lodia.io/uid'].orValue(oldObject.metadata.uid) != oldObject.metadata.uid ||
       params.?spec.?controlPlaneRef.?apiGroup.orValue('') != 'controlplane.lodia.io' ||
       params.?spec.?controlPlaneRef.?kind.orValue('') != 'LodiaControlPlane' ||
       params.?spec.?controlPlaneRef.?name.orValue('') != oldObject.metadata.name
