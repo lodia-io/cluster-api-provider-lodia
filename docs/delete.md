@@ -62,17 +62,72 @@ So pause the `Cluster` at once, which stops every rollout and every `MachineHeal
 kubectl -n demo patch cluster demo --type merge -p '{"spec":{"paused":true}}'
 ```
 
-A delete cannot be taken back.
-You can only finish it, and that deletes the running cluster.
-If you need the cluster, first take a `Backup` of its `ControlPlane`, which nothing has deleted yet, and [start a new cluster from it](move.md#start-from-a-backup).
-
-Then set `paused` back to `false`, since nothing is deleted while the `Cluster` is paused, and delete the `Cluster`.
+To keep the cluster, [hand its `ControlPlane` over](#hand-the-controlplane-over).
+To end it, set `paused` back to `false`, since nothing is deleted while the `Cluster` is paused, and delete the `Cluster`.
 
 Argo CD [prunes in the foreground by default](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/#resources-prune-deletion-propagation-policy), and `--cascade=foreground` does the same.
 Kubernetes then deletes what the `LodiaControlPlane` owns until the provider stops that, and for this moment only Lodia's own policy saves the `ControlPlane`.
 Cluster API's credential and the Secrets `<cluster>-kubeconfig` and `<cluster>-ca` are usually gone by then.
-Nothing writes them again, and no new node can join.
-Deleting the `Cluster` still works.
+They come back only with a new `LodiaControlPlane`, and until then no new node can join.
+
+## Hand the ControlPlane over
+
+A new `LodiaControlPlane` can take the running `ControlPlane`, and nothing of the cluster restarts.
+The old one waits with `DeletionNotConfirmed`, and the `Cluster` stays paused until the last step.
+First mend what deleted the old one, or it deletes the new one as well.
+
+1. Save the manifest, and see that `new.yaml` holds your `spec`:
+
+    ```sh
+    kubectl -n demo get lodiacontrolplane demo -o yaml > old.yaml &&
+      kubectl patch --local -f old.yaml -o yaml --type merge -p '
+    metadata:
+      finalizers: [controlplane.lodia.io/lodiacontrolplane]
+      ownerReferences: null
+      annotations: {controlplane.lodia.io/uid: null}
+    ' > new.yaml
+    ```
+
+2. Take the owner off the `ControlPlane`, and only then the finalizer off the old object, which goes at once:
+
+    ```sh
+    kubectl -n demo patch controlplane demo --type merge -p '{"metadata":{"ownerReferences":null}}' &&
+      kubectl -n demo patch lodiacontrolplane demo --type merge -p '{"metadata":{"finalizers":null}}'
+    ```
+
+3. Create the new one, and make it the owner:
+
+    ```sh
+    kubectl create -f new.yaml
+    kubectl -n demo patch controlplane demo --type merge -p "
+    metadata:
+      ownerReferences:
+      - apiVersion: controlplane.lodia.io/v1alpha1
+        kind: LodiaControlPlane
+        name: demo
+        uid: $(kubectl -n demo get lodiacontrolplane demo -o jsonpath='{.metadata.uid}')
+        controller: true
+        blockOwnerDeletion: true
+    "
+    ```
+
+4. Unpause the `Cluster`, and wait until the new one is `Ready`:
+
+    ```sh
+    kubectl -n demo patch cluster demo --type merge -p '{"spec":{"paused":false}}' &&
+      kubectl -n demo wait lodiacontrolplane demo --for=condition=Ready --timeout=5m
+    ```
+
+    Remove no machine before that, since Cluster API would not drain it.
+
+You may stop after any step, and start over from the first.
+What is done already then fails, and that does no harm.
+
+If GitOps has made the new one already, its `Ready` says `ObjectsControlledElsewhere`.
+Then begin with the last command of step 3.
+
+With a ClusterClass the way is the same.
+But a field that you take out of the class later stays in the new object, until you remove it there too.
 
 ## Deleting a namespace
 

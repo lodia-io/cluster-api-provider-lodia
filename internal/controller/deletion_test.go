@@ -132,7 +132,7 @@ func unconfirmed(lcp *v1alpha1.LodiaControlPlane, cluster *clusterv1.Cluster) er
 		return err
 	}
 	message := fmt.Sprintf(
-		"ControlPlane %s still runs, since Cluster %s is not being deleted: pause the Cluster now, as Cluster API drains no machine that it removes meanwhile; to end the cluster, unpause the Cluster, then delete it",
+		"ControlPlane %s still runs, since Cluster %s is not being deleted: pause the Cluster now, as Cluster API drains no machine that it removes meanwhile; to keep the cluster, hand the ControlPlane over to a new LodiaControlPlane; to end it, unpause and delete the Cluster",
 		cluster.Name, cluster.Name)
 	if c := condition(lcp, clusterv1.DeletingCondition); c == nil || c.Status != metav1.ConditionTrue || c.Reason != v1alpha1.DeletionNotConfirmedReason || c.Message != message {
 		return fmt.Errorf("Deleting is %+v, want True %s %q", c, v1alpha1.DeletionNotConfirmedReason, message)

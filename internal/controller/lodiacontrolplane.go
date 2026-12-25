@@ -710,7 +710,7 @@ func (r *Reconciler) reconcileDelete(ctx context.Context, cluster *clusterv1.Clu
 		case !isConfirmed(cp):
 			keepFromTheCollector(lcp)
 			setDeleting(lcp, v1alpha1.DeletionNotConfirmedReason, fmt.Sprintf(
-				"ControlPlane %s still runs, since Cluster %s is not being deleted: pause the Cluster now, as Cluster API drains no machine that it removes meanwhile; to end the cluster, unpause the Cluster, then delete it",
+				"ControlPlane %s still runs, since Cluster %s is not being deleted: pause the Cluster now, as Cluster API drains no machine that it removes meanwhile; to keep the cluster, hand the ControlPlane over to a new LodiaControlPlane; to end it, unpause and delete the Cluster",
 				cp.GetName(), cluster.Name))
 			return nil
 		}
