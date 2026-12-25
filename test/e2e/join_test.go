@@ -327,14 +327,14 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 				if err := deleteAlone(ctx, k8s, key, time.Second); err != nil {
 					return err
 				}
-				return run(ctx, commands.save, commands.release, commands.create)
+				if err := run(ctx, commands.save, commands.release, commands.create); err != nil {
+					return err
+				}
+				return pollUntil(ctx, time.Second, func(ctx context.Context) error { return run(ctx, commands.unpause) })
 			}); err != nil {
 				t.Fatal(err)
 			}
-			until(ctx, t, bounds.TakenOver, "the new LodiaControlPlane is Ready with a credential and copies of its own", func(ctx context.Context) error {
-				if err := run(ctx, commands.unpause); err != nil {
-					return err
-				}
+			until(ctx, t, bounds.TakenOver, "the new LodiaControlPlane has a credential and copies of its own", func(ctx context.Context) error {
 				lcp := &v1alpha1.LodiaControlPlane{}
 				if err := k8s.Get(ctx, key, lcp); err != nil {
 					return err
