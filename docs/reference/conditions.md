@@ -27,11 +27,12 @@ Cluster API shows it on the `Cluster` as `ControlPlaneAvailable`.
 It is true while the control plane works with all that you asked for.
 When something is wrong, it takes the first of these that applies:
 
-1. The provider cannot write what it has to: the reasons are below.
+1. The API server refuses what the provider writes, or one of its objects belongs to something else: the reasons are below.
 2. A part of the control plane does not work: Lodia's `Ready` says which.
 3. The `Cluster` has another address than the API, so new nodes cannot join.
 4. You have something to fix, such as a version that Lodia does not run: Lodia's `Progressing` says what.
 5. Lodia waits for something: its `Ready` says for what.
+6. Your last edit is not taken up yet: the provider could not write it, or Lodia is at work on it.
 
 | Reason | What it means, and what to do |
 |---|---|

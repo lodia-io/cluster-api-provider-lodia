@@ -122,6 +122,6 @@ For a person's kubeconfig, [rotate the cluster's credentials](https://github.com
 
 ## An edit does nothing
 
-- `Ready` says [`Refused`](reference/conditions.md#ready) if the API server did not take it, and `LatestGenerationNotObserved` until Lodia has it.
-- `Paused` is true if somebody [paused](reference/conditions.md#paused) the `Cluster`, or a [`clusterctl move`](move.md#after-a-move-that-was-refused) was tried.
-- `Paused` can also be false while Lodia's own `ControlPlane` is paused.
+- `Ready` says [`Refused`](reference/conditions.md#ready) if the API server did not take it, and `LatestGenerationNotObserved` until Lodia has it, unless something else is wrong.
+- `Paused` is true if somebody [paused](reference/conditions.md#paused) the `Cluster`, or tried a [`clusterctl move`](move.md#after-a-move-that-was-refused).
+- `Paused` stays false while only Lodia's `ControlPlane` is paused.

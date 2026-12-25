@@ -5,6 +5,7 @@ package controller
 
 import (
 	"errors"
+	"net/http"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
@@ -474,6 +475,7 @@ func TestAWriteErrorIsReportedOnlyWhenRetryingCannotHelpUntilSomethingChanges(t 
 	forbidden := apierrors.NewForbidden(resource, "alpha", errors.New("the namespace is terminating"))
 	internal := apierrors.NewInternalError(errors.New("etcdserver: leader changed"))
 	const denial = `admission webhook "policies.example.com" denied the request: no public load balancers`
+	const listed = `admission webhook "policies.example.com" denied the request: ControlPlane.lodia.io "alpha" is invalid: [spec.version: too old, spec.endpoint: public]`
 	for _, c := range []struct {
 		name    string
 		errs    []error
@@ -488,6 +490,12 @@ func TestAWriteErrorIsReportedOnlyWhenRetryingCannotHelpUntilSomethingChanges(t 
 		{"an invalid object", []error{invalid}, v1alpha1.RefusedReason, invalid.Error()},
 		{"a forbidden write", []error{forbidden}, v1alpha1.RefusedReason, forbidden.Error()},
 		{"a webhook's denial without a code", []error{apierrors.NewBadRequest(denial)}, v1alpha1.RefusedReason, denial},
+		{"a webhook's denial that lists fields without causes", []error{apierrors.NewBadRequest(listed)}, v1alpha1.RefusedReason, listed},
+		{"a webhook's denial with causes that it does not list", []error{&apierrors.StatusError{ErrStatus: metav1.Status{
+			Code: http.StatusUnprocessableEntity, Message: denial, Details: &metav1.StatusDetails{Causes: []metav1.StatusCause{
+				{Field: "spec.version", Message: "too old"}, {Field: "spec.endpoint", Message: "public"},
+			}},
+		}}}, v1alpha1.RefusedReason, denial},
 		{"a refusal behind an internal error", []error{internal, forbidden}, v1alpha1.RefusedReason, forbidden.Error()},
 		{"a refusal before an internal error", []error{forbidden, internal}, v1alpha1.RefusedReason, forbidden.Error()},
 		{"an expired token", []error{apierrors.NewUnauthorized("the token has expired")}, "", ""},

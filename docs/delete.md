@@ -63,7 +63,7 @@ Then set `paused` back to `false`, since nothing is deleted while the `Cluster` 
 Delete the `Cluster`, or confirm the `ControlPlane` by hand:
 
 ```sh
-kubectl -n demo annotate controlplane demo lodia.io/deletion-confirmed=true
+kubectl -n demo annotate controlplane demo --overwrite lodia.io/deletion-confirmed=true
 ```
 
 If it was deleted with `--cascade=foreground`, Cluster API's credential and the Secrets `<cluster>-kubeconfig` and `<cluster>-ca` go at once.
