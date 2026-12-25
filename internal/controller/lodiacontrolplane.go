@@ -708,6 +708,7 @@ func (r *Reconciler) reconcileDelete(ctx context.Context, cluster *clusterv1.Clu
 			}
 		// No retry: the deletion of the Cluster, or a confirmation by hand, is an event that starts the next pass.
 		case !isConfirmed(cp):
+			keepFromTheCollector(lcp)
 			setDeleting(lcp, v1alpha1.DeletionNotConfirmedReason, fmt.Sprintf(
 				"ControlPlane %s still runs, since Cluster %s is not being deleted: pause the Cluster now, as Cluster API drains no machine that it removes meanwhile; to end the cluster, unpause the Cluster, then delete it",
 				cp.GetName(), cluster.Name))
@@ -741,6 +742,7 @@ func (r *Reconciler) reconcileDeleteWithoutCluster(ctx context.Context, lcp *v1a
 	}()
 
 	if !clusterIsGone && controllerutil.ContainsFinalizer(lcp, v1alpha1.Finalizer) {
+		keepFromTheCollector(lcp)
 		setDeleting(lcp, v1alpha1.WaitingForOwnerReferenceReason,
 			"the LodiaControlPlane names no Cluster as its owner, so the provider deletes nothing; Cluster API writes the owner reference again while the Cluster exists and is not paused")
 		return nil
@@ -755,6 +757,16 @@ func (r *Reconciler) reconcileDeleteWithoutCluster(ctx context.Context, lcp *v1a
 	}
 	completeDeletion(ctx, lcp, cp, "the Cluster is gone")
 	return nil
+}
+
+// While a LodiaControlPlane is deleted in the foreground, the garbage collector asks for the delete of its ControlPlane again and again.
+// Without the finalizer of that deletion it leaves the ControlPlane alone:
+// https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/controller/garbagecollector/garbagecollector.go#L480-L484
+// The provider's own finalizer still holds the LodiaControlPlane, so whoever deleted it waits as before.
+func keepFromTheCollector(lcp *v1alpha1.LodiaControlPlane) {
+	if controllerutil.ContainsFinalizer(lcp, v1alpha1.Finalizer) {
+		controllerutil.RemoveFinalizer(lcp, metav1.FinalizerDeleteDependents)
+	}
 }
 
 // Conditions are written only while another finalizer holds the object.

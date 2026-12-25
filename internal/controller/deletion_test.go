@@ -8,6 +8,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"testing"
 
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
@@ -234,6 +235,71 @@ func TestALodiaControlPlaneDeletedAloneLeavesTheControlPlaneUnconfirmedAndSaysSo
 		t.Error(err)
 	}
 	available(t, lcp, metav1.ConditionFalse, clusterv1.DeletingReason)
+}
+
+func TestOnlyAnUnconfirmedDeletionInTheForegroundGivesUpItsFinalizer(t *testing.T) {
+	for name, c := range map[string]struct {
+		meanwhile func(*testing.T, *clusterv1.Cluster, *v1alpha1.LodiaControlPlane)
+		reason    string
+		left      []string
+	}{
+		"with the Cluster alive": {
+			func(*testing.T, *clusterv1.Cluster, *v1alpha1.LodiaControlPlane) {},
+			v1alpha1.DeletionNotConfirmedReason, []string{v1alpha1.Finalizer},
+		},
+		"without an owner reference": {
+			func(t *testing.T, _ *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane) {
+				updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.OwnerReferences = nil })
+			},
+			v1alpha1.WaitingForOwnerReferenceReason, []string{v1alpha1.Finalizer},
+		},
+		"with the Cluster being deleted": {
+			func(t *testing.T, cluster *clusterv1.Cluster, _ *v1alpha1.LodiaControlPlane) {
+				startDeletingTheCluster(t, cluster)
+			},
+			v1alpha1.WaitingForControlPlaneDeletionReason, []string{v1alpha1.Finalizer, metav1.FinalizerDeleteDependents},
+		},
+		"with the ControlPlane confirmed by hand": {
+			func(t *testing.T, cluster *clusterv1.Cluster, _ *v1alpha1.LodiaControlPlane) {
+				annotateConfirmed(t, cluster, "true")
+			},
+			v1alpha1.WaitingForControlPlaneDeletionReason, []string{v1alpha1.Finalizer, metav1.FinalizerDeleteDependents},
+		},
+		"without the provider's finalizer": {
+			func(t *testing.T, _ *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane) {
+				updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { controllerutil.RemoveFinalizer(l, v1alpha1.Finalizer) })
+			},
+			v1alpha1.DeletionNotConfirmedReason, []string{metav1.FinalizerDeleteDependents},
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cluster, lcp, cp, r, _ := readyControlPlane(t, "foreground")
+			before := cp.DeepCopy()
+			cp.Finalizers = append(cp.Finalizers, lodiav1alpha1.DatastoreFinalizer)
+			if err := k8s.Patch(t.Context(), cp, client.MergeFrom(before)); err != nil {
+				t.Fatal(err)
+			}
+			if err := k8s.Delete(t.Context(), lcp, client.PropagationPolicy(metav1.DeletePropagationForeground)); err != nil {
+				t.Fatal(err)
+			}
+			get(t, lcp)
+			if want := []string{v1alpha1.Finalizer, metav1.FinalizerDeleteDependents}; !slices.Equal(lcp.Finalizers, want) {
+				t.Fatalf("finalizers %v before the pass, want %v", lcp.Finalizers, want)
+			}
+			c.meanwhile(t, cluster, lcp)
+
+			for range 2 {
+				passes(t, r, lcp)
+				get(t, lcp)
+				if !slices.Equal(lcp.Finalizers, c.left) {
+					t.Errorf("finalizers %v, want %v", lcp.Finalizers, c.left)
+				}
+				if got := condition(lcp, clusterv1.DeletingCondition); got == nil || got.Reason != c.reason {
+					t.Errorf("Deleting is %+v, want the reason %s", got, c.reason)
+				}
+			}
+		})
+	}
 }
 
 func TestAnUnconfirmedDeletionGoesOnOnceTheClusterIsDeletedOrTheControlPlaneConfirmed(t *testing.T) {

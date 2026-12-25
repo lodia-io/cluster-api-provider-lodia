@@ -68,7 +68,9 @@ If you need the cluster, first take a `Backup` of its `ControlPlane`, which noth
 
 Then set `paused` back to `false`, since nothing is deleted while the `Cluster` is paused, and delete the `Cluster`.
 
-Argo CD [prunes in the foreground by default](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/#resources-prune-deletion-propagation-policy), and `--cascade=foreground` does the same: Cluster API's credential and the Secrets `<cluster>-kubeconfig` and `<cluster>-ca` then go at once.
+Argo CD [prunes in the foreground by default](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/#resources-prune-deletion-propagation-policy), and `--cascade=foreground` does the same.
+Kubernetes then deletes what the `LodiaControlPlane` owns until the provider stops that, and for this moment only Lodia's own policy saves the `ControlPlane`.
+Cluster API's credential and the Secrets `<cluster>-kubeconfig` and `<cluster>-ca` are usually gone by then.
 Nothing writes them again, and no new node can join.
 Deleting the `Cluster` still works.
 
