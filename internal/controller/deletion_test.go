@@ -433,43 +433,44 @@ func TestAGoneClusterKeepsTheFinalizerUntilDeletion(t *testing.T) {
 }
 
 func TestAReadErrorWhileDeletingKeepsTheFinalizer(t *testing.T) {
-	cluster, lcp, cp, r, _ := readyControlPlane(t, "read-error")
-	startDeletingTheCluster(t, cluster)
-	if err := k8s.Delete(t.Context(), lcp); err != nil {
-		t.Fatal(err)
-	}
-	unavailable := direct(t, interceptor.Funcs{
-		Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
-			if isControlPlane(obj) {
-				return apierrors.NewServiceUnavailable("the API server is restarting")
+	for name, remove := range map[string]func(*testing.T, *clusterv1.Cluster){
+		"the Cluster being deleted": startDeletingTheCluster,
+		"the Cluster gone":          deleteTheCluster,
+	} {
+		t.Run(name, func(t *testing.T) {
+			cluster, lcp, cp, r, _ := readyControlPlane(t, "read-error")
+			remove(t, cluster)
+			if err := k8s.Delete(t.Context(), lcp); err != nil {
+				t.Fatal(err)
 			}
-			return c.Get(ctx, key, obj, opts...)
-		},
-	})
-	if err := pass(t.Context(), unavailable, lcp); !apierrors.IsServiceUnavailable(err) {
-		t.Fatalf("the pass returned %v", err)
-	}
-	get(t, lcp)
-	if !controllerutil.ContainsFinalizer(lcp, v1alpha1.Finalizer) {
-		t.Errorf("finalizers %v", lcp.Finalizers)
-	}
-	if err := deletingIs(lcp, clusterv1.InternalErrorReason, "ControlPlane read-error is not deleted yet: the provider tries again, and its log has the reason"); err != nil {
-		t.Error(err)
-	}
-	get(t, cp)
-	if !cp.DeletionTimestamp.IsZero() {
-		t.Error("the ControlPlane is being deleted")
-	}
+			unavailable := direct(t, interceptor.Funcs{
+				Get: func(ctx context.Context, c client.WithWatch, key client.ObjectKey, obj client.Object, opts ...client.GetOption) error {
+					if isControlPlane(obj) {
+						return apierrors.NewServiceUnavailable("the API server is restarting")
+					}
+					return c.Get(ctx, key, obj, opts...)
+				},
+			})
+			if err := pass(t.Context(), unavailable, lcp); !apierrors.IsServiceUnavailable(err) {
+				t.Fatalf("the pass returned %v", err)
+			}
+			get(t, lcp)
+			if !controllerutil.ContainsFinalizer(lcp, v1alpha1.Finalizer) {
+				t.Errorf("finalizers %v", lcp.Finalizers)
+			}
+			deletingSays(t, lcp, metav1.ConditionTrue, clusterv1.InternalErrorReason,
+				"ControlPlane read-error is not deleted yet: the provider tries again, and its log has the reason")
+			get(t, cp)
+			if _, ok := cp.Annotations[lodiav1alpha1.DeletionConfirmedAnnotation]; ok || !cp.DeletionTimestamp.IsZero() {
+				t.Errorf("the ControlPlane was confirmed or deleted: annotations %v, deletion %v", cp.Annotations, cp.DeletionTimestamp)
+			}
 
-	passes(t, r, lcp)
-	eventually(t, func() error {
-		if err := k8s.Get(t.Context(), client.ObjectKeyFromObject(cp), cp); !apierrors.IsNotFound(err) {
-			return fmt.Errorf("the ControlPlane: %w", err)
-		}
-		return nil
-	})
-	passes(t, r, lcp)
-	absent(t, lcp)
+			for range 2 {
+				passes(t, r, lcp)
+			}
+			absent(t, lcp)
+		})
+	}
 }
 
 func TestAFailedDeleteIsReturnedAndKeepsTheFinalizer(t *testing.T) {
