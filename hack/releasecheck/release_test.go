@@ -147,7 +147,7 @@ func TestTheReleaseWorkflowPullsTheImageThatTheMakefileChecks(t *testing.T) {
 	}
 	if diff := cmp.Diff([]map[string]any{
 		{"fetch-depth": float64(0), "persist-credentials": false},
-		{"go-version-file": "go.mod"},
+		{"go-version-file": "go.mod", "cache": false},
 		{"cosign-release": "v3.1.4"},
 		{"subject-name": "${{ steps.image.outputs.name }}", "subject-digest": "${{ steps.image.outputs.digest }}", "push-to-registry": true, "create-storage-record": false},
 		{"subject-path": "out/control-plane-components.yaml\nmetadata.yaml\n"},
