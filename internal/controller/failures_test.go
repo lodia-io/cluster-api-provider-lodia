@@ -156,7 +156,6 @@ func TestAnExpiredDeadlineStopsThePassAndTheNextOneFinishes(t *testing.T) {
 	r := direct(t, interceptor.Funcs{
 		Apply: func(ctx context.Context, c client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
 			if isApplyOf(obj, "Secret") && slow {
-				slow = false
 				<-ctx.Done()
 			}
 			return c.Apply(ctx, obj, opts...)
@@ -175,6 +174,7 @@ func TestAnExpiredDeadlineStopsThePassAndTheNextOneFinishes(t *testing.T) {
 	}
 	absent(t, secretOf(cluster, secret.Kubeconfig), secretOf(cluster, secret.ClusterCA))
 
+	slow = false
 	if err := pass(t.Context(), r, lcp); err != nil {
 		t.Fatal(err)
 	}

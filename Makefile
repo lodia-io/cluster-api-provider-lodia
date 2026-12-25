@@ -26,6 +26,7 @@ VERIFY_IDENTITY = --certificate-identity https://github.com/$(RELEASE_WORKFLOW)@
 VERIFY_ATTESTATION = -R $(GITHUB_REPO) --signer-workflow $(RELEASE_WORKFLOW) --source-ref $(RELEASE_REF)
 BUILDS_REMOTE ?= https://github.com/$(GITHUB_REPO).git
 GENERATED = api/v1alpha1/zz_generated.deepcopy.go api/crds/*.yaml config/rbac/role.yaml
+RACE_PACKAGES = ./internal/controller ./test/clusterctlproxy
 
 .PHONY: generate
 generate: ## regenerate deepcopy functions, the CRDs in api/crds, and the controller's ClusterRole
@@ -42,8 +43,9 @@ lint:
 	cd api && golangci-lint run ./...
 
 .PHONY: test
-test: ## unit and envtest tests; envtest runs a real API server and etcd
-	assets="$$(go tool setup-envtest use $(ENVTEST_K8S_VERSION) -p path)" && KUBEBUILDER_ASSETS="$$assets" go test ./...
+test: ## unit and envtest tests, those of RACE_PACKAGES with the race detector; envtest runs a real API server and etcd
+	assets="$$(go tool setup-envtest use $(ENVTEST_K8S_VERSION) -p path)" && KUBEBUILDER_ASSETS="$$assets" go test $$(go list ./... | grep -vxF "$$(go list $(RACE_PACKAGES))")
+	assets="$$(go tool setup-envtest use $(ENVTEST_K8S_VERSION) -p path)" && KUBEBUILDER_ASSETS="$$assets" go test -race $(RACE_PACKAGES)
 	cd api && go test ./...
 
 .PHONY: render

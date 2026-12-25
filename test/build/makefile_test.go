@@ -27,13 +27,21 @@ func recipeOf(t *testing.T, cmd *exec.Cmd) string {
 	return string(out)
 }
 
-const versionSetupEnvtestRejects = "not-a-version"
+const (
+	versionSetupEnvtestRejects = "not-a-version"
 
-var assetsOfEnvtest = regexp.MustCompile(`^assets="\$\(go tool setup-envtest use ` + versionSetupEnvtestRejects + ` -p path\)" && KUBEBUILDER_ASSETS="\$assets" go test \./\.\.\.$`)
+	withTheAssetsOfEnvtest   = `assets="$(go tool setup-envtest use ` + versionSetupEnvtestRejects + ` -p path)" && KUBEBUILDER_ASSETS="$assets" `
+	racePackages             = "./internal/controller ./test/clusterctlproxy"
+	testsWithTheRaceDetector = withTheAssetsOfEnvtest + "go test -race " + racePackages
+	testsOfTheOtherPackages  = withTheAssetsOfEnvtest + `go test $(go list ./... | grep -vxF "$(go list ` + racePackages + `)")`
+)
 
 func requireVerifyToRunTheTestsOfTheModuleWithTheAssetsOfEnvtest(plan string) error {
-	if !slices.ContainsFunc(strings.Split(plan, "\n"), assetsOfEnvtest.MatchString) {
-		return errors.New("make -n verify has no line that runs the go test of every package of the module with KUBEBUILDER_ASSETS taken from setup-envtest for the version of ENVTEST_K8S_VERSION, and only when setup-envtest succeeds")
+	lines := strings.Split(plan, "\n")
+	for _, tests := range []string{testsOfTheOtherPackages, testsWithTheRaceDetector} {
+		if !slices.Contains(lines, tests) {
+			return fmt.Errorf("make -n verify has no line %s, which tests packages of the module with the assets that setup-envtest gives for ENVTEST_K8S_VERSION, and only when it succeeds", tests)
+		}
 	}
 	return nil
 }
@@ -48,26 +56,20 @@ func TestMakeVerifyRunsTheTestsOfTheModuleWithTheAssetsOfEnvtest(t *testing.T) {
 
 func TestAVerifyThatRunsNoTestsOfTheModuleWithTheAssetsOfEnvtestIsRefused(t *testing.T) {
 	const (
-		version = versionSetupEnvtestRejects
-		module  = `assets="$(go tool setup-envtest use ` + version + ` -p path)" && KUBEBUILDER_ASSETS="$assets" go test ./...` + "\n"
-		api     = "cd api && go test ./...\n"
-		other   = "go mod tidy -diff\ngolangci-lint run ./...\n"
+		others = testsOfTheOtherPackages + "\n"
+		raced  = testsWithTheRaceDetector + "\n"
+		api    = "cd api && go test ./...\n"
+		lint   = "golangci-lint run ./...\n"
 	)
 	cases := []struct {
 		name, plan, want string
 	}{
-		{"the assets for the module and none for the API's", other + module + api, ""},
-		{"the assets for the module after the API's", other + api + module, ""},
-		{"a version of Kubernetes written out in place of ENVTEST_K8S_VERSION", other + strings.Replace(module, version, "1.35.0", 1) + api, "has no line"},
-		{"no tests", other + api, "has no line"},
+		{"the tests of every package", lint + others + raced + api, ""},
+		{"the tests of the API's module before them", lint + api + raced + others, ""},
 		{"no plan", "", "has no line"},
-		{"an empty assignment", other + "KUBEBUILDER_ASSETS= go test ./...\n" + api, "has no line"},
-		{"an assignment that runs go test whether setup-envtest succeeds or not", other + `KUBEBUILDER_ASSETS="$(go tool setup-envtest use ` + version + ` -p path)" go test ./...` + "\n" + api, "has no line"},
-		{"go test after a semicolon, whatever setup-envtest did", other + `assets="$(go tool setup-envtest use ` + version + ` -p path)"; KUBEBUILDER_ASSETS="$assets" go test ./...` + "\n" + api, "has no line"},
-		{"assets that setup-envtest did not give", other + `assets="/opt/envtest" && KUBEBUILDER_ASSETS="$assets" go test ./...` + "\n" + api, "has no line"},
-		{"a variable that the test does not get", other + `assets="$(go tool setup-envtest use ` + version + ` -p path)" && KUBEBUILDER_ASSETS= go test ./...` + "\n" + api, "has no line"},
-		{"a part of the module", other + strings.Replace(module, "./...", "./internal/...", 1) + api, "has no line"},
-		{"the assets for the API's module alone", other + "cd api && " + module + "go test ./...\n", "has no line"},
+		{"no tests without the race detector", lint + raced + api, "has no line " + testsOfTheOtherPackages},
+		{"no tests with the race detector", lint + others + api, "has no line " + testsWithTheRaceDetector},
+		{"the tests in the API's module alone", lint + "cd api && " + others + "cd api && " + raced, "has no line"},
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {

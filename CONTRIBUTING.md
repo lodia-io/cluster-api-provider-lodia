@@ -6,7 +6,7 @@ Taking part means following the [code of conduct](CODE_OF_CONDUCT.md).
 
 ## Build and test
 
-You need Go and [golangci-lint](https://golangci-lint.run/), at the versions in `go.mod` and [`ci.yml`](.github/workflows/ci.yml).
+You need Go and [golangci-lint](https://golangci-lint.run/), at the versions in `go.mod` and [`ci.yml`](.github/workflows/ci.yml), and on Linux a C compiler for the race detector.
 The end-to-end tests also need [Docker and Helm](test/e2e/README.md#run-one-yourself), and the targets that sign or check a release `cosign`, `gh` and `jq`.
 Every other tool runs through `go tool` or `go run`.
 
