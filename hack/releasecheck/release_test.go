@@ -229,7 +229,8 @@ func TestTheReleasePushesTheImageItRenders(t *testing.T) {
 		t.Fatalf("%v\n%s", err, stderr)
 	}
 
-	if want := " --platform=linux/amd64,linux/arm64 --push=true --tags=v0.1.0 "; !strings.Contains(out, want) {
+	const source = "org.opencontainers.image.source=https://github.com/lodia-io/cluster-api-provider-lodia "
+	if want := " --platform=linux/amd64,linux/arm64 --push=true --tags=v0.1.0 --image-label=" + source + "--image-annotation=" + source; !strings.Contains(out, want) {
 		t.Errorf("want the release's render to contain %q in:\n%s", want, out)
 	}
 }

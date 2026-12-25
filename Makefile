@@ -18,6 +18,7 @@ IMAGE_TAG ?= latest
 COMMIT ?= HEAD
 RELEASE_DIR ?= out
 GITHUB_REPO = lodia-io/cluster-api-provider-lodia
+IMAGE_SOURCE = org.opencontainers.image.source=https://github.com/$(GITHUB_REPO)
 RELEASE_IMAGE = go run ./hack/releasecheck image --repository=$(IMAGE_REPOSITORY) --tag=$(IMAGE_TAG) $(RELEASE_DIR)/control-plane-components.yaml
 RELEASE_WORKFLOW = $(GITHUB_REPO)/.github/workflows/release.yml
 RELEASE_REF = refs/tags/$(IMAGE_TAG)
@@ -62,7 +63,7 @@ upgrade-components: render ## compare the render of config/default with the comp
 .PHONY: release-components
 release-components: render ## write $(RELEASE_DIR)/control-plane-components.yaml: config/default with the manager's image built by ko for $(PLATFORMS) and named by digest in $(IMAGE_REPOSITORY), tagged $(IMAGE_TAG), pushed unless KO_PUSH=false
 	mkdir -p $(RELEASE_DIR)
-	KO_DOCKER_REPO=$(IMAGE_REPOSITORY) go run $(KO) resolve --bare --platform=$(PLATFORMS) --push=$(KO_PUSH) --tags=$(IMAGE_TAG) -f $(RENDER) > $(RELEASE_DIR)/control-plane-components.yaml.tmp
+	KO_DOCKER_REPO=$(IMAGE_REPOSITORY) go run $(KO) resolve --bare --platform=$(PLATFORMS) --push=$(KO_PUSH) --tags=$(IMAGE_TAG) --image-label=$(IMAGE_SOURCE) --image-annotation=$(IMAGE_SOURCE) -f $(RENDER) > $(RELEASE_DIR)/control-plane-components.yaml.tmp
 	mv $(RELEASE_DIR)/control-plane-components.yaml.tmp $(RELEASE_DIR)/control-plane-components.yaml
 
 .PHONY: release-image
