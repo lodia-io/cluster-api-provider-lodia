@@ -7,6 +7,7 @@ Taking part means following the [code of conduct](CODE_OF_CONDUCT.md).
 ## Build and test
 
 You need Go (the version in `go.mod`) and [golangci-lint](https://golangci-lint.run/) v2.15.0.
+The end-to-end tests also need [Docker and Helm](test/e2e/README.md#run-one-yourself), and the targets that sign or check a release `cosign`, `gh` and `jq`.
 Every other tool runs through `go tool` or `go run`.
 
 | Command | Does |
@@ -81,7 +82,7 @@ A release is two signed, annotated tags at one commit, `vX.Y.Z` and `api/vX.Y.Z`
     - download its two files with their bundles, and [verify them](docs/verify-a-release.md);
     - write the version and the `shasum -a 256` of both into [`test/pin/previous-release.yaml`](test/pin/previous-release.yaml), and remove `upgrade` there if it is set.
 
-From the push until the release is out, `clusterctl upgrade plan` fails on every management cluster that has the provider.
+From the push until the release is out, `clusterctl upgrade plan` and `apply` fail on every management cluster that has the provider, whichever provider is upgraded.
 clusterctl sees the new tag through the Go proxy, and does not find its files yet.
 
 ### When a run fails

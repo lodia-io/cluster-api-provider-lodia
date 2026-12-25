@@ -46,5 +46,5 @@ Until then nothing that you change in a `LodiaControlPlane` reaches Lodia.
 
 - **`failed to get configuration for the ControlPlaneProvider with name lodia`:** clusterctl reads the repository of every provider on the management cluster.
   So the machine that runs it needs [the `providers:` entry](install.md#with-clusterctl).
-- **The plan fails although the entry is there:** a release may be on its way.
+- **It fails although the entry is there:** a release may be on its way.
   Its tag shows a few minutes before its files do, so try again later.

@@ -38,7 +38,9 @@ The network comes from the `Cluster`, and `paused` is set [on the `ControlPlane`
 Only Lodia's API server can check what depends on these.
 So the following is not refused when you apply it, but reported later as [`Refused`](conditions.md#ready):
 
-- a missing range, or a change of one, which you take back;
+- a missing range, or a third one;
+- a `serviceDomain` that is not a DNS name in lowercase;
+- a change of any of these, which you take back;
 - a range that is not written with its first address;
 - pod ranges that do not fit the size of a node's share, `node-cidr-mask-size`;
 - an address in `endpoint` or `apiServer.advertiseAddress` that lies inside a range, or is of another IP family;
@@ -69,7 +71,8 @@ It puts back every field that it sets, so change the `LodiaControlPlane` and not
 Labels and annotations of your own stay.
 
 Two clusters of one namespace can claim the same Secret.
-Beside a cluster `a`, do not name another one `a-client`: `a-client-ca` would be wanted by both.
+Beside a cluster `a`, name no other one `a-client`, `a-etcd`, `a-front-proxy`, `a-tunnel`, `a-konnectivity`, `a-controller-manager`, `a-scheduler` or `a-lodia`.
+Both would want the same Secret, as `a-etcd-ca`.
 
 ## Names that you may meet
 

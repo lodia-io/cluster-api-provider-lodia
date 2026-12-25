@@ -21,7 +21,7 @@ CI runs all three on every pull request and on `main`, each in under 20 minutes.
 
 Each step is named by what it proves: `grep 'Assess(' test/e2e/*_test.go` lists them.
 
-No run installs the provider through cluster-api-operator ([`todo.md`](../../todo.md)), or has workers on real infrastructure.
+No run installs the provider through cluster-api-operator ([`todo.md`](../../todo.md)), makes a cluster from a ClusterClass, starts one from a `Backup`, or has workers on real infrastructure.
 
 ## Run one yourself
 

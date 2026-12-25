@@ -136,3 +136,13 @@ With Cluster API already there, fill them in first:
 ```sh
 clusterctl generate yaml --from control-plane-components.yaml | kubectl apply -f -
 ```
+
+## Take the provider away
+
+`clusterctl delete --control-plane lodia`, or a delete of the `ControlPlaneProvider`, leaves the CRDs and your clusters.
+The clusters go on running, but within a week Cluster API loses its access to them, and no deletion of a `Cluster` ends.
+Install the provider again, and it goes on.
+
+Never delete its CRDs while there is a cluster: not with `kubectl delete -f` on the whole manifest, and not with a prune.
+That [deletes every `LodiaControlPlane` alone](delete.md#never-delete-a-lodiacontrolplane-alone), all at once.
+`clusterctl delete --include-crd` refuses while there is one: delete the `Cluster`s then, and not the objects that it names.

@@ -3,6 +3,9 @@
 There is no last snapshot.
 If you may want the cluster back, [take a `Backup`](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/guides/backup.md) first.
 
+What the cluster made in a cloud can stay behind: disks, load balancers and DNS records.
+If you do not need them, first delete the cluster's claims, the pods that use those, and its Services of type `LoadBalancer`, while its nodes still run.
+
 Then delete the `Cluster`:
 
 ```sh

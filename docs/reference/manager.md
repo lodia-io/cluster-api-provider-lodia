@@ -44,7 +44,7 @@ If only one of them has it, or their values differ, nothing is promised.
 
 Several instances of the provider from the released YAML are not supported.
 A second install takes the rights of the first one away, because both share their ClusterRoleBindings.
-`--namespace` and `--watch-filter` are there because clusterctl's contract asks for them.
+`--namespace` and `--watch-filter` are there because Cluster API's contracts ask for them.
 
 ## Under cluster-api-operator
 
