@@ -13,6 +13,7 @@ CI runs all three on every pull request and on `main`, each in under 20 minutes.
 |---|---|
 | `e2e` | A worker joins through the kubeadm bootstrap provider, with a file that is filled in from the control plane's version, and a pod on it has logs. The two Secrets are Lodia's, without a key, and the tenant knows the kubeconfig's user as Cluster API's own. `clusterctl move` is stopped before it creates anything. |
 | | Once the `ComponentCredential` is deleted, Cluster API goes on with a new token, and the old one is refused. |
+| | A `LodiaControlPlane` that is deleted alone leaves the cluster running. With the commands of [the guide](../../docs/delete.md#hand-the-controlplane-over) a new one takes its `ControlPlane` over, and no pod of it restarts. |
 | | Scaled to two and back, the `Machine` that goes is drained and its Node is deleted. |
 | | Each object has the owners and the finalizers that its kind wants, they come back when they are taken away, and after that nothing is written any more. |
 | | Deleting the `Cluster` leaves nothing behind, under Lodia's guard against deletions. The provider's own guard refuses a delete of its CRD. |
@@ -135,6 +136,8 @@ In `e2e`:
 - **Every unpause first waits until both controllers report the pause.**
   Otherwise the `Paused` of before would pass for the one of after.
 - **The Deployment is made while there is one worker**, so that its pod is there without a `nodeSelector`, and can move when the worker is drained.
+- **The commands of the hand-over come from the guide itself, and run in kind's node**, which has kubectl and a kubeconfig of this cluster alone.
+  They are started over halfway, as a person may, and again after a second delete, as a GitOps tool may prune twice.
 - **`deletion.order: Oldest`** picks the same `Machine` as the annotation does, which the MachineSet may not have read yet.
 - **The check of the drain reads events.**
   If `externalManagedControlPlane` were wrong, the `Machine` would go all the same, without a drain and with its Node left behind.
@@ -144,7 +147,7 @@ In `e2e`:
   It stays `True` for [50 seconds](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/main.go#L196-L198) after the last probe that succeeded, and Cluster API may take [30](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controllers/clustercache/cluster_cache.go#L768) to connect again.
 - **The suite opens the tenant anew from the Secret.**
   Cluster API keeps the connection that it has, so a broken kubeconfig would not show.
-- **The owner references of `ControlPlane`, `ComponentCredential`, `Etcd` and the copied Secrets are never taken away**, because the provider does not adopt [what nobody controls](../../docs/decisions/objects-of-another-controller-are-left-alone.md).
+- **The step that takes owner references away leaves those of `ControlPlane`, `ComponentCredential`, `Etcd` and the copied Secrets**, because the provider does not adopt [what nobody controls](../../docs/decisions/objects-of-another-controller-are-left-alone.md).
 - **What Lodia and etcd-druid write does not count as a change**, when the suite looks whether the objects stand still.
   etcd-druid writes its status every 15 seconds.
 

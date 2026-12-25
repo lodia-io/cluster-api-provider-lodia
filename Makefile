@@ -156,7 +156,7 @@ e2e-lodia: ## fetch Lodia at LODIA_COMMIT, the commit go.mod pins, into $(LODIA_
 	git -C $(LODIA_DIR) checkout --quiet --force --detach $(LODIA_COMMIT)
 
 e2e: E2E_TAGS = e2e
-e2e: E2E_TIMEOUT = 69m
+e2e: E2E_TIMEOUT = 73m
 e2e: E2E_RUN =
 e2e-upgrade: E2E_CLUSTER = $(E2E_UPGRADE_CLUSTER)
 e2e-upgrade: E2E_TAGS = e2e,upgrade
