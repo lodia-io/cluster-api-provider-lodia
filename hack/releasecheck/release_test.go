@@ -113,7 +113,11 @@ func TestTheReleaseWorkflowPullsTheImageThatTheMakefileChecks(t *testing.T) {
 	runs := map[string]string{}
 	envs := map[string]map[string]string{}
 	ids := map[string]string{}
-	for _, step := range readRelease(t).Jobs["release"].Steps {
+	job := readRelease(t).Jobs["release"]
+	if job.If != "" || job.ContinueOnError != nil {
+		t.Errorf("the job has the if %q and the continue-on-error %v, so a run without a release may pass", job.If, job.ContinueOnError)
+	}
+	for _, step := range job.Steps {
 		if step.If != nil || step.ContinueOnError != nil {
 			t.Errorf("the step %q has an if or a continue-on-error, so a failed step may not stop the job", step.Name)
 		}
