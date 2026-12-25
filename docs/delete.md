@@ -36,6 +36,9 @@ kubectl -n demo get lodiacontrolplane demo \
 - **Something is paused.**
   Neither a paused `Cluster`, a paused `LodiaControlPlane` nor a paused `ControlPlane` is deleted.
   The message names only the last one: for the other two it stays as it was.
+- **The `LodiaControlPlane` names no `Cluster`, and there is none any more.**
+  To let the control plane go, annotate its `ControlPlane` with `lodia.io/deletion-confirmed=true`.
+  Then remove the finalizer `controlplane.lodia.io/lodiacontrolplane` from the `LodiaControlPlane`.
 
 An empty line means that workers are still being deleted, that the `Cluster` or the `LodiaControlPlane` is paused, or that [the provider does not run](troubleshooting.md#there-are-no-conditions).
 

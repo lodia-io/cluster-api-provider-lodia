@@ -81,12 +81,12 @@ func TestReadyAtAnOlderGenerationInitializes(t *testing.T) {
 }
 
 func TestAForbiddenWriteIsReportedAsRefused(t *testing.T) {
-	for name, target := range map[string]func(obj runtime.ApplyConfiguration) bool{
-		"the ControlPlane":        isControlPlaneApply,
-		"the ComponentCredential": isCredentialApply,
-		"a Secret":                func(obj runtime.ApplyConfiguration) bool { return isSecretApply(obj, "psi-ca") },
+	for object, target := range map[string]func(obj runtime.ApplyConfiguration) bool{
+		"ControlPlane psi":                    isControlPlaneApply,
+		"ComponentCredential psi.cluster-api": isCredentialApply,
+		"Secret psi-ca":                       func(obj runtime.ApplyConfiguration) bool { return isSecretApply(obj, "psi-ca") },
 	} {
-		t.Run(name, func(t *testing.T) {
+		t.Run(object, func(t *testing.T) {
 			_, lcp, _, _, _ := readyControlPlane(t, "psi")
 			forbidden := apierrors.NewForbidden(schema.GroupResource{Resource: "objects"}, "x", errors.New("the namespace is terminating"))
 			r := direct(t, interceptor.Funcs{
@@ -97,11 +97,11 @@ func TestAForbiddenWriteIsReportedAsRefused(t *testing.T) {
 					return c.Apply(ctx, obj, opts...)
 				},
 			})
-			if err := pass(t.Context(), r, lcp); !apierrors.IsForbidden(err) {
-				t.Fatalf("the pass returned %v", err)
+			if err := pass(t.Context(), r, lcp); !apierrors.IsForbidden(err) || !strings.Contains(err.Error(), "apply "+object+": ") {
+				t.Fatalf("the pass returned %v, want the refusal of %s", err, object)
 			}
 			get(t, lcp)
-			if err := ready(lcp, metav1.ConditionFalse, v1alpha1.RefusedReason, "the namespace is terminating"); err != nil {
+			if err := ready(lcp, metav1.ConditionFalse, v1alpha1.RefusedReason, "the API server refuses "+object+": "+forbidden.Error()); err != nil {
 				t.Error(err)
 			}
 			available(t, lcp, metav1.ConditionTrue, lodiav1alpha1.ReasonReachable)
@@ -207,7 +207,7 @@ func TestAControlPlaneWithNoStatusIsNotYetReported(t *testing.T) {
 	get(t, controlPlaneOf(cluster))
 
 	get(t, lcp)
-	if err := ready(lcp, metav1.ConditionUnknown, conditions.NotYetReportedReason, ""); err != nil {
+	if err := ready(lcp, metav1.ConditionUnknown, conditions.NotYetReportedReason, "waiting for Lodia to report Ready of ControlPlane no-status"); err != nil {
 		t.Error(err)
 	}
 	available(t, lcp, metav1.ConditionUnknown, conditions.NotYetReportedReason)
@@ -226,7 +226,7 @@ func TestReadyIsMirroredOnlyAtTheCurrentGeneration(t *testing.T) {
 		t.Fatalf("generation %d, version %s", cp.Generation, cp.Spec.Version)
 	}
 	get(t, lcp)
-	if err := ready(lcp, metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "generation 1 of 2"); err != nil {
+	if err := ready(lcp, metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "does not cover its last edit yet"); err != nil {
 		t.Error(err)
 	}
 	available(t, lcp, metav1.ConditionTrue, lodiav1alpha1.ReasonReachable)
@@ -341,7 +341,7 @@ func TestADeletingControlPlanesDeletingIsMirroredOverTheFailureBeforeTheDelete(t
 	}
 	passes(t, r, lcp)
 	get(t, lcp)
-	if err := ready(lcp, metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "generation 1 of 2"); err != nil {
+	if err := ready(lcp, metav1.ConditionUnknown, lodiav1alpha1.ReasonLatestGenerationNotObserved, "does not cover its last edit yet"); err != nil {
 		t.Error(err)
 	}
 	get(t, cp)

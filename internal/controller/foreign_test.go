@@ -72,7 +72,7 @@ func TestALeftoverControlPlaneOfAnotherOwnerIsLeftAlone(t *testing.T) {
 	eventually(t, func() error {
 		get(t, lcp)
 		return ready(lcp, metav1.ConditionFalse, v1alpha1.ObjectsControlledElsewhereReason,
-			fmt.Sprintf("ControlPlane epsilon is controlled by ConfigMap previous (uid %s)", previous.UID))
+			fmt.Sprintf("ControlPlane epsilon is controlled by ConfigMap previous (UID %s), and the provider leaves it alone", previous.UID))
 	})
 	cp := controlPlaneOf(cluster)
 	get(t, cp)
@@ -96,12 +96,10 @@ func TestAForeignControlPlaneThatIsBeingDeletedIsNotTakenForTheProviders(t *test
 	r := direct(t, interceptor.Funcs{})
 	untilBlockMove(t, r, lcp)
 
-	if err := pass(t.Context(), r, lcp); err == nil {
-		t.Fatal("the pass returned no error")
-	}
+	held := fmt.Sprintf("ControlPlane foreign-deleting is controlled by ConfigMap previous (UID %s), and the provider leaves it alone", previous.UID)
+	fails(t, r, lcp, held)
 	get(t, lcp)
-	if err := ready(lcp, metav1.ConditionFalse, v1alpha1.ObjectsControlledElsewhereReason,
-		fmt.Sprintf("ControlPlane foreign-deleting is controlled by ConfigMap previous (uid %s)", previous.UID)); err != nil {
+	if err := ready(lcp, metav1.ConditionFalse, v1alpha1.ObjectsControlledElsewhereReason, held); err != nil {
 		t.Error(err)
 	}
 	absent(t, credentialOf(cluster))
@@ -144,10 +142,12 @@ func TestATargetHeldElsewhereDoesNotInitialize(t *testing.T) {
 	}
 	created := held.ResourceVersion
 
-	if err := pass(t.Context(), r, lcp); err == nil {
-		t.Fatal("the pass returned no error")
-	}
+	const heldElsewhere = "Secret held-kubeconfig has no controller, and the provider leaves it alone"
+	fails(t, r, lcp, heldElsewhere)
 	get(t, lcp)
+	if err := ready(lcp, metav1.ConditionFalse, v1alpha1.ObjectsControlledElsewhereReason, heldElsewhere); err != nil {
+		t.Error(err)
+	}
 	if i := lcp.Status.Initialization.ControlPlaneInitialized; i != nil {
 		t.Errorf("initialized with a target held elsewhere: %+v", lcp.Status)
 	}

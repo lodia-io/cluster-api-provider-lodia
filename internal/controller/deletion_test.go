@@ -357,7 +357,7 @@ func TestADeletedLodiaControlPlaneWithoutTheOwnerReferenceWaitsForIt(t *testing.
 			t.Fatalf("the ControlPlane was confirmed or deleted: annotations %v, deletion %v", cp.Annotations, cp.DeletionTimestamp)
 		}
 		deletingSays(t, lcp, metav1.ConditionTrue, v1alpha1.WaitingForOwnerReferenceReason,
-			"the owner reference to the Cluster is missing, and the provider deletes nothing without it: Cluster API writes it again while the Cluster exists and is not paused; if the Cluster is gone, confirm the delete of its ControlPlane by hand with the annotation lodia.io/deletion-confirmed=true, and remove the finalizer controlplane.lodia.io/lodiacontrolplane")
+			"the LodiaControlPlane names no Cluster as its owner, so the provider deletes nothing; Cluster API writes the owner reference again while the Cluster exists and is not paused")
 		readyAndAvailablePointToDeleting(t, lcp)
 	}
 
@@ -453,7 +453,7 @@ func TestAReadErrorWhileDeletingKeepsTheFinalizer(t *testing.T) {
 	if !controllerutil.ContainsFinalizer(lcp, v1alpha1.Finalizer) {
 		t.Errorf("finalizers %v", lcp.Finalizers)
 	}
-	if err := deletingIs(lcp, clusterv1.InternalErrorReason, "Please check controller logs for errors"); err != nil {
+	if err := deletingIs(lcp, clusterv1.InternalErrorReason, "ControlPlane read-error is not deleted yet: the provider tries again, and its log has the reason"); err != nil {
 		t.Error(err)
 	}
 	get(t, cp)
@@ -492,9 +492,8 @@ func TestAFailedDeleteIsReturnedAndKeepsTheFinalizer(t *testing.T) {
 	if !controllerutil.ContainsFinalizer(lcp, v1alpha1.Finalizer) {
 		t.Errorf("finalizers %v", lcp.Finalizers)
 	}
-	if err := deletingIs(lcp, clusterv1.InternalErrorReason, "Please check controller logs for errors"); err != nil {
-		t.Error(err)
-	}
+	deletingSays(t, lcp, metav1.ConditionTrue, clusterv1.InternalErrorReason,
+		"ControlPlane delete-error is not deleted yet: the provider tries again, and its log has the reason")
 	if err := ready(lcp, metav1.ConditionFalse, clusterv1.DeletingReason, pointsToDeleting); err != nil {
 		t.Error(err)
 	}
@@ -532,9 +531,7 @@ func TestAForbiddenDeleteOfAConfirmedControlPlaneIsReturnedForARetry(t *testing.
 				t.Fatalf("the pass returned %v, want the refusal returned for a retry", err)
 			}
 			get(t, lcp)
-			if err := deletingIs(lcp, v1alpha1.RefusedReason, answer.Error()); err != nil {
-				t.Error(err)
-			}
+			deletingSays(t, lcp, metav1.ConditionTrue, v1alpha1.RefusedReason, "the API server refuses the deletion of ControlPlane forbidden-deleting: "+answer.Error())
 			if err := ready(lcp, metav1.ConditionFalse, clusterv1.DeletingReason, pointsToDeleting); err != nil {
 				t.Error(err)
 			}
