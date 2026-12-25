@@ -26,7 +26,7 @@ import (
 )
 
 var (
-	shownCommands = regexp.MustCompile("(?ms)^    ```sh\n(.*?)^    ```$")
+	shownCommands = regexp.MustCompile("(?ms)^    ```sh\n(.*?\n)    ```$")
 	listIndent    = regexp.MustCompile("(?m)^    ")
 )
 
