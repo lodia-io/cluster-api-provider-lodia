@@ -13,7 +13,7 @@ The binding is a workaround, and [`todo.md`](../../todo.md) says what ends it.
 ## Why
 
 - That provider reads the control plane's version to fill in files with `contentFormat: Template`.
-  Its own role lets it read a `KubeadmControlPlane` only ([kubeadmconfig_controller.go](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L81-L85)), and it takes in no role of others.
+  Its own role lets it read a `KubeadmControlPlane` only ([kubeadmconfig_controller.go](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L81-L85)), and it [takes in no role of others](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/config/rbac/kustomization.yaml#L1-L6).
 
 ## Rejected
 
@@ -24,7 +24,7 @@ The binding is a workaround, and [`todo.md`](../../todo.md) says what ends it.
 
 - If the variables are left out at an upgrade, the binding names the default account again.
   Only workers with such files then fail to join.
-- clusterctl does not delete the binding with the provider, nor when a release stops shipping it.
+- clusterctl [does not delete](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/components.go#L133-L215) the binding with the provider, nor when a release stops shipping it.
 
 ## Code
 

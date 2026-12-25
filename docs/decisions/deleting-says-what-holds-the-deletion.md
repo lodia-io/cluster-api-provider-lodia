@@ -14,7 +14,7 @@ Decided 2026-12-08.
 
 - A person deletes a `Cluster` and looks at its `LodiaControlPlane`, while the cause is in Lodia's `ControlPlane`.
   A bucket that refuses to delete the snapshots holds the deletion for as long as it refuses.
-- Cluster API copies `Available` into the `Cluster`.
+- Cluster API [copies `Available` into the `Cluster`](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_status.go#L466-L476).
   If its message followed each step, every step would change the `Cluster` too.
 - Lodia's `Ready` names the step in every case.
 - Only a deletion writes the reason `Deleting`, so the generation does not matter: an edit of the spec meanwhile would only make the message flap.
@@ -31,7 +31,7 @@ Decided 2026-12-08.
 - The `Cluster` shows that its control plane is being deleted, and not why.
 - The pass that removes the last finalizer writes no condition.
   The write would start one more pass, which reads an object that is already gone and fails.
-- A condition's message ends at 32768 characters.
+- A condition's message [ends at 32768 characters](https://github.com/kubernetes/apimachinery/blob/v0.37.3/pkg/apis/meta/v1/types.go#L1689-L1694).
   If Lodia's message and the prefix were longer, the write would fail.
 
 ## Code

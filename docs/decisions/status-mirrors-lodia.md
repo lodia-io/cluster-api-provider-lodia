@@ -6,12 +6,13 @@ Decided 2026-10-26, what `Ready` names on 2026-11-29, `EndpointMismatch` on 2026
 
 - **`Available` copies Lodia's `Reachable`**, at any generation.
 - **`Ready` takes the first of these that applies:**
-    1. Lodia's `Ready`, if it is false at the current generation and its reason does not begin with `WaitingFor`.
-    2. `EndpointMismatch`, if the `Cluster` has another endpoint than Lodia's.
+    1. What the provider cannot write, as `ObjectsControlledElsewhere` or `Refused`.
+    2. Lodia's `Ready`, if it is false at the current generation and its reason does not begin with `WaitingFor`.
+    3. `EndpointMismatch`, if the `Cluster` has another endpoint than Lodia's.
        Another name of `apiServer.certSANs` counts as right, whatever the port.
-    3. Lodia's `Progressing`, if it is false at the current generation with `Unsupported`, `Failed`, `MaintenanceFailed` or `TimeZoneUnsupported`.
-    4. Lodia's `Ready` at the current generation.
-    5. `Unknown`, with `LatestGenerationNotObserved`, while Lodia's `Ready` is about an older generation.
+    4. Lodia's `Progressing`, if it is false at the current generation with `Unsupported`, `Failed`, `MaintenanceFailed` or `TimeZoneUnsupported`.
+    5. Lodia's `Ready` at the current generation.
+    6. `Unknown`, with `LatestGenerationNotObserved`, while Lodia's `Ready` is about an older generation.
 - **A `True` becomes that `Unknown` while the provider's own apply of the `ControlPlane` fails**, since the stored one may lack the last edit.
 - **`controlPlaneInitialized` is set once**, when Lodia's `Ready` is first true and both Secrets are copied.
 - `status.version` is Lodia's `status.kubernetes.version`, the oldest that any part runs.
@@ -19,7 +20,7 @@ Decided 2026-10-26, what `Ready` names on 2026-11-29, `EndpointMismatch` on 2026
 
 ## Why
 
-- Cluster API acts on `Available` alone, and wants it to hold through upgrades and disruption.
+- Cluster API acts on `Available` alone, and [wants it to hold](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L731-L734) through upgrades and disruption.
   `Reachable` asks the living endpoint, which an edit of the spec does not take down.
 - `Ready` is for the owner.
   Lodia's own `Ready` stays true while a refused edit waits or an upgrade has stopped, since the cluster still serves.
@@ -41,12 +42,12 @@ Decided 2026-10-26, what `Ready` names on 2026-11-29, `EndpointMismatch` on 2026
 - **Only some of the four reasons:** each one left out hides a state behind `LatestGenerationNotObserved` or a `True`.
 - **Holding `controlPlaneInitialized` back until the two endpoints agree:** an owner may have a way that the provider does not know, and the cluster would then never get a worker.
 - **`Available` false as well while they differ:** Cluster API acts on it, and the control plane works.
-- **Cluster API's annotation that skips the checks before a Machine is made**, to have workers sooner: it would also let them join during an upgrade.
+- **Cluster API's annotation that [skips the checks](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_preflight.go#L247-L285) before a Machine is made**, to have workers sooner: it would also let them join during an upgrade.
 
 ## Consequences
 
 - A cluster that starts from a `Backup` is initialized only at its release, when [its kubeconfig comes](cluster-api-gets-a-credential-of-its-own.md).
-- Without a version Cluster API makes no worker, so `status.version` has to come as soon as Lodia has one.
+- Without a version Cluster API [makes no worker](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_preflight.go#L180-L187), so `status.version` has to come as soon as Lodia has one.
 - `Ready` may name a cause that lies in Lodia's `Progressing` while Lodia's own `Ready` is true.
 - If Lodia gets another reason that the owner has to fix, `ownerFixes` needs it.
 - A `KubeadmConfig` may [name an address of its own](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L1331-L1342), which the provider does not read.

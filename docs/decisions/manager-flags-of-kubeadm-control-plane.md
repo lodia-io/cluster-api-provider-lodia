@@ -5,7 +5,7 @@ Decided 2026-11-11.
 ## Decision
 
 - The names and the defaults are [that provider's](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/controlplane/kubeadm/main.go#L130-L222), with one difference: 10 objects at once and not 100.
-- Flags for webhooks and for feature gates are missing, since there are neither.
+- Flags for what is not here are missing: webhooks, feature gates, runtime extensions, clients of etcd and of the clusters, CRD migration, a limit on requests, contention profiling.
 - Logging goes through klog, and metrics through Cluster API's own server for them.
 - `--namespace` limits the cache.
   `--watch-filter` limits the events, and not the cache.
@@ -13,9 +13,9 @@ Decided 2026-11-11.
 
 ## Why
 
-- cluster-api-operator turns the fields of a provider's `spec.manager` into flags with these names.
+- cluster-api-operator [turns the fields](https://github.com/kubernetes-sigs/cluster-api-operator/blob/v0.30.0/internal/controller/component_customizer.go#L198-L421) of a provider's `spec.manager` into flags with these names.
   A flag that the manager does not know makes it exit.
-- clusterctl's contract [asks for](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L215-L259) `--namespace`, and for `--watch-filter` where several instances run.
+- clusterctl's contract [asks for](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L215-L259) `--namespace`, and the one for control planes [asks for](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/control-plane.md?plain=1#L912-L920) `--watch-filter` too, where several instances run.
 - Lodia's objects do not carry the filter's label, so a filter on the cache would hide them.
   The controller looks for the label on their `Cluster` instead.
 - With several workers, one cluster whose write hangs does not hold up the others.

@@ -41,8 +41,8 @@ Decided 2026-11-11.
 ## Consequences
 
 - **An upgrade through clusterctl leaves things behind**, so a release must not count on them being gone:
-    - cluster-scoped objects and CRDs that the new release no longer has;
-    - fields that it no longer sets in an object.
+    - [cluster-scoped objects](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/components.go#L133-L215) and [CRDs](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader.go#L468-L476) that the new release no longer has;
+    - [fields](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/components.go#L123-L129) that it no longer sets in an object.
 - A ClusterRoleBinding with another `roleRef` fails the upgrade, since Kubernetes [does not let it change](https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/apis/rbac/validation/validation.go#L206).
 - A security fix passes Renovate's limits, for the modules that otherwise move by hand, too.
 - `v0.1.0-alpha.1` has no signatures.

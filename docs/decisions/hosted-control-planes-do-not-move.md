@@ -20,7 +20,7 @@ Decided 2026-10-26.
   Both keep the annotations and give the copy a new UID.
 - Without the refusal the provider would find no `ControlPlane` for the copy.
   It would make one with a new CA and an empty etcd, and write over both Secrets, without a word.
-- `block-move` is never taken away, because the provider could not put it back: a move pauses the objects first.
+- `block-move` is never taken away, because the provider could not put it back: a move [pauses the objects first](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L356-L378).
 
 ## Rejected
 
@@ -29,7 +29,7 @@ Decided 2026-10-26.
 
 ## Consequences
 
-- A refused move takes about six minutes, leaves the objects paused and holds back the whole namespace ([what to do](../move.md#after-a-move-that-was-refused)).
+- A refused move takes [about six minutes](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L356-L378), leaves the objects paused and holds back the whole namespace ([what to do](../move.md#after-a-move-that-was-refused)).
 - If somebody removes `block-move` by hand, the move goes through.
   The `ControlPlane` stays behind without an owner, since Lodia refuses its deletion, and the copy is refused.
 - A `Cluster` that GitOps makes again from a manifest is not refused: a manifest has no UID annotation.
