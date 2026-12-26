@@ -1752,6 +1752,7 @@ spec:
                   version is the Kubernetes version, vMAJOR.MINOR.PATCH, any patch of a minor Lodia runs.
                   Lodia upgrades one minor at a time towards it.
                   The minor may go back to that of the ControlPlane's status.target.version, which gives up a step that has not moved the target yet, and never below it.
+                  Below it, Ready says Refused, and below that of status.version the edit itself is refused.
                 maxLength: 16
                 minLength: 1
                 pattern: ^v1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$
@@ -1950,6 +1951,13 @@ spec:
         required:
         - spec
         type: object
+        x-kubernetes-validations:
+        - fieldPath: .spec.version
+          message: 'the minor version cannot go below that of status.version, which
+            the control plane runs: set that version or a newer one, or start a new
+            cluster from a Backup'
+          rule: '!has(oldSelf.status) || !has(oldSelf.status.version) || self.spec.version
+            == oldSelf.spec.version || int(self.spec.version.split(''.'')[1]) >= int(oldSelf.status.version.split(''.'')[1])'
     served: true
     storage: true
     subresources:

@@ -60,6 +60,7 @@ const (
 // +kubebuilder:metadata:labels="cluster.x-k8s.io/v1beta2=v1alpha1"
 // +kubebuilder:metadata:labels="clusterctl.cluster.x-k8s.io="
 // +kubebuilder:metadata:annotations="kustomize.toolkit.fluxcd.io/prune=disabled"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.status) || !has(oldSelf.status.version) || self.spec.version == oldSelf.spec.version || int(self.spec.version.split('.')[1]) >= int(oldSelf.status.version.split('.')[1])",message="the minor version cannot go below that of status.version, which the control plane runs: set that version or a newer one, or start a new cluster from a Backup",fieldPath=".spec.version"
 // +kubebuilder:printcolumn:name="Cluster",type=string,JSONPath=".metadata.labels['cluster\\.x-k8s\\.io/cluster-name']"
 // +kubebuilder:printcolumn:name="Version",type=string,JSONPath=".status.version"
 // +kubebuilder:printcolumn:name="Initialized",type=boolean,JSONPath=".status.initialization.controlPlaneInitialized"
@@ -97,6 +98,7 @@ type LodiaControlPlaneSpec struct {
 	// version is the Kubernetes version, vMAJOR.MINOR.PATCH, any patch of a minor Lodia runs.
 	// Lodia upgrades one minor at a time towards it.
 	// The minor may go back to that of the ControlPlane's status.target.version, which gives up a step that has not moved the target yet, and never below it.
+	// Below it, Ready says Refused, and below that of status.version the edit itself is refused.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=16

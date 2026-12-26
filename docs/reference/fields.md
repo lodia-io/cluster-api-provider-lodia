@@ -22,6 +22,7 @@ A `LodiaControlPlane` has the fields of [Lodia's `ControlPlane`](https://github.
 | `restoreFrom` | the `Backup` to start from |
 
 One field is its own, and you leave it empty: the provider writes the address of the API into `controlPlaneEndpoint`.
+One rule is its own, too: once the control plane runs a newer minor version, an edit to [an older one](../upgrade-kubernetes.md#if-it-stops) is refused.
 
 Two of Lodia's fields are missing.
 The network comes from the `Cluster`, and `paused` is set [on the `ControlPlane` only](conditions.md#paused).
@@ -48,7 +49,7 @@ So the following is not refused when you apply it, but reported later as [`Refus
 - an IPv6 service range without `apiServer.advertiseAddress`, unless the endpoint is `nodePort` or a load balancer with an IP address as `host`;
 - a JWT issuer that equals the cluster's default one.
 
-So is a `Cluster`'s name that Lodia does not take, and [an older minor version](../upgrade-kubernetes.md#if-it-stops), which it does not go back to.
+So is a `Cluster`'s name that Lodia does not take, and, while an upgrade runs, [an older minor version](../upgrade-kubernetes.md#if-it-stops) that it no longer goes back to.
 
 A new cluster with a wrong `host`, `advertiseAddress` or name has to be deleted and created anew, since these cannot change.
 Nothing is lost, since no control plane was made.

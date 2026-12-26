@@ -52,7 +52,9 @@ kubectl -n demo get controlplane demo \
 While Lodia still tries the copy or takes the `Backup`, you can give the new minor version up: set `spec.version` back to what `status.version` shows.
 With a ClusterClass you cannot, since Cluster API [refuses an older version](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/webhooks/admission/cluster.go#L486-L493).
 
-After that Lodia does not go back to an older minor version: `Ready` says `Refused` until you set the newer one again.
+After that Lodia does not go back to an older minor version.
+If you set one while the upgrade still runs, `Ready` says `Refused`: set the newer version again at once, since no other edit reaches Lodia until then.
+Once `status.version` shows the newer version, the edit itself is refused.
 [Start a new cluster](move.md#start-from-a-backup) from that `Backup` instead.
 Without a bucket there is none, and so no way back.
 
