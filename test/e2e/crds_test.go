@@ -5,9 +5,11 @@ package e2e
 
 import (
 	"context"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"regexp"
 	"slices"
 	"strings"
@@ -65,13 +67,13 @@ func TestEveryObjectOfTheTestdataAndOfTheDocsIsAcceptedByTheCRDOfItsKind(t *test
 	if err != nil {
 		t.Fatal(err)
 	}
-	var skipped []string
+	capd := map[string]*unstructured.Unstructured{}
 	dryRun := interceptor.NewClient(k8s, interceptor.Funcs{Create: func(ctx context.Context, c client.WithWatch, obj client.Object, opts ...client.CreateOption) error {
 		if _, ok := obj.(*corev1.Namespace); ok {
 			return client.IgnoreAlreadyExists(c.Create(ctx, obj, opts...))
 		}
 		if kind := obj.GetObjectKind().GroupVersionKind().Kind; slices.Contains(capdKinds, kind) {
-			skipped = append(skipped, kind)
+			capd[kind] = obj.(*unstructured.Unstructured)
 			return nil
 		}
 		return c.Create(ctx, obj, append(opts, client.DryRunAll)...)
@@ -89,8 +91,7 @@ func TestEveryObjectOfTheTestdataAndOfTheDocsIsAcceptedByTheCRDOfItsKind(t *test
 			})
 		}
 	}
-	slices.Sort(skipped)
-	if got := slices.Compact(skipped); !slices.Equal(got, capdKinds) {
+	if got := slices.Sorted(maps.Keys(capd)); !slices.Equal(got, capdKinds) {
 		t.Errorf("the kinds left out are %v, want CAPD's %v", got, capdKinds)
 	}
 	for page, blocks := range map[string]int{"README.md": 1, "docs/create.md": 3, "docs/cluster-class.md": 1, "docs/try-on-kind.md": 1} {
@@ -109,7 +110,11 @@ func TestEveryObjectOfTheTestdataAndOfTheDocsIsAcceptedByTheCRDOfItsKind(t *test
 					if err := yaml.Unmarshal([]byte(manifest), &obj.Object); err != nil {
 						t.Fatal(err)
 					}
-					if slices.Contains(capdKinds, obj.GetKind()) {
+					if run, ok := capd[obj.GetKind()]; ok {
+						sameKeys := maps.EqualFunc(obj.GetAnnotations(), run.GetAnnotations(), func(string, string) bool { return true })
+						if obj.GetAPIVersion() != run.GetAPIVersion() || !sameKeys || !reflect.DeepEqual(obj.Object["spec"], run.Object["spec"]) {
+							t.Errorf("%s %s is %v, want the version, the annotations and the spec of the one that the e2e runs: %v", obj.GetKind(), obj.GetName(), obj.Object, run.Object)
+						}
 						continue
 					}
 					namespace := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: obj.GetNamespace()}}

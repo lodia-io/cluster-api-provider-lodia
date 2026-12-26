@@ -24,5 +24,5 @@ paths:
   A rule there repeats what a page says, so change both.
 - Other tests read pages, too:
     - `cmd/cluster-api-provider-lodia/main_test.go` reads the lists of fields in `docs/reference/manager.md`;
-    - `test/e2e/crds_test.go` gives the manifests of `README.md`, `docs/create.md`, `docs/cluster-class.md` and `docs/try-on-kind.md` that start with `apiVersion` to the CRDs, but for those of Cluster API's Docker provider;
+    - `test/e2e/crds_test.go` gives the manifests of `README.md`, `docs/create.md`, `docs/cluster-class.md` and `docs/try-on-kind.md` that start with `apiVersion` to the CRDs, and holds those of Cluster API's Docker provider against its testdata;
     - `test/docs` compares the install blocks of `README.md` with `docs/install.md`, and looks for names of the API group that the API does not define.
