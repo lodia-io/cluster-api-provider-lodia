@@ -498,7 +498,7 @@ func TestTheHoldIsTheMessageOfAMachineSetThatIsScalingUpWhileTheControlPlaneIsUp
 
 func lodiaAt(version string, change ...func(*lodiav1alpha1.ControlPlaneStatus)) *lodiav1alpha1.ControlPlane {
 	part := func() lodiav1alpha1.ComponentStatus {
-		return lodiav1alpha1.ComponentStatus{Rendered: lodiav1alpha1.Rendered{Version: version}}
+		return lodiav1alpha1.ComponentStatus{Version: version}
 	}
 	cp := &lodiav1alpha1.ControlPlane{Status: lodiav1alpha1.ControlPlaneStatus{
 		Kubernetes: &lodiav1alpha1.KubernetesStatus{Version: version},

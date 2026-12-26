@@ -36,8 +36,8 @@ Each change is also published once it is merged and tested, so you can try it be
 With Cluster API already there, install the Lodia that `main` is tested with, then the provider's newest build:
 
 ```sh
-helm upgrade --install lodia oci://ghcr.io/lodia-io/charts/lodia \
-  --version 0.1.0-alpha.8 \
+helm upgrade --install lodia oci://ghcr.io/lodia-io/charts-dev/lodia \
+  --version 0.0.0-20261226122030-dc0076247388 \
   -n lodia-system --create-namespace --wait
 clusterctl generate yaml \
   --from https://raw.githubusercontent.com/lodia-io/cluster-api-provider-lodia/builds/control-plane-components.yaml |

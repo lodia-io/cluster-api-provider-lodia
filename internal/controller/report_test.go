@@ -34,7 +34,7 @@ func TestANameLodiaRefusesIsReportedAndNothingIsCreated(t *testing.T) {
 
 	eventually(t, func() error {
 		get(t, lcp)
-		return ready(lcp, metav1.ConditionFalse, v1alpha1.RefusedReason, "the name must be a DNS-1035 label of at most 32 characters")
+		return ready(lcp, metav1.ConditionFalse, v1alpha1.RefusedReason, "the name must be at most 32 lowercase letters, digits and dashes, begin with a letter and not end in a dash")
 	})
 	absent(t, controlPlaneOf(cluster), secretOf(cluster, secret.Kubeconfig), secretOf(cluster, secret.ClusterCA))
 }
@@ -385,6 +385,46 @@ func TestTheVersionIsLodiasAndFollowsItPastTheFirstCopy(t *testing.T) {
 
 	runs("v1.35.9")
 	reported("v1.35.9")
+}
+
+func TestANewMinorVersionCanBeGivenUpUntilTheControlPlaneMovesToIt(t *testing.T) {
+	_, lcp, cp, r, _ := readyControlPlane(t, "given-up")
+	asks := func(version string) {
+		t.Helper()
+		updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.Spec.Version = version })
+	}
+	taken := func(version string) {
+		t.Helper()
+		asks(version)
+		passes(t, r, lcp)
+		get(t, cp)
+		if cp.Spec.Version != version {
+			t.Fatalf("the ControlPlane asks for %s, want %s", cp.Spec.Version, version)
+		}
+	}
+	movesTo := func(version string) {
+		t.Helper()
+		cp.Status.Target = &lodiav1alpha1.Target{Version: version}
+		if err := k8s.Status().Update(t.Context(), cp); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	get(t, cp)
+	movesTo("v1.35.8")
+	taken("v1.36.4")
+	taken("v1.35.8")
+
+	taken("v1.36.4")
+	movesTo("v1.36.4")
+	asks("v1.35.8")
+	if err := pass(t.Context(), r, lcp); !apierrors.IsInvalid(err) {
+		t.Fatalf("the pass returned %v, want the refusal", err)
+	}
+	get(t, lcp)
+	if err := ready(lcp, metav1.ConditionFalse, v1alpha1.RefusedReason, "the minor version cannot go below that of status.target.version"); err != nil {
+		t.Error(err)
+	}
 }
 
 func TestARefusedChangeStillCopiesAndReports(t *testing.T) {

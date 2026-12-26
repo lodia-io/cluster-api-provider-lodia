@@ -49,9 +49,12 @@ kubectl -n demo get controlplane demo \
   -o jsonpath='{.status.conditions[?(@.type=="Progressing")].message}{"\n"}'
 ```
 
-Lodia does not go back to an older minor version.
-[Start a new cluster](move.md#start-from-a-backup) from the `Backup` that it took before the upgrade instead.
-Without a bucket it took none, and there is no way back.
+While Lodia still tries the copy or takes the `Backup`, you can give the new minor version up: set `spec.version` back to what `status.version` shows.
+With a ClusterClass you cannot, since Cluster API [refuses an older version](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/webhooks/admission/cluster.go#L486-L493).
+
+After that Lodia does not go back to an older minor version: `Ready` says `Refused` until you set the newer one again.
+[Start a new cluster](move.md#start-from-a-backup) from that `Backup` instead.
+Without a bucket there is none, and so no way back.
 
 ## Patches by themselves
 

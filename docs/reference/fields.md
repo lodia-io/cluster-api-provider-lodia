@@ -38,7 +38,8 @@ The network comes from the `Cluster`, and `paused` is set [on the `ControlPlane`
 Only Lodia's API server can check what depends on these.
 So the following is not refused when you apply it, but reported later as [`Refused`](conditions.md#ready):
 
-- a missing range, or a third one;
+- a missing range, a third one, or two of one IP family;
+- a first service range of fewer than 16 addresses, or an IPv6 service range larger than a /64;
 - a `serviceDomain` that is not a DNS name in lowercase;
 - a change of any of these, which you take back;
 - a range that is not written with its first address;
@@ -47,7 +48,7 @@ So the following is not refused when you apply it, but reported later as [`Refus
 - an IPv6 service range without `apiServer.advertiseAddress`, unless the endpoint is `nodePort` or a load balancer with an IP address as `host`;
 - a JWT issuer that equals the cluster's default one.
 
-So is a `Cluster`'s name that Lodia does not take.
+So is a `Cluster`'s name that Lodia does not take, and [an older minor version](../upgrade-kubernetes.md#if-it-stops), which it does not go back to.
 
 A new cluster with a wrong `host`, `advertiseAddress` or name has to be deleted and created anew, since these cannot change.
 Nothing is lost, since no control plane was made.

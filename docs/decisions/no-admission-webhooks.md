@@ -1,6 +1,6 @@
 # The provider has no admission webhooks, and its CRD repeats Lodia's rules
 
-Decided 2026-10-26.
+Decided 2026-10-26, and the rule on the minor version on 2026-12-26.
 
 ## Decision
 
@@ -9,6 +9,7 @@ Decided 2026-10-26.
 - The rules that Lodia puts on its `spec` as a whole are repeated in the provider's CRD.
   A test fails when the two schemas differ.
 - **The rules that name `spec.networking` stay Lodia's alone.**
+  So does the one that keeps a minor version from going back, since it reads the `status` of the `ControlPlane`.
   Lodia's API server refuses the `ControlPlane`, and the provider reports [`Refused`](../reference/conditions.md#ready).
 - What no schema can see is a delete.
   Admission policies refuse that of [the CRD](the-crd-is-deleted-only-once-confirmed.md), and that of [a `LodiaControlPlane` while its `Cluster` lives](a-lodiacontrolplane-is-deleted-only-with-its-cluster.md).
@@ -30,7 +31,7 @@ Decided 2026-10-26.
 ## Consequences
 
 - A mistake that the schema can see is refused at once, with Lodia's message.
-  The rest is accepted at first and reported later: what [does not fit the network](../reference/fields.md#the-network), a name that Lodia does not take, and a version that it does not run.
+  The rest is accepted at first and reported later: what [does not fit the network](../reference/fields.md#the-network), and a name or a version that Lodia does not take.
 - A new version of Lodia's API changes the provider's CRDs, too: `make generate` writes them.
 
 ## Code

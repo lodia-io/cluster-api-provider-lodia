@@ -95,12 +95,12 @@ type LodiaControlPlaneList struct {
 // +kubebuilder:validation:XValidation:rule="has(self.restoreFrom) == has(oldSelf.restoreFrom)",message="restoreFrom can be set only when the ControlPlane is created, and never removed"
 type LodiaControlPlaneSpec struct {
 	// version is the Kubernetes version, vMAJOR.MINOR.PATCH, any patch of a minor Lodia runs.
-	// The minor never decreases; Lodia upgrades one minor at a time towards it.
+	// Lodia upgrades one minor at a time towards it.
+	// The minor may go back to that of the ControlPlane's status.target.version, which gives up a step that has not moved the target yet, and never below it.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=16
 	// +kubebuilder:validation:Pattern=`^v1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`
-	// +kubebuilder:validation:XValidation:rule="int(self.split('.')[1]) >= int(oldSelf.split('.')[1])",message="the Kubernetes minor version cannot decrease"
 	Version string `json:"version,omitempty"`
 
 	// controlPlaneEndpoint is where the API server answers; leave it empty, since the provider fills it in.
