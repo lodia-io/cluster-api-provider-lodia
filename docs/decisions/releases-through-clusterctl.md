@@ -6,7 +6,7 @@ Decided 2026-11-11, and the list of the steps on 2026-12-26.
 
 - **A release has two files for both tools**, `control-plane-components.yaml` and `metadata.yaml`, and the image `ghcr.io/lodia-io/cluster-api-provider-lodia`, which the first names by its digest.
 - The components are `config/default` rendered by kustomize.
-- **A person cuts the tag**, signed, on a green commit of `main`, after `make release-check`.
+- **A person makes the tags**, signed, on a green commit of `main`, and pushes them once `make release-check` passes.
 - **The steps are a list with boxes**, [`RELEASE.md`](../../RELEASE.md), copied into the description of the release's pull request and ticked there.
 - **The API module gets the same version at the same commit**, as `api/vX.Y.Z`.
 - **A pushed tag is never moved or deleted.**
