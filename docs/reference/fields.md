@@ -92,7 +92,7 @@ Both would want the same Secret, as `a-etcd-ca`.
 The types are a module of their own, without controller-runtime and without Cluster API's controllers:
 
 ```sh
-go get go.lodia.io/cluster-api-provider-lodia/api@v0.1.0-alpha.10
+go get go.lodia.io/cluster-api-provider-lodia/api@v0.1.0-alpha.11
 ```
 
 The package `v1alpha1` has the types, and `crds` has both CRDs as `crds.FS`.
