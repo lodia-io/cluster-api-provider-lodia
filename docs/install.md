@@ -147,9 +147,10 @@ Never delete its CRDs while there is a cluster: not with `kubectl delete -f` on 
 That [deletes every `LodiaControlPlane` alone](delete.md#never-delete-a-lodiacontrolplane-alone), all at once.
 A policy of the provider refuses it until you confirm.
 But the manifest holds the policy as well, so a second try is not refused.
-Flux leaves the CRD alone when it prunes, and Argo CD asks first.
+Flux and Argo CD leave the CRD alone.
 If the CRD is being deleted all the same, do steps 1 and 2 of [the hand-over](delete.md#hand-the-controlplane-over) for every cluster, each in its own folder.
-Then install the provider again, or [what is missing](upgrade.md#see-that-your-clusters-are-guarded) if clusterctl refuses, and go on with step 3.
+Once the CRD is gone, make [what is missing](upgrade.md#see-that-your-clusters-are-guarded) again, and go on with step 3.
+`clusterctl init` [passes over](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/init.go#L329-L338) a provider that is installed.
 
 To take everything away, delete the `Cluster`s first, then the templates, and never a `LodiaControlPlane` itself.
 Once none is left, confirm that the CRD may go:

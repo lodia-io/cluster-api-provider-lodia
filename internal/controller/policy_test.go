@@ -40,16 +40,11 @@ func crdNamed(name string) *metav1.PartialObjectMetadata {
 	}
 }
 
-func TestNoGitOpsToolPrunesTheCRDByItself(t *testing.T) {
+func TestFluxDoesNotPruneTheCRD(t *testing.T) {
 	crd := crdNamed(ownCRD)
 	get(t, crd)
-	for annotation, want := range map[string]string{
-		"argocd.argoproj.io/sync-options":   "Prune=confirm",
-		"kustomize.toolkit.fluxcd.io/prune": "disabled",
-	} {
-		if got := crd.Annotations[annotation]; got != want {
-			t.Errorf("the annotation %s is %q, want %q", annotation, got, want)
-		}
+	if got := crd.Annotations["kustomize.toolkit.fluxcd.io/prune"]; got != "disabled" {
+		t.Errorf("the annotation that stops a prune by Flux is %q, want disabled", got)
 	}
 }
 

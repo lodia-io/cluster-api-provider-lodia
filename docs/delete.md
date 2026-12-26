@@ -51,7 +51,7 @@ An empty line means that workers are still being deleted, that the `Cluster` or 
 
 ## Never delete a LodiaControlPlane alone
 
-While its `Cluster` lives, an admission policy of the provider refuses that, so that no wrong selector or GitOps tool does it by accident.
+While its `Cluster` lives, an admission policy of the provider refuses that, against a wrong selector or a prune.
 It still happens where the policy is gone or not in force yet, or where [the CRD is deleted](install.md#take-the-provider-away).
 
 The cluster then goes on running, and the `LodiaControlPlane` waits with `DeletionNotConfirmed`.
@@ -64,16 +64,18 @@ So pause the `Cluster` at once, which stops every rollout and every `MachineHeal
 kubectl -n demo patch cluster demo --type merge -p '{"spec":{"paused":true}}'
 ```
 
-To keep the cluster, [hand its `ControlPlane` over](#hand-the-controlplane-over).
-To end it, set `paused` back to `false`, since nothing is deleted while the `Cluster` is paused, and delete the `Cluster`.
+Flux takes that away at its next pass, so where it applies the `Cluster`, first [suspend its `Kustomization`](https://fluxcd.io/flux/cmd/flux_suspend_kustomization/), and resume it at the end.
 
-A delete in the foreground, as [Argo CD prunes](https://argo-cd.readthedocs.io/en/stable/user-guide/sync-options/#resources-prune-deletion-propagation-policy), usually takes Cluster API's credential and the Secrets `<cluster>-kubeconfig` and `<cluster>-ca` as well.
+To keep the cluster, [hand its `ControlPlane` over](#hand-the-controlplane-over).
+To end it, set `paused` back to `false`, or nothing is deleted, and delete the `Cluster`.
+
+A delete in the foreground (`--cascade=foreground`) usually takes Cluster API's credential and the Secrets `<cluster>-kubeconfig` and `<cluster>-ca` as well.
 They come back only with a new `LodiaControlPlane`, and until then no new node can join.
 
 ## Hand the ControlPlane over
 
 A new `LodiaControlPlane` can take the running `ControlPlane`, and nothing of the cluster restarts.
-The old one waits with `DeletionNotConfirmed`, and the `Cluster` stays paused until the last step.
+The `Cluster` stays paused until the last step.
 First mend what deleted the old one, and [see that the policy is there](upgrade.md#see-that-your-clusters-are-guarded), or the new one is deleted as well.
 
 1. Save the manifest, and see that `new.yaml` holds your `spec`:
@@ -120,8 +122,7 @@ First mend what deleted the old one, and [see that the policy is there](upgrade.
       kubectl -n demo wait lodiacontrolplane demo --for=condition=Ready --timeout=5m
     ```
 
-You may stop after any step, and start over from the first.
-What is done already then fails or is done again, and that does no harm.
+You may stop after any step and start over: what is done already fails or is done again, without harm.
 But finish before you delete the `Cluster`, or the `ControlPlane` stays and runs on.
 
 If GitOps has made the new one already, begin with the second command of step 3.

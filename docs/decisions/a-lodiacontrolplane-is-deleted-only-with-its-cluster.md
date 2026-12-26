@@ -39,8 +39,9 @@ Decided 2026-12-25.
 - A tool that deletes both objects at once may be refused the `LodiaControlPlane`.
   Cluster API then deletes it with the `Cluster`.
   If the policy has not seen that the `Cluster` is being deleted, it refuses Cluster API, too, which [tries again](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller.go#L443-L456).
-- A tool that deletes the `LodiaControlPlane` first, and waits until it is gone, gets no further.
-  Argo CD does so [where that has a later sync wave](https://github.com/argoproj/argo-cd/blob/v3.6.7/controller/sort_delete.go#L24-L40) than the `Cluster`: delete the `Cluster` yourself.
+- A tool that deletes the `LodiaControlPlane` first, and waits until it is gone, gets no further: delete the `Cluster` yourself.
+- Argo CD deletes the `Cluster` alone, since it [leaves out what has an owner](https://github.com/argoproj/argo-cd/blob/v3.6.7/gitops-engine/pkg/cache/cluster.go#L1602-L1607), and Cluster API makes the `Cluster` the owner of the `LodiaControlPlane`.
+  So one that leaves Git runs on, and the Application says `Synced`.
 - The policy does not see [a deletion of the CRD](the-crd-is-deleted-only-once-confirmed.md), and `clusterctl upgrade` takes it away for a moment.
 - Whoever installs the components needs [`get`](https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/registry/admissionregistration/validatingadmissionpolicy/authz.go#L85-L103) and [`list`](https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/registry/admissionregistration/validatingadmissionpolicybinding/authz.go#L99-L134) on the `Cluster`s of all namespaces.
 - Each API server [watches every `Cluster`](https://github.com/kubernetes/kubernetes/blob/v1.37.3/staging/src/k8s.io/apiserver/pkg/admission/plugin/policy/generic/policy_source.go#L418-L448) for it, and keeps them in memory.

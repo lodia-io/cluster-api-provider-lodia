@@ -26,7 +26,8 @@ Decided 2026-12-25.
 
 - The policy stops an accident, not a person who confirms first.
 - Whatever deletes the whole manifest deletes the policy, too, so its second try is not refused.
-  [Argo CD](https://github.com/argoproj/argo-cd/blob/v3.6.7/gitops-engine/pkg/sync/sync_context.go#L337-L346) and [Flux](https://github.com/fluxcd/kustomize-controller/blob/v1.10.3/internal/controller/kustomization_controller.go#L1514-L1518) make that one by themselves, so annotations on the CRD stop their prunes.
+  [Flux](https://github.com/fluxcd/kustomize-controller/blob/v1.10.3/internal/controller/kustomization_controller.go#L1514-L1518) makes that one by itself, so an annotation on the CRD stops its prune.
+  Argo CD needs none: it [does not track a CRD](https://github.com/argoproj/argo-cd/blob/v3.6.7/reposerver/repository/repository.go#L1849), and so never deletes one.
 - `clusterctl delete` takes both policies away and leaves the CRD.
   `clusterctl upgrade` does the same, and [puts the new ones back](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader.go#L468-L482) at once.
 - cluster-api-operator [does not list admission policies](https://github.com/kubernetes-sigs/cluster-api-operator/blob/v0.30.0/internal/controller/client_proxy.go#L135-L141), so both stay when the operator deletes the provider.
