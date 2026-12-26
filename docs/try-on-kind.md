@@ -3,7 +3,7 @@
 In a few minutes, on one machine with Docker: a cluster made through Cluster API, with a worker that is a container.
 Nothing here is for production.
 
-You need Docker with about 3 GiB of memory to spare, [kind](https://kind.sigs.k8s.io/) v0.31 or later, [`clusterctl`](https://cluster-api.sigs.k8s.io/user/quick-start#install-clusterctl) v1.15.0 or later, `kubectl`, `helm` and `openssl`.
+You need Docker with about 3 GiB of memory to spare, [kind](https://kind.sigs.k8s.io/) v0.32 or later, [`clusterctl`](https://cluster-api.sigs.k8s.io/user/quick-start#install-clusterctl) v1.15.0 or later, `kubectl`, `helm` and `openssl`.
 
 ## 1. A management cluster
 
