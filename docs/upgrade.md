@@ -1,7 +1,7 @@
 # Upgrade the provider
 
 A release of the provider belongs to one release of Lodia, and [Install](install.md) names it.
-Bring Lodia to that release first, and Cluster API to the version named there.
+[Bring Lodia to that release](https://github.com/lodia-io/lodia/blob/dc00762473881949bd1bb069b969a663c706b6ab/docs/install/upgrade.md) first, and Cluster API to the version named there.
 
 Your clusters go on running meanwhile.
 

@@ -33,6 +33,7 @@ Next, [create a cluster](create.md).
 ## A build of `main`
 
 Each change is also published once it is merged and tested, so you can try it before its release.
+If you have Lodia already, read [how to upgrade it](https://github.com/lodia-io/lodia/blob/dc00762473881949bd1bb069b969a663c706b6ab/docs/install/upgrade.md) first.
 With Cluster API already there, install the Lodia that `main` is tested with, then the provider's newest build:
 
 ```sh
