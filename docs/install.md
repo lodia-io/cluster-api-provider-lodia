@@ -2,7 +2,7 @@
 
 The management cluster needs two things:
 
-- **Lodia [v0.1.0-alpha.8](https://github.com/lodia-io/lodia/releases/tag/v0.1.0-alpha.8)**, the release that this one is built and tested with: [install it](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/install/README.md) before the provider.
+- **Lodia v0.1.0-alpha.8**, the release that the provider's v0.1.0-alpha.10 is built and tested with: [install it](https://github.com/lodia-io/lodia/blob/dc00762473881949bd1bb069b969a663c706b6ab/docs/install/README.md) before the provider.
 - **Cluster API v1.15.0 or later**, with its kubeadm bootstrap provider.
   With an older one [no worker joins](decisions/the-ca-secret-holds-no-key.md).
   If it is not there yet, the steps below install it.
