@@ -10,6 +10,7 @@ kind: CustomResourceDefinition
 metadata:
   annotations:
     controller-gen.kubebuilder.io/version: v0.23.0
+    kustomize.toolkit.fluxcd.io/prune: disabled
   labels:
     cluster.x-k8s.io/provider: control-plane-lodia
     cluster.x-k8s.io/v1beta2: v1alpha1
@@ -4260,7 +4261,7 @@ spec:
             - --leader-elect
             - --diagnostics-address=${CAPI_DIAGNOSTICS_ADDRESS:=:8443}
             - --insecure-diagnostics=${CAPI_INSECURE_DIAGNOSTICS:=false}
-          image: ghcr.io/lodia-io/cluster-api-provider-lodia:v0.0.0-20261226022411-5b32eaee93fc@sha256:3294278f01d65acf734c355844be419f75f106c1f79c4476ed37ddefb5cc3af8
+          image: ghcr.io/lodia-io/cluster-api-provider-lodia:v0.0.0-20261226104119-50a0cc3692de@sha256:470b3d3f71c69c345f3dfeab89c2d5b978df5c0b61561bb04de96d92f31655bb
           livenessProbe:
             httpGet:
               path: /healthz
@@ -4289,5 +4290,96 @@ spec:
           type: RuntimeDefault
       serviceAccountName: cluster-api-provider-lodia-manager
       terminationGracePeriodSeconds: 10
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  labels:
+    cluster.x-k8s.io/provider: control-plane-lodia
+  name: cluster-api-provider-lodia-lodiacontrolplanes
+  namespace: cluster-api-provider-lodia-system
+spec:
+  failurePolicy: Ignore
+  matchConstraints:
+    resourceRules:
+      - apiGroups:
+          - controlplane.lodia.io
+        apiVersions:
+          - '*'
+        operations:
+          - DELETE
+        resources:
+          - lodiacontrolplanes
+  paramKind:
+    apiVersion: cluster.x-k8s.io/v1beta2
+    kind: Cluster
+  validations:
+    - expression: has(params.metadata.deletionTimestamp) || has(namespaceObject.metadata.deletionTimestamp)
+        || oldObject.metadata.?annotations['controlplane.lodia.io/uid'].orValue(oldObject.metadata.uid)
+        != oldObject.metadata.uid || params.?spec.?controlPlaneRef.?apiGroup.orValue('')
+        != 'controlplane.lodia.io' || params.?spec.?controlPlaneRef.?kind.orValue('')
+        != 'LodiaControlPlane' || params.?spec.?controlPlaneRef.?name.orValue('')
+        != oldObject.metadata.name
+      messageExpression: '''LodiaControlPlane '' + oldObject.metadata.name + '' is
+        deleted only with its Cluster: to end the cluster, delete Cluster '' + params.metadata.name'
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  labels:
+    cluster.x-k8s.io/provider: control-plane-lodia
+  name: cluster-api-provider-lodia-lodiacontrolplanes-crd
+  namespace: cluster-api-provider-lodia-system
+spec:
+  failurePolicy: Fail
+  matchConditions:
+    - expression: oldObject.metadata.name == 'lodiacontrolplanes.controlplane.lodia.io'
+      name: lodiacontrolplanes-crd
+  matchConstraints:
+    resourceRules:
+      - apiGroups:
+          - apiextensions.k8s.io
+        apiVersions:
+          - '*'
+        operations:
+          - DELETE
+        resources:
+          - customresourcedefinitions
+  validations:
+    - expression: oldObject.metadata.?annotations['lodia.io/deletion-confirmed'].orValue('')
+        == 'true'
+      messageExpression: '''CustomResourceDefinition '' + oldObject.metadata.name
+        + '' is deleted only once confirmed, and deleting it takes every LodiaControlPlane
+        with it: kubectl annotate customresourcedefinition '' + oldObject.metadata.name
+        + '' --overwrite lodia.io/deletion-confirmed=true'''
+      reason: Forbidden
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  labels:
+    cluster.x-k8s.io/provider: control-plane-lodia
+  name: cluster-api-provider-lodia-lodiacontrolplanes
+  namespace: cluster-api-provider-lodia-system
+spec:
+  paramRef:
+    parameterNotFoundAction: Allow
+    selector: {}
+  policyName: cluster-api-provider-lodia-lodiacontrolplanes
+  validationActions:
+    - Deny
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  labels:
+    cluster.x-k8s.io/provider: control-plane-lodia
+  name: cluster-api-provider-lodia-lodiacontrolplanes-crd
+  namespace: cluster-api-provider-lodia-system
+spec:
+  policyName: cluster-api-provider-lodia-lodiacontrolplanes-crd
+  validationActions:
+    - Deny
 
 ---
