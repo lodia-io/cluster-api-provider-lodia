@@ -404,6 +404,7 @@ func TestANewMinorVersionCanBeGivenUpUntilTheControlPlaneMovesToIt(t *testing.T)
 	}
 	movesTo := func(version string) {
 		t.Helper()
+		setReady(t, cp)
 		cp.Status.Target = &lodiav1alpha1.Target{Version: version}
 		if err := k8s.Status().Update(t.Context(), cp); err != nil {
 			t.Fatal(err)
@@ -423,6 +424,13 @@ func TestANewMinorVersionCanBeGivenUpUntilTheControlPlaneMovesToIt(t *testing.T)
 	}
 	get(t, lcp)
 	if err := ready(lcp, metav1.ConditionFalse, v1alpha1.RefusedReason, "the minor version cannot go below that of status.target.version"); err != nil {
+		t.Error(err)
+	}
+
+	asks("v1.36.4")
+	passes(t, r, lcp)
+	get(t, lcp)
+	if err := ready(lcp, metav1.ConditionTrue, lodiav1alpha1.ReasonReady, ""); err != nil {
 		t.Error(err)
 	}
 }
