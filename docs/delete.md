@@ -128,8 +128,7 @@ But finish before you delete the `Cluster`, or the `ControlPlane` stays and runs
 If GitOps has made the new one already, begin with the second command of step 3.
 Its `Ready` says `ObjectsControlledElsewhere`, unless the `Cluster` is paused.
 
-Apply your own manifest once, unchanged, before you take a field out of it, or the field stays in the new object.
-With a ClusterClass, and with Argo CD's server-side apply, it stays until you remove it there too.
+A field that you take out of your manifest or your ClusterClass later may stay in the new object: look, and remove it there too.
 
 ## Deleting a namespace
 
