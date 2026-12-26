@@ -93,7 +93,7 @@ func TestEveryObjectOfTheTestdataAndOfTheDocsIsAcceptedByTheCRDOfItsKind(t *test
 	if got := slices.Compact(skipped); !slices.Equal(got, capdKinds) {
 		t.Errorf("the kinds left out are %v, want CAPD's %v", got, capdKinds)
 	}
-	for page, blocks := range map[string]int{"README.md": 1, "docs/create.md": 3, "docs/cluster-class.md": 1} {
+	for page, blocks := range map[string]int{"README.md": 1, "docs/create.md": 3, "docs/cluster-class.md": 1, "docs/try-on-kind.md": 1} {
 		t.Run(page, func(t *testing.T) {
 			raw, err := os.ReadFile(filepath.Join("..", "..", page))
 			if err != nil {
@@ -108,6 +108,9 @@ func TestEveryObjectOfTheTestdataAndOfTheDocsIsAcceptedByTheCRDOfItsKind(t *test
 					obj := &unstructured.Unstructured{}
 					if err := yaml.Unmarshal([]byte(manifest), &obj.Object); err != nil {
 						t.Fatal(err)
+					}
+					if slices.Contains(capdKinds, obj.GetKind()) {
+						continue
 					}
 					namespace := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: obj.GetNamespace()}}
 					if err := client.IgnoreAlreadyExists(k8s.Create(t.Context(), namespace)); err != nil {

@@ -19,7 +19,7 @@ providers:
 ```
 
 ```sh
-clusterctl init --control-plane lodia --infrastructure <yours>
+clusterctl init --control-plane lodia --infrastructure <yours> --wait-providers
 ```
 
 [Install](docs/install.md) also says which Cluster API the provider needs, how to pin a version, and how to install with cluster-api-operator.
@@ -55,6 +55,7 @@ spec:
 ```
 
 [Create a cluster](docs/create.md) goes on from here, to workers that have joined.
+[Try it on kind](docs/try-on-kind.md) has all of it on one machine, in a few minutes.
 
 ## More
 

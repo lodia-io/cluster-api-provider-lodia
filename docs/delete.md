@@ -17,6 +17,7 @@ Cluster API deletes the workers, and then the control plane.
 Lodia deletes a `ControlPlane` only with a confirmation, and here the provider gives it.
 
 What becomes of etcd's volumes and of the snapshots in the bucket, [the `DatastoreClass` decides](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/guides/delete.md#what-happens-to-the-data).
+Volumes stay unless it says `Delete`, and a new cluster of the same name waits until you delete them.
 To keep the snapshots of this one cluster, annotate Lodia's `ControlPlane` before you delete:
 
 ```sh
