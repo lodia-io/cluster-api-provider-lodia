@@ -1,12 +1,13 @@
 # A release is a GitHub release that clusterctl and cluster-api-operator read
 
-Decided 2026-11-11.
+Decided 2026-11-11, and the list of the steps on 2026-12-26.
 
 ## Decision
 
 - **A release has two files for both tools**, `control-plane-components.yaml` and `metadata.yaml`, and the image `ghcr.io/lodia-io/cluster-api-provider-lodia`, which the first names by its digest.
 - The components are `config/default` rendered by kustomize.
-- **A person cuts the tag**, signed, on a green commit of `main`, after `make release-check` ([the steps](../../CONTRIBUTING.md#release-a-version)).
+- **A person cuts the tag**, signed, on a green commit of `main`, after `make release-check`.
+- **The steps are a list with boxes**, [`RELEASE.md`](../../RELEASE.md), copied into the description of the release's pull request and ticked there.
 - **The API module gets the same version at the same commit**, as `api/vX.Y.Z`.
 - **A pushed tag is never moved or deleted.**
   A mistake gets the next version.
@@ -26,6 +27,7 @@ Decided 2026-11-11.
 - The Go proxy keeps the first content that it served for a version, so a moved `api/` tag [breaks every build](https://go.dev/ref/mod#checksum-database) that fetches it anew.
 - Between the push of a tag and the end of the job, clusterctl sees a version without a release.
   So everything that can be checked is checked before the push.
+- What comes after the push is easily forgotten, so each list begins with the boxes of the last release.
 - Lodia's pre-releases rename fields that pass through the provider.
 - A new version of Lodia or of Cluster API also moves `LODIA_COMMIT`, what the e2e installs and the links of the docs, which Renovate cannot do.
 - A fix on `main` helps nobody until the next release, unless it can be installed.
@@ -35,6 +37,7 @@ Decided 2026-11-11.
 
 - **A GitHub release for the newest build:** its tag would move with each merge, and `git fetch --tags`, which `make release-check` runs, fails on a tag that moved.
 - **A Helm chart**, as Lodia has: clusterctl reads a file of manifests.
+- **An issue for each release**, as [Cluster API](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/.github/ISSUE_TEMPLATE/release_tracking.md) has: a release here is one pull request and two tags.
 - **release-please:** the line in `metadata.yaml` would still be written by hand.
 - **A private repository until the first stable release:** everybody would need a token for `clusterctl upgrade`, whichever provider they upgrade.
 
