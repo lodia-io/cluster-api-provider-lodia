@@ -15,7 +15,7 @@ Decided 2026-12-20.
 
 ## Why
 
-- Lodia writes a `ControlPlane`'s status dozens of times until a cluster is ready, and each write starts a pass.
+- Lodia writes a `ControlPlane`'s status many times until a cluster is ready, and each write starts a pass.
   With requests in every pass, the provider sent more than 400 for one cluster.
 - A field that somebody changes or removes leaves the record of whoever applied it ([update.go](https://github.com/kubernetes-sigs/structured-merge-diff/blob/v6.4.2/merge/update.go#L131-L151)).
   So one comparison covers a spec, a label, an owner reference, and the data of a Secret that the cache does not have.

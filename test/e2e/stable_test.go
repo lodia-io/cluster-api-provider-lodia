@@ -40,10 +40,9 @@ type snapshot map[string]stamp
 // Lodia and etcd-druid write by themselves, so the resourceVersion of what is theirs says nothing of the provider.
 // etcd-druid writes the Etcd's status every 15 seconds.
 // So the ControlPlane and the ComponentCredential are stamped by the provider's own entry of managedFields, which only an apply that changes something moves.
-// What the ControlPlane controls is stamped by its UID: PKI adds a time to <cp>-client-ca some minutes after the cluster is up:
-// https://github.com/gardener/etcd-druid/blob/v0.39.0/internal/controller/etcd/reconciler.go#L147
-// https://github.com/lodia-io/lodia/blob/f91168b1248dc18151a0c2d442fe2050593a0866/internal/controller/datastore/etcd.go#L452-L462
-// https://github.com/lodia-io/lodia/blob/323b9bfd7f24f051b3fd284b9cbc62962e5ff967/internal/controller/pki/trust.go#L52-L79
+// What the ControlPlane controls is stamped by its UID.
+// https://github.com/gardener/etcd-druid/blob/v0.40.1/internal/controller/etcd/reconciler.go#L147
+// https://github.com/gardener/etcd-druid/blob/v0.40.1/api/config/v1alpha1/defaults.go#L104
 func snapshotOf(ctx context.Context, c client.Reader, namespace string) (snapshot, error) {
 	graph, err := listGraph(ctx, c, namespace)
 	if err != nil {
