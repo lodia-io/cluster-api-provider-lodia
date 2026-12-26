@@ -80,7 +80,7 @@ Both would want the same Secret, as `a-etcd-ca`.
 
 | Name | On | What it does |
 |---|---|---|
-| `controlplane.lodia.io/lodiacontrolplane` | a `LodiaControlPlane` | the finalizer that holds it until the `ControlPlane` is gone |
+| `controlplane.lodia.io/lodiacontrolplane` | a `LodiaControlPlane` | the finalizer that holds it until the `ControlPlane` is gone, or, once the `Cluster` is gone, until the `ControlPlane` is confirmed for deletion |
 | `controlplane.lodia.io/uid` | a `LodiaControlPlane` | its own UID, by which [a copy](../move.md#a-copy-is-refused) is known |
 | `clusterctl.cluster.x-k8s.io/block-move` | a `LodiaControlPlane` | holds [`clusterctl move`](../move.md) back |
 | `lodia.io/deletion-confirmed` | a `ControlPlane` | lets Lodia [delete it](../delete.md) |

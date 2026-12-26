@@ -9,7 +9,7 @@ import (
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 )
 
-// Finalizer holds a LodiaControlPlane until its ControlPlane is gone.
+// Finalizer holds a LodiaControlPlane until its ControlPlane is gone, or, once the Cluster is gone, until the ControlPlane is confirmed for deletion.
 const Finalizer = "controlplane.lodia.io/lodiacontrolplane"
 
 // UIDAnnotation holds the UID that a LodiaControlPlane had when the provider first saw it.
