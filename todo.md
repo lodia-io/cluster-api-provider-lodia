@@ -20,7 +20,7 @@
 - Ask for the provider's place in clusterctl's built-in list ([the contract's rules for names](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L34-L82)), once Lodia has its first stable release and the provider has `v0.1.0`.
   The issue is the owner's to open, and the name the list takes is settled there; installations under `lodia` keep working through their `providers:` entry, and `clusterctl delete` and `init` align them with the list.
   A name other than `lodia` also needs the label in `config/default/kustomization.yaml` changed.
-  Then the `providers:` entry and the operator's `fetchConfig.url` in `docs/install.md` go, and the entry in `README.md`.
+  Then the `providers:` entry and the operator's `fetchConfig.url` in `docs/install.md` go, and the entries in `README.md` and `docs/try-on-kind.md`, with what `docs/upgrade.md` and `context7.json` say of them.
 - Publish `control-plane-components.yaml` and `metadata.yaml` as an OCI artifact for the operator's `fetchConfig.oci` once clusterctl reads OCI ([kubernetes-sigs/cluster-api#13729](https://github.com/kubernetes-sigs/cluster-api/issues/13729), open) or a user needs it.
   Operator users take `fetchConfig.url` to the GitHub release until then.
 - Add an e2e that installs the provider through cluster-api-operator, the one test of `spec.manager` as users meet it, when a user reports an install through the operator or when the operator releases a customizer that differs from the copy of v0.30.0's in `cmd/cluster-api-provider-lodia/main_test.go`.
