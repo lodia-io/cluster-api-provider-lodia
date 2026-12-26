@@ -9,7 +9,7 @@
 - Move the e2e to Kubernetes 1.38, `previousKubernetes` and `newestKubernetes` in `test/e2e/testdata_test.go`, once kind publishes a node image `kindest/node:v1.38.*`.
   Until then no e2e runs a cluster on 1.38 through the provider.
 - Compare `.golangci.yml` with Lodia's copy at `LODIA_COMMIT` in `verify` and fail on any difference, once Lodia's file is the canonical one again.
-  Lodia's copy differs by `modernize`'s `disable: [embedlit]`, and by the first lines of its header, which the provider words for itself.
+  Lodia's copy differs by the first lines of its header, by `modernize`'s `disable: [embedlit]`, and by the rules of `depguard` and `forbidigo` on Lodia's own packages.
 - Ship the kubeadm bootstrap provider's access to `LodiaControlPlane`s (`config/rbac/kubeadm_bootstrap_role.yaml`, `config/rbac/kubeadm_bootstrap_role_binding.yaml` and their lines in `config/rbac/kustomization.yaml`) as a role that the kubeadm bootstrap provider aggregates, without a binding of the provider's own.
   The access stays: [`docs/decisions/kubeadm-bootstrap-grant.md`](docs/decisions/kubeadm-bootstrap-grant.md) says why the provider needs it.
   The binding is the workaround: it grants `get` to the user `system:serviceaccount:${LODIA_KUBEADM_BOOTSTRAP_SA_NAMESPACE}:${LODIA_KUBEADM_BOOTSTRAP_SA_NAME}` because that provider's ClusterRole [aggregates no role](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/config/rbac/kustomization.yaml#L1-L6), and clusterctl [sets](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L350-L362) the namespace of every namespaced subject to the provider's own, so a ServiceAccount subject would name an account that does not exist.
