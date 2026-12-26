@@ -24,6 +24,8 @@ kind create cluster --name lodia --config kind.yaml --kubeconfig lodia.kubeconfi
 export KUBECONFIG=$PWD/lodia.kubeconfig
 ```
 
+Every command below goes by `KUBECONFIG`: set it again in a new shell, or they act on the cluster that your own kubeconfig points at.
+
 Through that socket Cluster API makes the workers, and whatever runs in this cluster can use your Docker.
 
 ## 2. Lodia
@@ -187,5 +189,7 @@ The `Cluster` goes first, or its worker stays behind as a container:
 kubectl -n demo delete cluster demo
 kind delete cluster --name lodia --kubeconfig lodia.kubeconfig
 ```
+
+If a worker did stay, `kind delete cluster --name demo` removes it.
 
 Next, [install the provider](install.md) on a real management cluster, and [create a cluster](create.md) there.
