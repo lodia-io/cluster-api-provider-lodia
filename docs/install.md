@@ -22,18 +22,11 @@ Keep the name `lodia`, since the manifests carry it in their labels.
 Then install it, with Cluster API if it is missing, and your infrastructure provider:
 
 ```sh
-clusterctl init --control-plane lodia --infrastructure <yours>
+clusterctl init --control-plane lodia --infrastructure <yours> --wait-providers
 ```
 
-This takes the newest release.
+This takes the newest release, and ends once everything runs.
 `--control-plane lodia:v0.1.0-alpha.10` takes the one that you name.
-
-Wait until it runs:
-
-```sh
-kubectl -n cluster-api-provider-lodia-system wait deployment --all \
-  --for=condition=Available --timeout=5m
-```
 
 Next, [create a cluster](create.md).
 

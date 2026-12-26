@@ -18,6 +18,7 @@ flowchart LR
 
 | You want to | Read |
 |---|---|
+| see it work on one machine | [Try it on kind](try-on-kind.md) |
 | install the provider | [Install](install.md), [Verify a release](verify-a-release.md), [Upgrade the provider](upgrade.md) |
 | run clusters | [Create a cluster](create.md), [Use a ClusterClass](cluster-class.md), [Upgrade Kubernetes](upgrade-kubernetes.md), [Delete a cluster](delete.md) |
 | move or restore a cluster, or the management cluster | [Move and restore](move.md) |
@@ -41,3 +42,4 @@ flowchart LR
 
 Every release so far is a pre-release, and the `v1alpha1` API may change between two of them.
 `v0.1.0` comes once Lodia has a stable release.
+These pages describe `main`, which can be ahead of the newest release: that one's own pages are [at its tag](https://github.com/lodia-io/cluster-api-provider-lodia/tags).
