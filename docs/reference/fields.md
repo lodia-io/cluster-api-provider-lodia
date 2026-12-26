@@ -5,7 +5,7 @@ This page says where each one goes.
 
 ## The spec
 
-A `LodiaControlPlane` has the fields of [Lodia's `ControlPlane`](https://github.com/lodia-io/lodia/blob/dc00762473881949bd1bb069b969a663c706b6ab/docs/reference/api.md), with the same rules and the same messages:
+A `LodiaControlPlane` has the fields of [Lodia's `ControlPlane`](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/reference/api.md), with the same rules and the same messages:
 
 | Field | What it sets |
 |---|---|

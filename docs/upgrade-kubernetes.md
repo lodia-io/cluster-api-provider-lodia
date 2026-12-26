@@ -1,7 +1,7 @@
 # Upgrade Kubernetes
 
 First the control plane, then the workers.
-Before you start, see that [your release of Lodia runs the version](https://github.com/lodia-io/lodia/blob/dc00762473881949bd1bb069b969a663c706b6ab/docs/reference/versions.md).
+Before you start, see that [your release of Lodia runs the version](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/reference/versions.md).
 
 1. Set the newer version in the `LodiaControlPlane`:
 
@@ -25,7 +25,7 @@ An image follows only if [a patch of the class](https://cluster-api.sigs.k8s.io/
 
 ## What happens meanwhile
 
-- Lodia [tries a new minor version on a copy](https://github.com/lodia-io/lodia/blob/dc00762473881949bd1bb069b969a663c706b6ab/docs/guides/upgrade-kubernetes.md) before it changes anything, and takes a `Backup` if there is a bucket.
+- Lodia [tries a new minor version on a copy](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/guides/upgrade-kubernetes.md) before it changes anything, and takes a `Backup` if there is a bucket.
   If you skip minor versions, it goes through each of them in turn.
 - The workers that you have go on running.
 - Cluster API makes no new machine until the upgrade is done.
@@ -67,5 +67,5 @@ Then `status.version` can be newer than `spec.version`, and that is fine: worker
 
 A new release of Lodia waits for a cluster's maintenance window, if it has one, and for its turn among the others.
 An edit of the spec lets it in at once.
-To let it in without one, [annotate](https://github.com/lodia-io/lodia/blob/dc00762473881949bd1bb069b969a663c706b6ab/docs/install/upgrade.md#how-it-reaches-your-clusters) Lodia's `ControlPlane`, which has the `Cluster`'s name.
+To let it in without one, [annotate](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/install/upgrade.md#how-it-reaches-your-clusters) Lodia's `ControlPlane`, which has the `Cluster`'s name.
 The provider does not pass annotations on from the `LodiaControlPlane`.

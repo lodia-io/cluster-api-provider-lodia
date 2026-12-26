@@ -19,7 +19,7 @@ Decided 2026-11-23, extended 2026-12-25.
 
 ## Why
 
-- Lodia's guard is there for a wrong selector or a GitOps prune ([who-is-trusted](https://github.com/lodia-io/lodia/blob/dc00762473881949bd1bb069b969a663c706b6ab/docs/decisions/who-is-trusted.md)).
+- Lodia's guard is there for a wrong selector or a GitOps prune ([who-is-trusted](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/decisions/who-is-trusted.md)).
   These hit a `LodiaControlPlane` as easily as a `ControlPlane`, so to confirm every deletion would only move the hole one object up.
 - Both guards are admission policies, which somebody can take away, and a `LodiaControlPlane` that was deleted alone may wait for weeks.
   So the provider sends nothing that only a policy would stop.
