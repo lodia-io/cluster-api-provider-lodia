@@ -36,7 +36,7 @@ kubectl -n demo describe machineset,machine
 | What you see | Why, and what to do |
 |---|---|
 | no Machine, and `is provisioning`, `is upgrading`, `pending version upgrade` or `waiting for version` | The cluster is being made or upgraded. This ends by itself unless `Ready`, or `TopologyReconciled` of the `Cluster`, names a cause. |
-| no Machine, and `version skew policy` | The workers have another minor version. [Set the control plane's](upgrade-kubernetes.md). |
+| no Machine, and `version skew policy` | The workers have another minor version. Unless `Ready` says [`Refused`](upgrade-kubernetes.md#if-it-stops), [set the control plane's](upgrade-kubernetes.md). |
 | a Machine without bootstrap data, and `missing key data` in the log of the kubeadm bootstrap provider | Cluster API is older than [v1.15.0](install.md). |
 | the same, and `lodiacontrolplanes` is `forbidden` there | That provider has another ServiceAccount than [the variables](install.md#variables) say. |
 | a machine runs, but no Node comes | If `Ready` of the `LodiaControlPlane` says `EndpointMismatch`, [new nodes call the wrong address](#new-nodes-call-the-wrong-address). Otherwise log in and read `journalctl -u kubelet`. If you approve kubelet certificates [yourself](https://github.com/lodia-io/lodia/blob/dc00762473881949bd1bb069b969a663c706b6ab/docs/operate/kubelet-certificates.md), see that the approver works. |
@@ -52,7 +52,7 @@ A load balancer that gets its old address back mends all of it.
 
 Otherwise replace the machines that call the wrong address:
 
-1. Write the address at which the API answers into the `Cluster`:
+1. Write the right address into the `Cluster`:
 
     ```sh
     kubectl -n demo patch cluster demo --type merge -p \
