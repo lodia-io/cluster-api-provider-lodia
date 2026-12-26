@@ -22,7 +22,8 @@ Decided 2026-10-26, extended 2026-12-25.
   An object without an owner is left alone by the [garbage collector](https://github.com/kubernetes/kubernetes/blob/v1.37.3/pkg/controller/garbagecollector/garbagecollector.go#L550-L557) and by the provider, so a person may stop after any step.
 - The new `LodiaControlPlane` gets the provider's finalizer before it becomes the owner, so that another delete waits before the provider has seen it.
 - It keeps every label and annotation of the old one, since they may be somebody's mark: a ClusterClass [refuses an object without its label](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/topology/cluster/current_state.go#L119-L124).
-  Only the UID goes, which would make it [a copy](hosted-control-planes-do-not-move.md).
+  Two annotations go: the UID, which would make it [a copy](hosted-control-planes-do-not-move.md), and that of `kubectl apply`.
+  `kubectl create` would write the old `resourceVersion` into it, and every later `kubectl apply` would fail.
 - It is created and not applied, so one that GitOps has made in the meantime stays as it is.
 
 ## Rejected

@@ -143,7 +143,7 @@ But the manifest holds the policy too, so a second try passes.
 Flux and Argo CD leave the CRD of the `LodiaControlPlane`s alone.
 If the CRD is being deleted all the same, do steps 1 and 2 of [the hand-over](delete.md#hand-the-controlplane-over) for every cluster, each in its own folder.
 Once the CRD is gone, make [what is missing](upgrade.md#see-that-your-clusters-are-guarded) again, and go on with step 3.
-`clusterctl init` [passes over](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/init.go#L329-L338) a provider that is installed.
+`clusterctl init` [does not](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/init.go#L329-L338) bring it back.
 
 To take everything away, delete the `Cluster`s first, then the templates, and never a `LodiaControlPlane` itself.
 Once none is left, confirm that the CRD may go:
