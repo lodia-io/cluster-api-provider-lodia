@@ -6,8 +6,8 @@
 But the control plane itself, with its etcd, runs in the old one, and would stay behind.
 So the provider [refuses](decisions/hosted-control-planes-do-not-move.md): every `LodiaControlPlane` carries the annotation `clusterctl.cluster.x-k8s.io/block-move`.
 
-Never remove that annotation to get a move through.
-Lodia's `ControlPlane` would stay behind without an owner, and the provider on the other side would refuse the copy.
+Never remove that annotation to get a move through: it would fail halfway.
+The control plane would stay in the old management cluster, the `Machine`s would be in the new one alone, and the provider there would refuse the copy.
 
 A `Backup` does not take a cluster there either: `restoreFrom` names one in the same namespace.
 A cluster that moves is [on Lodia's roadmap](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/roadmap.md).
@@ -45,7 +45,12 @@ What to do depends on what you want:
     kubectl -n demo annotate lodiacontrolplane demo controlplane.lodia.io/uid-
     ```
 
-- **Nothing:** delete the copy.
+- **Nothing:** first see whether another cluster runs on the machines that the copied `Machine`s name, as the original does after `move --from-directory`.
+    - If none does, delete the copied `Cluster`.
+      Cluster API deletes those machines, too.
+    - If one does, that would delete its workers.
+      Pause the copied `Cluster` at once, and leave it paused, since Cluster API does nothing then.
+      Delete it and its objects, and take their finalizers off, those of the `Cluster` last.
 
 A `Cluster` that GitOps creates again from its manifest is no copy, since the manifest does not hold the annotation.
 

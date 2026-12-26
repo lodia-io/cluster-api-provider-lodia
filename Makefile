@@ -55,7 +55,7 @@ render: ## render config/default into $(RENDER), which the targets that read the
 	mv $(RENDER).tmp $(RENDER)
 
 .PHONY: components
-components: render ## check the render of config/default: every variable has a non-empty default, its Namespace, labels and manager container as rendered, and, on what clusterctl installs with the defaults and with explicit values, the roles that reach the manager's ServiceAccount, the kubeadm bootstrap provider's grant and the subjects of every binding
+components: render ## check the render of config/default: every variable has a non-empty default, its Namespace, labels, manager container and bound admission policies as rendered, and, on what clusterctl installs with the defaults and with explicit values, the roles that reach the manager's ServiceAccount, the kubeadm bootstrap provider's grant and the subjects of every binding
 	go run ./test/components < $(RENDER)
 
 .PHONY: upgrade-components
@@ -156,7 +156,7 @@ e2e-lodia: ## fetch Lodia at LODIA_COMMIT, the commit go.mod pins, into $(LODIA_
 	git -C $(LODIA_DIR) checkout --quiet --force --detach $(LODIA_COMMIT)
 
 e2e: E2E_TAGS = e2e
-e2e: E2E_TIMEOUT = 69m
+e2e: E2E_TIMEOUT = 74m
 e2e: E2E_RUN =
 e2e-upgrade: E2E_CLUSTER = $(E2E_UPGRADE_CLUSTER)
 e2e-upgrade: E2E_TAGS = e2e,upgrade

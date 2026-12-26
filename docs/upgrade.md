@@ -42,6 +42,25 @@ kubectl -n cluster-api-provider-lodia-system get deployments \
 The new manager starts to work about a minute after its pod does, when the old one's lease has run out.
 Until then nothing that you change in a `LodiaControlPlane` reaches Lodia.
 
+## See that your clusters are guarded
+
+Two admission policies refuse to delete [a `LodiaControlPlane` alone](delete.md#never-delete-a-lodiacontrolplane-alone) and [the CRD](install.md#take-the-provider-away).
+This prints both, each with its binding:
+
+```sh
+kubectl get validatingadmissionpolicy,validatingadmissionpolicybinding \
+  -l cluster.x-k8s.io/provider=control-plane-lodia
+```
+
+If one of the four or a CRD is missing, make it again from the release that runs:
+
+```sh
+clusterctl generate provider --control-plane lodia:<release> | kubectl create -f -
+```
+
+For what is there already, this fails and changes nothing.
+clusterctl needs [its configuration file](install.md#with-clusterctl) for that, also where you installed the provider in another way.
+
 ## When it fails
 
 - **`failed to get configuration for the ControlPlaneProvider with name lodia`:** clusterctl reads the repository of every provider on the management cluster.

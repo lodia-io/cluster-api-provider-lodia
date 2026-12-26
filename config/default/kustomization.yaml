@@ -4,6 +4,7 @@ namespace: cluster-api-provider-lodia-system
 namePrefix: cluster-api-provider-lodia-
 resources:
 - ../../api/crds
+- ../policies
 - ../rbac
 - ../manager
 labels:

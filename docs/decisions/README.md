@@ -23,6 +23,8 @@ A change of mind changes the file, and git keeps the old text.
 
 - [a-controlplane-is-confirmed-only-for-its-clusters-deletion](a-controlplane-is-confirmed-only-for-its-clusters-deletion.md) — when the provider confirms to Lodia that a control plane may go.
 - [deleting-says-what-holds-the-deletion](deleting-says-what-holds-the-deletion.md) — one condition says what a deletion waits for.
+- [a-lodiacontrolplane-is-deleted-only-with-its-cluster](a-lodiacontrolplane-is-deleted-only-with-its-cluster.md) — an admission policy refuses to delete one while its `Cluster` lives.
+- [the-crd-is-deleted-only-once-confirmed](the-crd-is-deleted-only-once-confirmed.md) — an admission policy guards the CRD, whose delete would take every `LodiaControlPlane`.
 
 ## The manager
 

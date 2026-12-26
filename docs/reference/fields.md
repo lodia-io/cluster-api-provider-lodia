@@ -82,6 +82,7 @@ Both would want the same Secret, as `a-etcd-ca`.
 | `controlplane.lodia.io/uid` | a `LodiaControlPlane` | its own UID, by which [a copy](../move.md#a-copy-is-refused) is known |
 | `clusterctl.cluster.x-k8s.io/block-move` | a `LodiaControlPlane` | holds [`clusterctl move`](../move.md) back |
 | `lodia.io/deletion-confirmed` | a `ControlPlane` | lets Lodia [delete it](../delete.md) |
+| `lodia.io/deletion-confirmed` | the CRD of `LodiaControlPlane`s | lets a person [delete it](../install.md#take-the-provider-away) |
 | `cluster.x-k8s.io/cluster-name` | all that the provider makes | the `Cluster` it belongs to |
 
 ## In Go

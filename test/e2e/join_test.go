@@ -8,6 +8,7 @@ package e2e
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"maps"
@@ -42,6 +43,7 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 		tenant  *tenantAccess
 		machine *clusterv1.Machine
 		node    *corev1.Node
+		intact  snapshot
 		second  *clusterv1.Machine
 		deleted *clusterv1.Machine
 		kept    *clusterv1.Machine
@@ -227,6 +229,12 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 			})
 			return ctx
 		}).
+		Assess("the provider's policies, as clusterctl installed them, refuse a delete of the LodiaControlPlanes' CRD that nobody confirmed, and one of the LodiaControlPlane while its Cluster lives", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+			if err := errors.Join(requireTheCRDGuarded(ctx, k8s), requireTheControlPlaneGuarded(ctx, k8s, key)); err != nil {
+				t.Fatal(err)
+			}
+			return ctx
+		}).
 		Assess("clusterctl's move waits for the block-move annotation of the LodiaControlPlane, and is ended there", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 			c, err := newClusterctl(ctx, cfg, filepath.Join(repositoryDir(cfg), clusterctlConfigFile))
 			if err != nil {
@@ -268,6 +276,102 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 				tenant, refused = reissued, time.Now()
 				return nil
 			})
+			return ctx
+		}).
+		Assess("a LodiaControlPlane that is deleted alone while the policy is away, in the foreground, waits with DeletionNotConfirmed", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+			var err error
+			if intact, err = runningOf(ctx, k8s, key); err != nil {
+				t.Fatal(err)
+			}
+			bounded, cancel := within(ctx, bounds.DeletedAlone)
+			defer cancel()
+			if err := deleteAlone(bounded, k8s, key, time.Second, client.PropagationPolicy(metav1.DeletePropagationForeground)); err != nil {
+				t.Fatal(errors.Join(err, context.Cause(bounded)))
+			}
+			until(ctx, t, bounds.Unconfirmed, "the LodiaControlPlane waits, and its ControlPlane is left alone", func(ctx context.Context) error {
+				return requireUnconfirmed(ctx, k8s, key)
+			})
+			return ctx
+		}).
+		Assess("the commands of docs/delete.md, started over halfway and again after a second delete, hand the ControlPlane over to a new LodiaControlPlane that kubectl apply can still change, and no pod of it restarts", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+			management, err := kindCluster(cfg.KubeconfigFile())
+			if err != nil {
+				t.Fatal(err)
+			}
+			commands, err := handoverOf(key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			run := func(ctx context.Context, blocks ...string) error {
+				for _, block := range blocks {
+					if _, err := docker(ctx, "exec", "--env", "KUBECONFIG=/etc/kubernetes/admin.conf", "--workdir", "/root", management+"-control-plane", "sh", "-c", block); err != nil {
+						return err
+					}
+				}
+				return nil
+			}
+			lcp := &v1alpha1.LodiaControlPlane{}
+			if err := k8s.Get(ctx, key, lcp); err != nil {
+				t.Fatal(err)
+			}
+			manifest, err := json.Marshal(map[string]any{
+				"apiVersion": v1alpha1.GroupVersion.String(), "kind": "LodiaControlPlane",
+				"metadata": map[string]string{"namespace": key.Namespace, "name": key.Name}, "spec": lcp.Spec,
+			})
+			if err != nil {
+				t.Fatal(err)
+			}
+			apply := "kubectl apply -f - <<'EOF'\n" + string(manifest) + "\nEOF"
+			if err := whilePaused(ctx, k8s, key, bounds.HandedOver, 2*time.Second, func(ctx context.Context) error {
+				if err := run(ctx, apply, commands.save, commands.release); err != nil {
+					return err
+				}
+				for _, done := range []string{commands.save, commands.release} {
+					switch err := run(ctx, done); {
+					case err == nil:
+						return fmt.Errorf("these commands pass although the LodiaControlPlane is gone:\n%s", done)
+					case !strings.Contains(err.Error(), "(NotFound)"):
+						return err
+					}
+				}
+				if err := run(ctx, commands.create); err != nil {
+					return err
+				}
+				if err := deleteAlone(ctx, k8s, key, time.Second); err != nil {
+					return err
+				}
+				if err := run(ctx, commands.save, commands.release, commands.create); err != nil {
+					return err
+				}
+				if err := pollUntil(ctx, time.Second, func(ctx context.Context) error { return run(ctx, commands.unpause) }); err != nil {
+					return err
+				}
+				return run(ctx, apply)
+			}); err != nil {
+				t.Fatal(err)
+			}
+			until(ctx, t, bounds.TakenOver, "the new LodiaControlPlane has a credential and copies of its own", func(ctx context.Context) error {
+				lcp := &v1alpha1.LodiaControlPlane{}
+				if err := k8s.Get(ctx, key, lcp); err != nil {
+					return err
+				}
+				if err := requireCopies(ctx, k8s, key, lcp); err != nil {
+					return err
+				}
+				reissued, err := requireReissued(ctx, k8s, key, tenant)
+				if err != nil {
+					return err
+				}
+				tenant, refused = reissued, time.Now()
+				return nil
+			})
+			now, err := runningOf(ctx, k8s, key)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if changes := intact.changesTo(now); len(changes) > 0 {
+				t.Fatalf("since the delete the control plane has changed: %s", strings.Join(changes, "; "))
+			}
 			return ctx
 		}).
 		Assess("scaled to 2, the second Machine is Running with a nodeRef", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {

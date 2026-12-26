@@ -30,8 +30,9 @@ Decided 2026-10-26.
 ## Consequences
 
 - A refused move takes [about six minutes](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/mover.go#L356-L378), leaves the objects paused and holds back the whole namespace ([what to do](../move.md#after-a-move-that-was-refused)).
-- If somebody removes `block-move` by hand, the move goes through.
-  The `ControlPlane` stays behind without an owner, since Lodia refuses its deletion, and the copy is refused.
+- If somebody removes `block-move` by hand, the move fails halfway.
+  It has made the copies there and deleted the workers' objects here, when [a policy refuses](a-lodiacontrolplane-is-deleted-only-with-its-cluster.md) the delete of the `LodiaControlPlane`, since a move deletes the `Cluster` after it.
+  The `ControlPlane` stays here with its owner, and the copy there is refused.
 - A `Cluster` that GitOps makes again from a manifest is not refused: a manifest has no UID annotation.
 - Removing the annotation from a copy asks for a new, empty control plane.
 

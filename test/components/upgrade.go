@@ -64,7 +64,7 @@ func (o objectID) String() string { return o.kind + " " + o.name }
 func idOf(obj *unstructured.Unstructured) objectID { return objectID{obj.GetKind(), obj.GetName()} }
 
 // An upgrade installs into the same Namespace.
-// It deletes the provider's namespaced objects, its webhook configurations and each cluster-scoped object whose name starts with the provider's namespace and a dash.
+// It deletes the provider's namespaced objects, webhook configurations and admission policies, and each other cluster-scoped object whose name starts with the provider's namespace and a dash.
 // It keeps the rest and patches that, the custom resources of labelled CRDs too, which it does not list:
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader.go#L365-L368
 // https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/cluster/upgrader.go#L469-L474
