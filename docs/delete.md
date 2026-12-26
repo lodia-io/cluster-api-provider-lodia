@@ -84,7 +84,7 @@ First mend what deleted the old one, and [see that the policy is there](upgrade.
     metadata:
       finalizers: [controlplane.lodia.io/lodiacontrolplane]
       ownerReferences: null
-      annotations: {controlplane.lodia.io/uid: null}
+      annotations: {controlplane.lodia.io/uid: null, kubectl.kubernetes.io/last-applied-configuration: null}
     ' > new.yaml
     ```
 
@@ -127,8 +127,8 @@ But finish before you delete the `Cluster`, or the `ControlPlane` stays and runs
 If GitOps has made the new one already, begin with the second command of step 3.
 Its `Ready` says `ObjectsControlledElsewhere`, unless the `Cluster` is paused.
 
-With a ClusterClass the way is the same.
-But there, and with Argo CD's server-side apply, a field that you take out later stays in the new object until you remove it there too.
+Apply your own manifest once, unchanged, before you take a field out of it, or the field stays in the new object.
+With a ClusterClass, and with Argo CD's server-side apply, it stays until you remove it there too.
 
 ## Deleting a namespace
 
