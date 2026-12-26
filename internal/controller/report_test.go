@@ -34,7 +34,7 @@ func TestANameLodiaRefusesIsReportedAndNothingIsCreated(t *testing.T) {
 
 	eventually(t, func() error {
 		get(t, lcp)
-		return ready(lcp, metav1.ConditionFalse, v1alpha1.RefusedReason, "the name must be a DNS-1035 label of at most 32 characters")
+		return ready(lcp, metav1.ConditionFalse, v1alpha1.RefusedReason, "the name must be at most 32 lowercase letters, digits and dashes, begin with a letter and not end in a dash")
 	})
 	absent(t, controlPlaneOf(cluster), secretOf(cluster, secret.Kubeconfig), secretOf(cluster, secret.ClusterCA))
 }
@@ -385,6 +385,110 @@ func TestTheVersionIsLodiasAndFollowsItPastTheFirstCopy(t *testing.T) {
 
 	runs("v1.35.9")
 	reported("v1.35.9")
+}
+
+func TestANewMinorVersionCanBeGivenUpUntilTheControlPlaneMovesToIt(t *testing.T) {
+	_, lcp, cp, r, _ := readyControlPlane(t, "given-up")
+	asks := func(version string) {
+		t.Helper()
+		updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.Spec.Version = version })
+	}
+	taken := func(version string) {
+		t.Helper()
+		asks(version)
+		passes(t, r, lcp)
+		get(t, cp)
+		if cp.Spec.Version != version {
+			t.Fatalf("the ControlPlane asks for %s, want %s", cp.Spec.Version, version)
+		}
+	}
+	movesTo := func(version string) {
+		t.Helper()
+		setReady(t, cp)
+		cp.Status.Target = &lodiav1alpha1.Target{Version: version}
+		if err := k8s.Status().Update(t.Context(), cp); err != nil {
+			t.Fatal(err)
+		}
+	}
+
+	get(t, cp)
+	movesTo("v1.35.8")
+	taken("v1.36.4")
+	taken("v1.35.8")
+
+	taken("v1.36.4")
+	movesTo("v1.36.4")
+	asks("v1.35.8")
+	if err := pass(t.Context(), r, lcp); !apierrors.IsInvalid(err) {
+		t.Fatalf("the pass returned %v, want the refusal", err)
+	}
+	get(t, lcp)
+	if err := ready(lcp, metav1.ConditionFalse, v1alpha1.RefusedReason, "the minor version cannot go below that of status.target.version"); err != nil {
+		t.Error(err)
+	}
+
+	asks("v1.36.4")
+	passes(t, r, lcp)
+	get(t, lcp)
+	if err := ready(lcp, metav1.ConditionTrue, lodiav1alpha1.ReasonReady, ""); err != nil {
+		t.Error(err)
+	}
+}
+
+func reportVersion(t *testing.T, lcp *v1alpha1.LodiaControlPlane, version string) {
+	t.Helper()
+	lcp.Status.ExternalManagedControlPlane = new(true)
+	lcp.Status.Version = version
+	if err := k8s.Status().Update(t.Context(), lcp); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func TestAnOlderMinorVersionIsRefusedOnceTheControlPlaneRunsTheNewerOne(t *testing.T) {
+	for name, edit := range map[string]struct {
+		asked   string
+		runs    *string
+		next    string
+		refused bool
+	}{
+		"before the provider reports anything":                    {asked: "v1.36.4", next: "v1.35.8"},
+		"before Lodia reports a version":                          {asked: "v1.36.4", runs: new(""), next: "v1.35.8"},
+		"while the upgrade runs":                                  {asked: "v1.36.4", runs: new("v1.35.8"), next: "v1.35.8"},
+		"while the first of two steps runs, to where it began":    {asked: "v1.37.2", runs: new("v1.35.8"), next: "v1.35.8"},
+		"while the first of two steps runs, to its end":           {asked: "v1.37.2", runs: new("v1.35.8"), next: "v1.36.9"},
+		"after the first of two steps, to its end":                {asked: "v1.37.2", runs: new("v1.36.9"), next: "v1.36.9"},
+		"after the first of two steps, to where it began":         {asked: "v1.37.2", runs: new("v1.36.9"), next: "v1.35.8", refused: true},
+		"after the upgrade":                                       {asked: "v1.36.4", runs: new("v1.36.4"), next: "v1.35.8", refused: true},
+		"after the upgrade, to an older patch":                    {asked: "v1.36.4", runs: new("v1.36.4"), next: "v1.36.2"},
+		"where an older one stands already, to the newer one":     {asked: "v1.35.8", runs: new("v1.36.4"), next: "v1.36.4"},
+		"where an older one stands already, to another older one": {asked: "v1.35.8", runs: new("v1.36.4"), next: "v1.35.9", refused: true},
+	} {
+		t.Run(name, func(t *testing.T) {
+			_, lcp := create(t, namespace(t), "older", func(_ *clusterv1.Cluster, l *v1alpha1.LodiaControlPlane) { l.Spec.Version = edit.asked })
+			if edit.runs != nil {
+				reportVersion(t, lcp, *edit.runs)
+			}
+
+			before := lcp.DeepCopy()
+			lcp.Spec.Version = edit.next
+			err := k8s.Patch(t.Context(), lcp, client.MergeFrom(before))
+			if !edit.refused && err != nil {
+				t.Errorf("the edit returned %v", err)
+			}
+			if edit.refused && (!apierrors.IsInvalid(err) || !strings.Contains(err.Error(), "spec.version: Invalid value: the minor version cannot go below that of status.version")) {
+				t.Errorf("the edit returned %v, want the refusal", err)
+			}
+		})
+	}
+}
+
+func TestAVersionThatIsTooLowHoldsBackNoOtherWrite(t *testing.T) {
+	_, lcp := create(t, namespace(t), "too-low")
+	reportVersion(t, lcp, "v1.36.4")
+
+	reportVersion(t, lcp, "v1.36.5")
+	updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.Spec.Health.HoldControllerManager = new(true) })
+	updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.Annotations = map[string]string{"example.com/note": "kept"} })
 }
 
 func TestARefusedChangeStillCopiesAndReports(t *testing.T) {

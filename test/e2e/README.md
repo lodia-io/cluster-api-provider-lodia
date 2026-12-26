@@ -96,7 +96,7 @@ Versions, checksums and digests stand in [`install_test.go`](install_test.go), b
 | ko | the `Makefile` and [`tool_test.go`](tool_test.go) |
 | kustomize | the `Makefile` |
 | Helm | [`ci.yml`](../../.github/workflows/ci.yml) |
-| the release that `e2e-upgrade` starts from | [`test/pin`](../pin/previous-release.yaml), after [each release](../../CONTRIBUTING.md#release-a-version) |
+| the release that `e2e-upgrade` starts from | [`test/pin`](../pin/previous-release.yaml), after [each release](../../RELEASE.md#after-the-tag) |
 
 Renovate moves agnhost, ko, kustomize and Helm, and the others move by hand.
 The digest of an image:

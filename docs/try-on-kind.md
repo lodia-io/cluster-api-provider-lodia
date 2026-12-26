@@ -3,7 +3,7 @@
 In a few minutes, on one machine with Docker: a cluster made through Cluster API, with a worker that is a container.
 Nothing here is for production.
 
-You need Docker with about 3 GiB of memory to spare, [kind](https://kind.sigs.k8s.io/) v0.31 or later, [`clusterctl`](https://cluster-api.sigs.k8s.io/user/quick-start#install-clusterctl) v1.15.0 or later, `kubectl`, `helm` and `openssl`.
+You need Docker with about 3 GiB of memory to spare, [kind](https://kind.sigs.k8s.io/) v0.32 or later, [`clusterctl`](https://cluster-api.sigs.k8s.io/user/quick-start#install-clusterctl) v1.15.0 or later, `kubectl`, `helm` and `openssl`.
 
 ## 1. A management cluster
 
@@ -30,7 +30,7 @@ Through that socket Cluster API makes the workers, and whatever runs in this clu
 
 ## 2. Lodia
 
-Do [step 2 of Lodia's own first page](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/getting-started.md#2-lodia), the install and the `DatastoreClass`.
+Do [step 2 of Lodia's own first page](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/getting-started.md#2-lodia), the install and the `DatastoreClass`.
 
 ## 3. Cluster API and the provider
 
@@ -167,7 +167,7 @@ Three things are here only because the workers are containers:
 ## 5. A network plugin
 
 The worker is `Ready` once it has one.
-Get `demo.kubeconfig` by [step 4 of Lodia's page](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/getting-started.md#4-talk-to-it), then install the plugin that kind itself uses:
+Get `demo.kubeconfig` by [step 4 of Lodia's page](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/getting-started.md#4-talk-to-it), then install the plugin that kind itself uses:
 
 ```sh
 docker exec lodia-control-plane cat /kind/manifests/default-cni.yaml |

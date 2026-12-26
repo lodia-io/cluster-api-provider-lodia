@@ -55,41 +55,17 @@ Pin Lodia only at a commit that Lodia has published, since [the install page](do
 
 ## Release a version
 
+[`RELEASE.md`](RELEASE.md) has the steps of each release, to be ticked in its pull request.
+
 A release is two signed, annotated tags at one commit, `vX.Y.Z` and `api/vX.Y.Z`, which a maintainer cuts ([why](docs/decisions/releases-through-clusterctl.md)).
 [`release.yml`](.github/workflows/release.yml) runs on the first one and publishes the release.
-
-1. If the tag starts a new minor version, merge a pull request first that adds its series to `metadata.yaml`.
-2. Move the version in the pages that `git grep -l <the version they name> docs` lists to the new one, so that `docs/` at the tag describes that release.
-   Wait until CI is green for that commit on `main`.
-3. Tag it:
-
-    ```sh
-    git tag -s -m vX.Y.Z vX.Y.Z <sha>
-    git tag -s -m api/vX.Y.Z api/vX.Y.Z <sha>
-    ```
-
-4. Run `make release-check TAG=vX.Y.Z`, with `COMMIT=<sha>` if it is not `HEAD`.
-   It reads GitHub with `GITHUB_TOKEN`, or with `gh auth token`, and names each rule that is not met.
-   Then delete both local tags, fix the cause and tag again.
-5. Push both at once, and no other tag with them: GitHub [starts nothing](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#push) for more than three.
-
-    ```sh
-    git push --atomic origin vX.Y.Z api/vX.Y.Z
-    ```
-
-6. Once the release is out, write the notes above those that `release.yml` made (`gh release edit vX.Y.Z --notes-file <file>`): `## What is new`, what a user gains, each with its pull request, then `## Before you upgrade`, what a user has to do or will see.
-7. Let the next release be tested against it, in a pull request:
-    - download its two files with their bundles, and [verify them](docs/verify-a-release.md);
-    - write the version and the `shasum -a 256` of both into [`test/pin/previous-release.yaml`](test/pin/previous-release.yaml), and remove `upgrade` there if it is set.
-
-From the push until the release is out, `clusterctl upgrade plan` and `apply` fail on every management cluster that has the provider, whichever provider is upgraded.
-clusterctl sees the new tag through the Go proxy, and does not find its files yet.
+`make release-check` reads GitHub with `GITHUB_TOKEN`, or with `gh auth token`.
 
 ### When a run fails
 
 - **The cause is outside the commit**, as the registry or a permission: run the failed job again.
   It runs the tag's own commit again, its `release.yml` and `Makefile` included.
-- **The cause is in the commit:** fix it on `main`, move the pages on to the next version as in step 2, and tag it: `v0.1.0-alpha.8` after `v0.1.0-alpha.7`.
+- **The cause is in the commit:** fix it on `main`, move the pages on to the next version, and tag it: `v0.1.0-alpha.8` after `v0.1.0-alpha.7`.
 - **Never move or delete a pushed tag**, not even one that has no release ([why](docs/decisions/releases-through-clusterctl.md#why)).
 
 ### Signing

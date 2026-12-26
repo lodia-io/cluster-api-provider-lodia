@@ -7,7 +7,7 @@ kubectl -n demo get lodiacontrolplane demo -o jsonpath=\
 '{range .status.conditions[*]}{.type}{"\t"}{.status}{"\t"}{.reason}{"\t"}{.message}{"\n"}{end}'
 ```
 
-Most reasons are Lodia's, word for word: [its page](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/reference/conditions.md) says what each means and what to do.
+Most reasons are Lodia's, word for word: [its page](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/reference/conditions.md) says what each means and what to do.
 The tables below hold the others.
 
 While a `LodiaControlPlane` is being deleted, `Available` and `Ready` are false with the reason `Deleting`, and `Deleting` says the rest.
@@ -38,7 +38,7 @@ When something is wrong, it takes the first of these that applies:
 |---|---|
 | `NotYetReported` | Lodia has not said anything yet. If this stays, see that Lodia runs. |
 | `LatestGenerationNotObserved` | Lodia is at work on your last edit, or may lack it, since the provider's last write failed and is tried again. The message says which. If the provider goes on failing, the manager's log says why. |
-| `Refused` | The API server, or a policy or webhook behind it, refuses [an object that the provider makes](fields.md#what-the-provider-makes). The message names the object and quotes the answer, which says what to mend. If a running cluster cannot take the change, put the old value back. Only where no `ControlPlane` was ever made, delete the `Cluster` and create it anew. |
+| `Refused` | The API server, or a policy or webhook behind it, refuses [an object that the provider makes](fields.md#what-the-provider-makes). The message names the object and quotes the answer, which says what to mend. If a running cluster cannot take the change, such as [an older minor version](../upgrade-kubernetes.md#if-it-stops) during an upgrade, put the old value back at once. No other edit reaches Lodia until then. Only where no `ControlPlane` was ever made, delete the `Cluster` and create it anew. |
 | `ObjectsControlledElsewhere` | One of those objects belongs to something else, or to nobody. The message names it and its owner, and nothing is overwritten. Delete a leftover Secret or `ComponentCredential`, whose owner is gone or that has none, and the provider goes on. Never delete a `ControlPlane` for this: it is a running cluster. If it belongs to an earlier `LodiaControlPlane` of the same name, as when GitOps made yours again, or if a hand-over stopped halfway, [hand it over](../delete.md#hand-the-controlplane-over). If another cluster needs the object, give your `Cluster` another name. |
 | `ControlPlaneNotFound` | Lodia's `ControlPlane` of a running cluster [is gone](../move.md#a-controlplane-that-is-gone), and is not made again. |
 | `CopyOfAnotherObject` | This object was [moved or restored](../move.md#a-copy-is-refused), and nothing is built for it. |

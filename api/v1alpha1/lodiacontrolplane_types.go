@@ -9,7 +9,7 @@ import (
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 )
 
-// Finalizer holds a LodiaControlPlane until its ControlPlane is gone.
+// Finalizer holds a LodiaControlPlane until its ControlPlane is gone, or, once the Cluster is gone, until the ControlPlane is confirmed for deletion.
 const Finalizer = "controlplane.lodia.io/lodiacontrolplane"
 
 // UIDAnnotation holds the UID that a LodiaControlPlane had when the provider first saw it.
@@ -60,6 +60,7 @@ const (
 // +kubebuilder:metadata:labels="cluster.x-k8s.io/v1beta2=v1alpha1"
 // +kubebuilder:metadata:labels="clusterctl.cluster.x-k8s.io="
 // +kubebuilder:metadata:annotations="kustomize.toolkit.fluxcd.io/prune=disabled"
+// +kubebuilder:validation:XValidation:rule="!has(oldSelf.status) || !has(oldSelf.status.version) || self.spec.version == oldSelf.spec.version || int(self.spec.version.split('.')[1]) >= int(oldSelf.status.version.split('.')[1])",message="the minor version cannot go below that of status.version, which the control plane runs: set that version or a newer one, or start a new cluster from a Backup",fieldPath=".spec.version"
 // +kubebuilder:printcolumn:name="Cluster",type=string,JSONPath=".metadata.labels['cluster\\.x-k8s\\.io/cluster-name']"
 // +kubebuilder:printcolumn:name="Version",type=string,JSONPath=".status.version"
 // +kubebuilder:printcolumn:name="Initialized",type=boolean,JSONPath=".status.initialization.controlPlaneInitialized"
@@ -95,12 +96,13 @@ type LodiaControlPlaneList struct {
 // +kubebuilder:validation:XValidation:rule="has(self.restoreFrom) == has(oldSelf.restoreFrom)",message="restoreFrom can be set only when the ControlPlane is created, and never removed"
 type LodiaControlPlaneSpec struct {
 	// version is the Kubernetes version, vMAJOR.MINOR.PATCH, any patch of a minor Lodia runs.
-	// The minor never decreases; Lodia upgrades one minor at a time towards it.
+	// Lodia upgrades one minor at a time towards it.
+	// The minor may go back to that of the ControlPlane's status.target.version, which gives up a step that has not moved the target yet, and never below it.
+	// Below it, Ready says Refused, and below that of status.version the edit itself is refused.
 	// +required
 	// +kubebuilder:validation:MinLength=1
 	// +kubebuilder:validation:MaxLength=16
 	// +kubebuilder:validation:Pattern=`^v1\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$`
-	// +kubebuilder:validation:XValidation:rule="int(self.split('.')[1]) >= int(oldSelf.split('.')[1])",message="the Kubernetes minor version cannot decrease"
 	Version string `json:"version,omitempty"`
 
 	// controlPlaneEndpoint is where the API server answers; leave it empty, since the provider fills it in.

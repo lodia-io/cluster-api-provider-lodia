@@ -36,10 +36,10 @@ kubectl -n demo describe machineset,machine
 | What you see | Why, and what to do |
 |---|---|
 | no Machine, and `is provisioning`, `is upgrading`, `pending version upgrade` or `waiting for version` | The cluster is being made or upgraded. This ends by itself unless `Ready`, or `TopologyReconciled` of the `Cluster`, names a cause. |
-| no Machine, and `version skew policy` | The workers have another minor version. [Set the control plane's](upgrade-kubernetes.md). |
+| no Machine, and `version skew policy` | The workers have another minor version. Unless `Ready` says [`Refused`](upgrade-kubernetes.md#if-it-stops), [set the control plane's](upgrade-kubernetes.md). |
 | a Machine without bootstrap data, and `missing key data` in the log of the kubeadm bootstrap provider | Cluster API is older than [v1.15.0](install.md). |
 | the same, and `lodiacontrolplanes` is `forbidden` there | That provider has another ServiceAccount than [the variables](install.md#variables) say. |
-| a machine runs, but no Node comes | If `Ready` of the `LodiaControlPlane` says `EndpointMismatch`, [new nodes call the wrong address](#new-nodes-call-the-wrong-address). Otherwise log in and read `journalctl -u kubelet`. If you approve kubelet certificates [yourself](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/operate/kubelet-certificates.md), see that the approver works. |
+| a machine runs, but no Node comes | If `Ready` of the `LodiaControlPlane` says `EndpointMismatch`, [new nodes call the wrong address](#new-nodes-call-the-wrong-address). Otherwise log in and read `journalctl -u kubelet`. If you approve kubelet certificates [yourself](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/operate/kubelet-certificates.md), see that the approver works. |
 
 ## New nodes call the wrong address
 
@@ -52,7 +52,7 @@ A load balancer that gets its old address back mends all of it.
 
 Otherwise replace the machines that call the wrong address:
 
-1. Write the address at which the API answers into the `Cluster`:
+1. Write the right address into the `Cluster`:
 
     ```sh
     kubectl -n demo patch cluster demo --type merge -p \
@@ -63,7 +63,7 @@ Otherwise replace the machines that call the wrong address:
     The infrastructure's object may keep the wrong address, since Cluster API does not read it again.
 
 2. If two or more nodes had joined, let the controller manager go on.
-    Lodia [stops it](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/concepts/silent-nodes.md) while most nodes are silent, and without it no machine looks broken and no new node joins:
+    Lodia [stops it](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/concepts/silent-nodes.md) while most nodes are silent, and without it no machine looks broken and no new node joins:
 
     ```sh
     kubectl -n demo patch lodiacontrolplane demo --type merge -p \
@@ -116,9 +116,9 @@ kubectl -n demo delete componentcredential demo.cluster-api
 
 The old token is refused within ten seconds, though a watch that it opened goes on.
 The provider makes a new credential at once, and Cluster API goes on by itself.
-What somebody did with the old one [stays](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/guides/access.md#for-a-component).
+What somebody did with the old one [stays](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/guides/access.md#for-a-component).
 
-For a person's kubeconfig, [rotate the cluster's credentials](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/guides/rotate-credentials.md#a-leaked-kubeconfig).
+For a person's kubeconfig, [rotate the cluster's credentials](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/guides/rotate-credentials.md#a-leaked-kubeconfig).
 
 ## An edit does nothing
 

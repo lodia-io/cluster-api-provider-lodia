@@ -22,12 +22,12 @@ import (
 const (
 	// https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/test/infrastructure/docker/api/v1beta2/devmachine_types.go#L28
 	devMachineFinalizer = "dockermachine.infrastructure.cluster.x-k8s.io"
-	// https://github.com/gardener/etcd-druid/blob/v0.39.0/api/common/constants.go#L9
+	// https://github.com/gardener/etcd-druid/blob/v0.40.1/api/common/constants.go#L9
 	druidFinalizer = "druid.gardener.cloud/etcd-druid"
 )
 
 // etcd-druid puts its finalizer on every Secret that an Etcd refers to:
-// https://github.com/gardener/etcd-druid/blob/v0.39.0/internal/controller/secret/reconciler.go#L71-L100
+// https://github.com/gardener/etcd-druid/blob/v0.40.1/internal/controller/secret/reconciler.go#L71-L100
 func etcdSecrets(graph []*unstructured.Unstructured) sets.Set[string] {
 	names := sets.New[string]()
 	for _, obj := range graph {
@@ -131,13 +131,13 @@ func TestEveryObjectOfTheGraphHoldsExactlyTheFinalizersItsKindWants(t *testing.T
 			q.first("DevCluster").SetFinalizers([]string{"dockercluster.infrastructure.cluster.x-k8s.io"})
 		}, "unexpected finalizers for DevCluster w"},
 		{"a KubeadmConfig with a finalizer", func(q *quickStartNamespace) { q.first("KubeadmConfig").SetFinalizers([]string{"other"}) }, "unexpected finalizers for KubeadmConfig"},
-		{"Lodia's ControlPlane without the Datastore controller's finalizer", func(q *quickStartNamespace) {
+		{"Lodia's ControlPlane without Lodia's finalizer", func(q *quickStartNamespace) {
 			q.first("ControlPlane").SetFinalizers(nil)
 		}, "unexpected finalizers for ControlPlane w: expected [lodia.io/datastore], found []"},
 		{"Lodia's ControlPlane with a finalizer of the provider's beside it", func(q *quickStartNamespace) {
 			q.first("ControlPlane").SetFinalizers([]string{lodiav1alpha1.DatastoreFinalizer, v1alpha1.Finalizer})
 		}, "unexpected finalizers for ControlPlane w"},
-		{"the ComponentCredential without PKI's finalizer", func(q *quickStartNamespace) {
+		{"the ComponentCredential without Lodia's finalizer", func(q *quickStartNamespace) {
 			q.first("ComponentCredential").SetFinalizers(nil)
 		}, "unexpected finalizers for ComponentCredential w.cluster-api: expected [lodia.io/component-credential], found []"},
 		{"the Etcd without etcd-druid's finalizer", func(q *quickStartNamespace) { q.first("Etcd").SetFinalizers(nil) }, "unexpected finalizers for Etcd"},

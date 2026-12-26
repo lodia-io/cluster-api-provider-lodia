@@ -1,14 +1,14 @@
 # Upgrade the provider
 
 A release of the provider belongs to one release of Lodia, and [Install](install.md) names it.
-Bring Lodia to that release first, and Cluster API to the version named there.
+[Bring Lodia to that release](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/install/upgrade.md) first, and Cluster API to the version named there.
 
 Your clusters go on running meanwhile.
 
 ## With clusterctl
 
 ```sh
-clusterctl upgrade apply --control-plane lodia:v0.1.0-alpha.10
+clusterctl upgrade apply --control-plane lodia:v0.1.0-alpha.11
 ```
 
 Name the version: `clusterctl upgrade plan` never offers a pre-release.

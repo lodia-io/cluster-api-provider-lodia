@@ -17,7 +17,8 @@ const (
 	maxPage      = 700
 	maxReference = 2000
 
-	suite = "../test/e2e/README.md"
+	suite   = "../test/e2e/README.md"
+	release = "../RELEASE.md"
 )
 
 var (
@@ -30,11 +31,13 @@ var (
 
 func TestAPageIsShortEnoughToRead(t *testing.T) {
 	held := pages(t)
-	raw, err := os.ReadFile(filepath.Join("..", "..", "docs", suite))
-	if err != nil {
-		t.Fatal(err)
+	for _, name := range []string{suite, release} {
+		raw, err := os.ReadFile(filepath.Join("..", "..", "docs", name))
+		if err != nil {
+			t.Fatal(err)
+		}
+		held[name] = string(raw)
 	}
-	held[suite] = string(raw)
 	for name, page := range held {
 		limit := maxPage
 		if strings.HasPrefix(name, "reference/") || name == suite {

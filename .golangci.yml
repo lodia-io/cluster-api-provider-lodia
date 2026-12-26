@@ -79,5 +79,4 @@ formatters:
       sections:
         - standard
         - default
-        - prefix(go.segla.dev)
         - localmodule

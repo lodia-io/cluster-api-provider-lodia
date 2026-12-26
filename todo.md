@@ -9,7 +9,7 @@
 - Move the e2e to Kubernetes 1.38, `previousKubernetes` and `newestKubernetes` in `test/e2e/testdata_test.go`, once kind publishes a node image `kindest/node:v1.38.*`.
   Until then no e2e runs a cluster on 1.38 through the provider.
 - Compare `.golangci.yml` with Lodia's copy at `LODIA_COMMIT` in `verify` and fail on any difference, once Lodia's file is the canonical one again.
-  Lodia's copy differs by `modernize`'s `disable: [embedlit]`, and by the first lines of its header, which the provider words for itself.
+  Lodia's copy differs by the first lines of its header, by `modernize`'s `disable: [embedlit]`, and by the rules of `depguard` and `forbidigo` on Lodia's own packages.
 - Ship the kubeadm bootstrap provider's access to `LodiaControlPlane`s (`config/rbac/kubeadm_bootstrap_role.yaml`, `config/rbac/kubeadm_bootstrap_role_binding.yaml` and their lines in `config/rbac/kustomization.yaml`) as a role that the kubeadm bootstrap provider aggregates, without a binding of the provider's own.
   The access stays: [`docs/decisions/kubeadm-bootstrap-grant.md`](docs/decisions/kubeadm-bootstrap-grant.md) says why the provider needs it.
   The binding is the workaround: it grants `get` to the user `system:serviceaccount:${LODIA_KUBEADM_BOOTSTRAP_SA_NAMESPACE}:${LODIA_KUBEADM_BOOTSTRAP_SA_NAME}` because that provider's ClusterRole [aggregates no role](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/config/rbac/kustomization.yaml#L1-L6), and clusterctl [sets](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/cmd/clusterctl/client/repository/components.go#L350-L362) the namespace of every namespaced subject to the provider's own, so a ServiceAccount subject would name an account that does not exist.
@@ -20,7 +20,7 @@
 - Ask for the provider's place in clusterctl's built-in list ([the contract's rules for names](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/book/src/developer/providers/contracts/clusterctl.md?plain=1#L34-L82)), once Lodia has its first stable release and the provider has `v0.1.0`.
   The issue is the owner's to open, and the name the list takes is settled there; installations under `lodia` keep working through their `providers:` entry, and `clusterctl delete` and `init` align them with the list.
   A name other than `lodia` also needs the label in `config/default/kustomization.yaml` changed.
-  Then the `providers:` entry and the operator's `fetchConfig.url` in `docs/install.md` go, and the entry in `README.md`.
+  Then the `providers:` entry and the operator's `fetchConfig.url` in `docs/install.md` go, and the entries in `README.md` and `docs/try-on-kind.md`, with what `docs/upgrade.md` and `context7.json` say of them.
 - Publish `control-plane-components.yaml` and `metadata.yaml` as an OCI artifact for the operator's `fetchConfig.oci` once clusterctl reads OCI ([kubernetes-sigs/cluster-api#13729](https://github.com/kubernetes-sigs/cluster-api/issues/13729), open) or a user needs it.
   Operator users take `fetchConfig.url` to the GitHub release until then.
 - Add an e2e that installs the provider through cluster-api-operator, the one test of `spec.manager` as users meet it, when a user reports an install through the operator or when the operator releases a customizer that differs from the copy of v0.30.0's in `cmd/cluster-api-provider-lodia/main_test.go`.

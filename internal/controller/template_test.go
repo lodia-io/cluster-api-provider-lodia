@@ -48,7 +48,7 @@ func TestATemplateWithHighAvailabilityAndOneAPIServerIsRefused(t *testing.T) {
 	template.Spec.Template.Spec.APIServer = &lodiav1alpha1.APIServer{Replicas: 1}
 
 	err := k8s.Create(t.Context(), template)
-	if !apierrors.IsInvalid(err) || !strings.Contains(err.Error(), "highAvailability runs at least two API servers") {
+	if !apierrors.IsInvalid(err) || !strings.Contains(err.Error(), "apiServer.replicas must be at least 2 with highAvailability") {
 		t.Errorf("creating a template with highAvailability and one API server returned %v", err)
 	}
 }

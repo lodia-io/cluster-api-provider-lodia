@@ -60,7 +60,7 @@ These are for control planes made of Machines, and a `LodiaControlPlane` has no 
 
 An edit of the class, or of its template, reaches every cluster of the class.
 An edit of the template alone takes up to ten minutes, since Cluster API does not watch templates.
-Lodia takes it for an edit by the owner: it starts at once, outside every [maintenance window](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/guides/upgrade-kubernetes.md#maintenance-windows), and in all those clusters together.
+Lodia takes it for an edit by the owner: it starts at once, outside every [maintenance window](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/guides/upgrade-kubernetes.md#maintenance-windows), and in all those clusters together.
 
 To go one by one, make a second class and move each cluster to it, by `spec.topology.classRef.name`.
 

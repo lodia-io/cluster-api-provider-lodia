@@ -1,7 +1,7 @@
 # Upgrade Kubernetes
 
 First the control plane, then the workers.
-Before you start, see that [your release of Lodia runs the version](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/reference/versions.md).
+Before you start, see that [your release of Lodia runs the version](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/reference/versions.md).
 
 1. Set the newer version in the `LodiaControlPlane`:
 
@@ -25,7 +25,7 @@ An image follows only if [a patch of the class](https://cluster-api.sigs.k8s.io/
 
 ## What happens meanwhile
 
-- Lodia [tries a new minor version on a copy](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/guides/upgrade-kubernetes.md) before it changes anything, and takes a `Backup` if there is a bucket.
+- Lodia [tries a new minor version on a copy](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/guides/upgrade-kubernetes.md) before it changes anything, and takes a `Backup` if there is a bucket.
   If you skip minor versions, it goes through each of them in turn.
 - The workers that you have go on running.
 - Cluster API makes no new machine until the upgrade is done.
@@ -49,9 +49,14 @@ kubectl -n demo get controlplane demo \
   -o jsonpath='{.status.conditions[?(@.type=="Progressing")].message}{"\n"}'
 ```
 
-Lodia does not go back to an older minor version.
-[Start a new cluster](move.md#start-from-a-backup) from the `Backup` that it took before the upgrade instead.
-Without a bucket it took none, and there is no way back.
+While Lodia still tries the copy or takes the `Backup`, you can give the new minor version up: set `spec.version` back to what `status.version` shows.
+With a ClusterClass you cannot, since Cluster API [refuses an older version](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/webhooks/admission/cluster.go#L486-L493).
+
+After that Lodia does not go back to an older minor version.
+If you set one while the upgrade still runs, `Ready` says `Refused`: set the newer version again at once, since no other edit reaches Lodia until then.
+Once `status.version` shows the newer version, the edit itself is refused.
+[Start a new cluster](move.md#start-from-a-backup) from that `Backup` instead.
+Without a bucket there is none, and so no way back.
 
 ## Patches by themselves
 
@@ -62,5 +67,5 @@ Then `status.version` can be newer than `spec.version`, and that is fine: worker
 
 A new release of Lodia waits for a cluster's maintenance window, if it has one, and for its turn among the others.
 An edit of the spec lets it in at once.
-To let it in without one, [annotate](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.8/docs/install/upgrade.md#how-it-reaches-your-clusters) Lodia's `ControlPlane`, which has the `Cluster`'s name.
+To let it in without one, [annotate](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/install/upgrade.md#how-it-reaches-your-clusters) Lodia's `ControlPlane`, which has the `Cluster`'s name.
 The provider does not pass annotations on from the `LodiaControlPlane`.
