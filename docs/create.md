@@ -85,6 +85,7 @@ spec:
 
 - Behind a load balancer it is `endpoint.loadBalancer.host`, with port 443.
 - Behind a Gateway it is `endpoint.gateway.hostnames.apiServer`, with the port of the listener.
+- Cluster API's Docker provider makes one up where its object has none: [Try it on kind](try-on-kind.md#4-a-cluster-with-a-worker) keeps it from that.
 - A `nodePort`, or a load balancer without a `host`, has none beforehand.
   Take it from `spec.controlPlaneEndpoint` of the `LodiaControlPlane` once it is there.
   If the infrastructure's object still has no endpoint, write it there.
