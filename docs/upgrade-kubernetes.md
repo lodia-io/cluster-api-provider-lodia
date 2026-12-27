@@ -27,6 +27,7 @@ An image follows only if [a patch of the class](https://cluster-api.sigs.k8s.io/
 
 - Lodia [tries a new minor version on a copy](https://github.com/lodia-io/lodia/blob/6f3e243f442a5348d899576a4372ee6a0ff77f6e/docs/guides/upgrade-kubernetes.md) before it changes anything, and takes a `Backup` if there is a bucket.
   If you skip minor versions, it goes through each of them in turn.
+- `RollingOut` of the `LodiaControlPlane`, and so of the `Cluster`, is true, and says how far it is.
 - The workers that you have go on running.
 - Cluster API makes no new machine until the upgrade is done.
 
@@ -42,11 +43,11 @@ kubectl -n demo get lodiacontrolplane demo \
   -o jsonpath='{.status.conditions[?(@.type=="Ready")].message}{"\n"}'
 ```
 
-While it only waits, `Progressing` of Lodia's `ControlPlane` says for what:
+While it only waits, `RollingOut` says for what:
 
 ```sh
-kubectl -n demo get controlplane demo \
-  -o jsonpath='{.status.conditions[?(@.type=="Progressing")].message}{"\n"}'
+kubectl -n demo get lodiacontrolplane demo \
+  -o jsonpath='{.status.conditions[?(@.type=="RollingOut")].message}{"\n"}'
 ```
 
 While Lodia still tries the copy or takes the `Backup`, you can give the new minor version up: set `spec.version` back to what `status.version` shows.

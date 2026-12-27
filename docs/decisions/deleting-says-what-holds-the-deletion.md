@@ -7,7 +7,7 @@ Decided 2026-12-08.
 - **`Deleting` of a `LodiaControlPlane` carries the message of Lodia's `Ready`, whole**, with the `ControlPlane` named before it.
   It does so once Lodia's `Ready` has the reason `Deleting`, at any generation.
 - What the provider itself waits for, or fails on, has a [reason of its own](../reference/conditions.md#deleting).
-- **`Ready` and `Available` only point to `Deleting`**, with one message that does not change.
+- **`Ready`, `Available` and `RollingOut` only point to `Deleting`**, with one message that does not change.
 - A message that did not change is not written again.
 
 ## Why

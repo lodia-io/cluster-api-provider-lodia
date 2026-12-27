@@ -31,7 +31,7 @@ One hosted cluster in it therefore holds back all the others, too.
 
 A copy of a `LodiaControlPlane` comes from `clusterctl move --from-directory`, or from a backup of Cluster API's objects.
 The provider builds nothing for it, or it would put an empty cluster in place of yours.
-`Ready` and `Available` then say `CopyOfAnotherObject`.
+`Ready` then says `CopyOfAnotherObject`.
 
 It knows a copy by the annotation `controlplane.lodia.io/uid`, which holds the UID of the first object.
 

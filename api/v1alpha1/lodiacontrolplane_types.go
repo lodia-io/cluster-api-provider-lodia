@@ -119,10 +119,11 @@ type LodiaControlPlaneSpec struct {
 
 // LodiaControlPlaneStatus is what the provider reports to Cluster API.
 type LodiaControlPlaneStatus struct {
-	// conditions are Available, Ready, Deleting and Paused.
+	// conditions are Available, Ready, RollingOut, Deleting and Paused.
 	// Available is Lodia's Reachable: the API server answers, konnectivity too, and behind a Gateway the tunnel.
 	// Ready is Lodia's Ready, what stops the provider, a wrong endpoint in the Cluster, or what Lodia's Progressing wants the owner to fix.
-	// During a deletion, Available and Ready are False, and Deleting says what it waits for.
+	// RollingOut is Lodia's Progressing, and True also while a change has stopped: the message says why.
+	// During a deletion these three are False, and Deleting says what it waits for.
 	// +optional
 	// +listType=map
 	// +listMapKey=type

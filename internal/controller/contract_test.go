@@ -77,6 +77,7 @@ func TestAClusterGetsItsControlPlaneAndTheContract(t *testing.T) {
 	})
 	mirrored(t, meta.FindStatusCondition(lcp.Status.Conditions, clusterv1.AvailableCondition), meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReachable))
 	mirrored(t, meta.FindStatusCondition(lcp.Status.Conditions, clusterv1.ReadyCondition), meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReady))
+	mirrored(t, meta.FindStatusCondition(lcp.Status.Conditions, clusterv1.RollingOutCondition), meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionProgressing))
 	if lcp.Status.ExternalManagedControlPlane == nil || !*lcp.Status.ExternalManagedControlPlane {
 		t.Error("externalManagedControlPlane is not true")
 	}

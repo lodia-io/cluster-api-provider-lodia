@@ -14,6 +14,7 @@ Decided 2026-10-26, what `Ready` names on 2026-11-29, `EndpointMismatch` on 2026
     5. Lodia's `Ready` at the current generation.
     6. `Unknown`, with `LatestGenerationNotObserved`, while Lodia's `Ready` is about an older generation.
 - **A `True` becomes that `Unknown` while the provider's own apply of the `ControlPlane` fails**, since the stored one may lack the last edit.
+- **`RollingOut` copies Lodia's `Progressing`**, and [stays true when a change stops](rolling-out-lasts-until-a-change-is-over.md).
 - **`controlPlaneInitialized` is set once**, when Lodia's `Ready` is first true and both Secrets are copied.
 - `status.version` is Lodia's `status.kubernetes.version`, the oldest that any part runs.
 - **There is no `spec.replicas`**, no scale subresource, no selector and no counter.
@@ -48,7 +49,6 @@ Decided 2026-10-26, what `Ready` names on 2026-11-29, `EndpointMismatch` on 2026
 
 - A cluster that starts from a `Backup` is initialized only at its release, when [its kubeconfig comes](cluster-api-gets-a-credential-of-its-own.md).
 - Without a version Cluster API [makes no worker](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machineset/machineset_preflight.go#L180-L187), so `status.version` has to come as soon as Lodia has one.
-- `Ready` may name a cause that lies in Lodia's `Progressing` while Lodia's own `Ready` is true.
 - If Lodia gets another reason that the owner has to fix, `ownerFixes` needs it.
 - A `KubeadmConfig` may [name an address of its own](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/bootstrap/kubeadm/reconcilers/kubeadmconfig/kubeadmconfig_controller.go#L1331-L1342), which the provider does not read.
   `Ready` then says `EndpointMismatch` although nodes join, until the `Cluster` has the right address, too.

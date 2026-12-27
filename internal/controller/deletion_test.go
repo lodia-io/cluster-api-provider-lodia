@@ -525,7 +525,7 @@ func TestADeletedLodiaControlPlaneWithoutTheOwnerReferenceWaitsForIt(t *testing.
 		}
 		deletingSays(t, lcp, metav1.ConditionTrue, v1alpha1.WaitingForOwnerReferenceReason,
 			"the LodiaControlPlane names no Cluster as its owner, so the provider deletes nothing; Cluster API writes the owner reference again while the Cluster exists and is not paused")
-		readyAndAvailablePointToDeleting(t, lcp)
+		theOtherConditionsPointToDeleting(t, lcp)
 	}
 
 	updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.OwnerReferences = owners })

@@ -490,6 +490,10 @@ func setReady(t *testing.T, cp *lodiav1alpha1.ControlPlane) {
 				Type: lodiav1alpha1.ConditionReady, Status: metav1.ConditionTrue, Reason: lodiav1alpha1.ReasonReady,
 				Message: "every readiness condition is True", ObservedGeneration: cp.Generation, LastTransitionTime: now,
 			},
+			{
+				Type: lodiav1alpha1.ConditionProgressing, Status: metav1.ConditionFalse, Reason: lodiav1alpha1.ReasonIdle,
+				Message: "no upgrade is running", ObservedGeneration: cp.Generation, LastTransitionTime: now,
+			},
 		},
 	}
 	if err := k8s.Status().Update(t.Context(), cp); err != nil {
@@ -582,6 +586,13 @@ func available(t *testing.T, lcp *v1alpha1.LodiaControlPlane, status metav1.Cond
 	t.Helper()
 	if c := condition(lcp, clusterv1.AvailableCondition); c == nil || c.Status != status || c.Reason != reason {
 		t.Errorf("Available is %+v, want %s %s", c, status, reason)
+	}
+}
+
+func rollingOut(t *testing.T, lcp *v1alpha1.LodiaControlPlane, status metav1.ConditionStatus, reason string) {
+	t.Helper()
+	if c := condition(lcp, clusterv1.RollingOutCondition); c == nil || c.Status != status || c.Reason != reason {
+		t.Errorf("RollingOut is %+v, want %s %s", c, status, reason)
 	}
 }
 

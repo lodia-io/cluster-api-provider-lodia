@@ -10,7 +10,7 @@ kubectl -n demo get lodiacontrolplane demo -o jsonpath=\
 Most reasons are Lodia's, word for word: [its page](https://github.com/lodia-io/lodia/blob/6f3e243f442a5348d899576a4372ee6a0ff77f6e/docs/reference/conditions.md) says what each means and what to do.
 The tables below hold the others.
 
-While a `LodiaControlPlane` is being deleted, `Available` and `Ready` are false with the reason `Deleting`, and `Deleting` says the rest.
+While a `LodiaControlPlane` is being deleted, `Available`, `Ready` and `RollingOut` are false with the reason `Deleting`, and `Deleting` says the rest.
 
 ## Available
 
@@ -43,6 +43,20 @@ When something is wrong, it takes the first of these that applies:
 | `ControlPlaneNotFound` | Lodia's `ControlPlane` of a running cluster [is gone](../move.md#a-controlplane-that-is-gone), and is not made again. |
 | `CopyOfAnotherObject` | This object was [moved or restored](../move.md#a-copy-is-refused), and nothing is built for it. |
 | `EndpointMismatch` | The message names the address that the `Cluster` has, and the one at which the API answers. New nodes call the first: [set the right one](../troubleshooting.md#new-nodes-call-the-wrong-address). Another name of your own for the API has to stand in `apiServer.certSANs` when you create the cluster. It is then taken as right, whatever its port. |
+
+## RollingOut
+
+It copies `Progressing` of Lodia's `ControlPlane`: true while a change is under way, such as a new version, and the message says how far it is.
+
+- If the change has stopped, it stays true with `Failed` or `MaintenanceFailed`, and the message says why.
+- If a change only waits, for its maintenance window or for the nodes, it is false, and the message says for what.
+
+Cluster API shows it in `RollingOut` of the `Cluster`, together with that of the workers.
+
+| Reason | What it means, and what to do |
+|---|---|
+| `NotYetReported` | Lodia has not said anything yet. |
+| `ControlPlaneNotFound`, `CopyOfAnotherObject` | See `Ready`. |
 
 ## Deleting
 

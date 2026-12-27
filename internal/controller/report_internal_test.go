@@ -7,6 +7,7 @@ import (
 	"errors"
 	"net/http"
 	"testing"
+	"time"
 
 	"github.com/google/go-cmp/cmp"
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
@@ -461,6 +462,92 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 			}
 			if diff := cmp.Diff(c.want, got); diff != "" {
 				t.Errorf("reported (-want +got):\n%s", diff)
+			}
+		})
+	}
+}
+
+func rollingOutOver(t *testing.T, lcp *v1alpha1.LodiaControlPlane, progressing ...metav1.Condition) *metav1.Condition {
+	t.Helper()
+	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&lodiav1alpha1.ControlPlane{
+		ObjectMeta: metav1.ObjectMeta{Name: "cp"},
+		Status: lodiav1alpha1.ControlPlaneStatus{Conditions: append(progressing, metav1.Condition{
+			Type: lodiav1alpha1.ConditionReady, Status: metav1.ConditionFalse, Reason: lodiav1alpha1.ReasonSchedulerNotLeading,
+		})},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := report(&clusterv1.Cluster{}, lcp, &unstructured.Unstructured{Object: content}, true); err != nil {
+		t.Fatal(err)
+	}
+	c := conditions.Get(lcp, clusterv1.RollingOutCondition)
+	if c == nil {
+		t.Fatal("no RollingOut")
+	}
+	return c
+}
+
+func TestRollingOutSaysWhatProgressingSaysAndIsTrueForAChangeThatStopped(t *testing.T) {
+	const message = "what Lodia says of the change"
+	for _, c := range []struct {
+		reason       string
+		status, want metav1.ConditionStatus
+	}{
+		{lodiav1alpha1.ReasonLatestGenerationNotObserved, metav1.ConditionTrue, metav1.ConditionTrue},
+		{lodiav1alpha1.ReasonRollingOut, metav1.ConditionTrue, metav1.ConditionTrue},
+		{lodiav1alpha1.ReasonUpgrading, metav1.ConditionTrue, metav1.ConditionTrue},
+		{lodiav1alpha1.ReasonMaintaining, metav1.ConditionTrue, metav1.ConditionTrue},
+
+		{lodiav1alpha1.ReasonFailed, metav1.ConditionFalse, metav1.ConditionTrue},
+		{lodiav1alpha1.ReasonMaintenanceFailed, metav1.ConditionFalse, metav1.ConditionTrue},
+
+		{lodiav1alpha1.ReasonIdle, metav1.ConditionFalse, metav1.ConditionFalse},
+		{lodiav1alpha1.ReasonWaitingForWindow, metav1.ConditionFalse, metav1.ConditionFalse},
+		{lodiav1alpha1.ReasonFleetLimit, metav1.ConditionFalse, metav1.ConditionFalse},
+		{lodiav1alpha1.ReasonWaitingForReady, metav1.ConditionFalse, metav1.ConditionFalse},
+		{lodiav1alpha1.ReasonSchedulerNotLeading, metav1.ConditionFalse, metav1.ConditionFalse},
+		{lodiav1alpha1.ReasonBackupFailed, metav1.ConditionFalse, metav1.ConditionFalse},
+		{lodiav1alpha1.ReasonProgressDeadlineExceeded, metav1.ConditionFalse, metav1.ConditionFalse},
+		{lodiav1alpha1.ReasonWaitingForDatastore, metav1.ConditionFalse, metav1.ConditionFalse},
+		{lodiav1alpha1.ReasonWaitingForNodes, metav1.ConditionFalse, metav1.ConditionFalse},
+		{lodiav1alpha1.ReasonControllerManagerHeld, metav1.ConditionFalse, metav1.ConditionFalse},
+		{lodiav1alpha1.ReasonUnsupported, metav1.ConditionFalse, metav1.ConditionFalse},
+		{lodiav1alpha1.ReasonTimeZoneUnsupported, metav1.ConditionFalse, metav1.ConditionFalse},
+		{lodiav1alpha1.ReasonPaused, metav1.ConditionFalse, metav1.ConditionFalse},
+		{lodiav1alpha1.ReasonDeleting, metav1.ConditionFalse, metav1.ConditionFalse},
+	} {
+		t.Run(c.reason, func(t *testing.T) {
+			got := rollingOutOver(t, &v1alpha1.LodiaControlPlane{}, metav1.Condition{Type: lodiav1alpha1.ConditionProgressing, Status: c.status, Reason: c.reason, Message: message})
+			if diff := cmp.Diff(verdict{c.want, c.reason, message}, verdict{got.Status, got.Reason, got.Message}); diff != "" {
+				t.Errorf("RollingOut (-want +got):\n%s", diff)
+			}
+		})
+	}
+	t.Run("nothing yet", func(t *testing.T) {
+		got := rollingOutOver(t, &v1alpha1.LodiaControlPlane{})
+		want := verdict{metav1.ConditionUnknown, conditions.NotYetReportedReason, "waiting for Lodia to report Progressing of ControlPlane cp"}
+		if diff := cmp.Diff(want, verdict{got.Status, got.Reason, got.Message}); diff != "" {
+			t.Errorf("RollingOut (-want +got):\n%s", diff)
+		}
+	})
+}
+
+func TestRollingOutTurnsWithTheChangeWhereProgressingStaysFalse(t *testing.T) {
+	lastYear := metav1.NewTime(time.Now().AddDate(-1, 0, 0))
+	for _, c := range []struct {
+		name, reason string
+		was, turned  metav1.ConditionStatus
+	}{
+		{"an edit that Lodia refuses after a time at rest", lodiav1alpha1.ReasonFailed, metav1.ConditionFalse, metav1.ConditionTrue},
+		{"the refused edit taken back", lodiav1alpha1.ReasonIdle, metav1.ConditionTrue, metav1.ConditionFalse},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			lcp := &v1alpha1.LodiaControlPlane{}
+			conditions.Set(lcp, metav1.Condition{Type: clusterv1.RollingOutCondition, Status: c.was, Reason: "Before", LastTransitionTime: lastYear})
+			got := rollingOutOver(t, lcp, metav1.Condition{Type: lodiav1alpha1.ConditionProgressing, Status: metav1.ConditionFalse, Reason: c.reason, LastTransitionTime: lastYear})
+			if got.Status != c.turned || time.Since(got.LastTransitionTime.Time) > time.Hour {
+				t.Errorf("RollingOut is %s since %s, want %s since now", got.Status, got.LastTransitionTime, c.turned)
 			}
 		})
 	}
