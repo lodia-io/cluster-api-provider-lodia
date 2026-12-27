@@ -414,7 +414,7 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 	for _, reason := range []string{
 		lodiav1alpha1.ReasonPaused,
 		lodiav1alpha1.ReasonWaitingForDatastore, lodiav1alpha1.ReasonWaitingForNodes, lodiav1alpha1.ReasonControllerManagerHeld,
-		lodiav1alpha1.ReasonWaitingForWindow, lodiav1alpha1.ReasonSchedulerNotLeading, lodiav1alpha1.ReasonWaitingForReady, lodiav1alpha1.ReasonProgressDeadlineExceeded, lodiav1alpha1.ReasonFleetLimit,
+		lodiav1alpha1.ReasonWaitingForWindow, lodiav1alpha1.ReasonSchedulerNotLeading, lodiav1alpha1.ReasonWaitingForReady, lodiav1alpha1.ReasonFleetLimit,
 		lodiav1alpha1.ReasonIdle,
 	} {
 		cases = append(cases,
@@ -508,7 +508,6 @@ func TestRollingOutSaysWhatProgressingSaysAndIsTrueForAChangeThatStopped(t *test
 		{lodiav1alpha1.ReasonWaitingForReady, metav1.ConditionFalse, metav1.ConditionFalse},
 		{lodiav1alpha1.ReasonSchedulerNotLeading, metav1.ConditionFalse, metav1.ConditionFalse},
 		{lodiav1alpha1.ReasonBackupFailed, metav1.ConditionFalse, metav1.ConditionFalse},
-		{lodiav1alpha1.ReasonProgressDeadlineExceeded, metav1.ConditionFalse, metav1.ConditionFalse},
 		{lodiav1alpha1.ReasonWaitingForDatastore, metav1.ConditionFalse, metav1.ConditionFalse},
 		{lodiav1alpha1.ReasonWaitingForNodes, metav1.ConditionFalse, metav1.ConditionFalse},
 		{lodiav1alpha1.ReasonControllerManagerHeld, metav1.ConditionFalse, metav1.ConditionFalse},

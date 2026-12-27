@@ -233,7 +233,7 @@ func TestAnUnsetHighAvailabilityDatastoreOrRestoreFromStaysOutOfTheControlPlane(
 	}
 }
 
-func TestALoadBalancersAnnotationsSourceRangesAndKonnectivitysAnnotationsChangeOnALivingControlPlane(t *testing.T) {
+func TestWhatMayChangeOfALoadBalancerChangesOnALivingControlPlane(t *testing.T) {
 	cluster, lcp := create(t, namespace(t), "balanced", func(_ *clusterv1.Cluster, l *v1alpha1.LodiaControlPlane) {
 		l.Spec.Endpoint = lodiav1alpha1.Endpoint{LoadBalancer: &lodiav1alpha1.LoadBalancerEndpoint{
 			Host:                     "203.0.113.20",
@@ -252,6 +252,7 @@ func TestALoadBalancersAnnotationsSourceRangesAndKonnectivitysAnnotationsChangeO
 
 	updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) {
 		l.Spec.Endpoint.LoadBalancer.LoadBalancerSourceRanges = []lodiav1alpha1.CIDR{"198.51.100.0/25"}
+		l.Spec.Endpoint.LoadBalancer.ExternalTrafficPolicy = corev1.ServiceExternalTrafficPolicyLocal
 		l.Spec.Endpoint.LoadBalancer.Annotations = map[string]string{"example.com/address": "203.0.113.20"}
 		l.Spec.Endpoint.LoadBalancer.Konnectivity.Annotations = map[string]string{"example.com/address": "203.0.113.22"}
 	})
@@ -262,7 +263,7 @@ func TestALoadBalancersAnnotationsSourceRangesAndKonnectivitysAnnotationsChangeO
 		t.Errorf("ControlPlane endpoint (-LodiaControlPlane +ControlPlane):\n%s", diff)
 	}
 
-	const immutable = "endpoint is immutable in v1alpha1 but for loadBalancer.annotations, loadBalancer.loadBalancerSourceRanges and loadBalancer.konnectivity.annotations"
+	const immutable = "endpoint is immutable in v1alpha1 but for loadBalancer.annotations, loadBalancer.loadBalancerSourceRanges, loadBalancer.externalTrafficPolicy and loadBalancer.konnectivity.annotations"
 	for name, move := range map[string]func(*v1alpha1.LodiaControlPlane){
 		"endpoint.loadBalancer.host":              func(l *v1alpha1.LodiaControlPlane) { l.Spec.Endpoint.LoadBalancer.Host = "203.0.113.30" },
 		"endpoint.loadBalancer.konnectivity.host": func(l *v1alpha1.LodiaControlPlane) { l.Spec.Endpoint.LoadBalancer.Konnectivity.Host = "203.0.113.31" },

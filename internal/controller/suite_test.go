@@ -339,6 +339,7 @@ var everyOptionalField = map[string]func(*v1alpha1.LodiaControlPlaneTemplateReso
 	"with high availability": func(s *v1alpha1.LodiaControlPlaneTemplateResourceSpec) {
 		optionalFields(s)
 		s.HighAvailability = lodiav1alpha1.HighAvailability{FailureTolerance: "Node"}
+		s.Endpoint = lodiav1alpha1.Endpoint{LoadBalancer: &lodiav1alpha1.LoadBalancerEndpoint{ExternalTrafficPolicy: corev1.ServiceExternalTrafficPolicyLocal}}
 		s.APIServer.Replicas = 2
 	},
 	"without high availability": optionalFields,
