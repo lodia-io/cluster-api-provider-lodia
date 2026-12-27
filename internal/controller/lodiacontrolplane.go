@@ -440,6 +440,7 @@ func controlPlaneSpec(cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlan
 		return nil, err
 	}
 	delete(spec, "controlPlaneEndpoint")
+	dropEmpty(spec)
 	network := cluster.Spec.ClusterNetwork
 	spec["networking"], err = runtime.DefaultUnstructuredConverter.ToUnstructured(&lodiav1alpha1.Networking{
 		ServiceCIDRs:  cidrs(network.Services.CIDRBlocks),
@@ -447,6 +448,22 @@ func controlPlaneSpec(cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlan
 		ClusterDomain: lodiav1alpha1.Hostname(network.ServiceDomain),
 	})
 	return spec, err
+}
+
+// An apply that empties an object leaves null in its place, which the schema refuses:
+// https://github.com/kubernetes-sigs/structured-merge-diff/issues/305
+// An empty object says what an absent one does, but for a mode of the endpoint.
+func dropEmpty(fields map[string]any) {
+	for name, value := range fields {
+		object, ok := value.(map[string]any)
+		if !ok {
+			continue
+		}
+		dropEmpty(object)
+		if len(object) == 0 && name != "loadBalancer" && name != "nodePort" {
+			delete(fields, name)
+		}
+	}
 }
 
 // apply writes content to obj, as current left it, and returns what is stored.

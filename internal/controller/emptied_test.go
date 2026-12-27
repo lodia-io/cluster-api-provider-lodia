@@ -4,11 +4,13 @@
 package controller_test
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/google/go-cmp/cmp"
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
+	apiextensionsv1 "k8s.io/apiextensions-apiserver/pkg/apis/apiextensions/v1"
 	"k8s.io/apimachinery/pkg/api/resource"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -21,6 +23,7 @@ func objectsThatHoldSomething(s *v1alpha1.LodiaControlPlaneTemplateResourceSpec)
 		return &lodiav1alpha1.Resources{Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("1Gi")}}
 	}
 	optionalFields(s)
+	s.APIServer.CertSANs = nil
 	s.APIServer.Authentication = &lodiav1alpha1.Authentication{JWT: []lodiav1alpha1.JWTAuthenticator{{
 		Issuer:        lodiav1alpha1.Issuer{URL: "https://people.example.com", Audiences: []string{"kubernetes"}},
 		ClaimMappings: lodiav1alpha1.ClaimMappings{Username: lodiav1alpha1.PrefixedClaimOrExpression{Claim: "sub", Prefix: new("people:")}},
@@ -104,5 +107,50 @@ func TestAnObjectThatAnEditEmptiesLeavesTheControlPlane(t *testing.T) {
 				t.Errorf("ControlPlane spec (-want +got):\n%s\nReady: %+v", diff, condition(lcp, clusterv1.ReadyCondition))
 			}
 		})
+	}
+}
+
+func TestEveryObjectThatMayBeEmptyIsKnown(t *testing.T) {
+	want := []string{
+		"addons", "addons.konnectivity", "addons.kubeProxy.conntrack",
+		"apiServer", "apiServer.authentication", "apiServer.resources",
+		"controllerManager", "controllerManager.resources",
+		"endpoint.loadBalancer", "endpoint.loadBalancer.konnectivity", "endpoint.nodePort",
+		"maintenance", "maintenance.autoUpdate",
+		"placement",
+		"scheduler", "scheduler.resources",
+		"serviceAccount",
+	}
+
+	var got []string
+	var walk func(path string, object apiextensionsv1.JSONSchemaProps)
+	walk = func(path string, object apiextensionsv1.JSONSchemaProps) {
+		for name, field := range object.Properties {
+			if field.Type != "object" || field.AdditionalProperties != nil {
+				continue
+			}
+			fieldPath := path + name
+			walk(fieldPath+".", field)
+			hasDefault := false
+			for _, child := range field.Properties {
+				hasDefault = hasDefault || child.Default != nil
+			}
+			if len(field.Required) == 0 && field.MinProperties == nil && !hasDefault {
+				got = append(got, fieldPath)
+			}
+		}
+	}
+	all, err := lodiaCRDs()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, crd := range all {
+		if crd.Spec.Names.Kind == "ControlPlane" {
+			walk("", crd.Spec.Versions[0].Schema.OpenAPIV3Schema.Properties["spec"])
+		}
+	}
+	slices.Sort(got)
+	if diff := cmp.Diff(want, got); diff != "" {
+		t.Errorf("objects of a ControlPlane's spec that may be empty (-known +schema):\n%s\nThe provider drops an empty object: let dropEmpty keep a new one that means something, then name it here.", diff)
 	}
 }
