@@ -87,6 +87,18 @@ func TestAnObjectThatAnEditEmptiesLeavesTheControlPlane(t *testing.T) {
 				s.Maintenance.AutoUpdate = nil
 			},
 		},
+		"with nothing but empty ones in it": {
+			empty: func(s *v1alpha1.LodiaControlPlaneTemplateResourceSpec) {
+				s.ControllerManager = &lodiav1alpha1.Component{Resources: &lodiav1alpha1.Resources{}}
+				s.Scheduler = &lodiav1alpha1.Scheduler{Resources: &lodiav1alpha1.Resources{}}
+				s.Maintenance = &lodiav1alpha1.Maintenance{AutoUpdate: &lodiav1alpha1.AutoUpdate{}}
+			},
+			drop: func(s *lodiav1alpha1.ControlPlaneSpec) {
+				s.ControllerManager = nil
+				s.Scheduler = nil
+				s.Maintenance = nil
+			},
+		},
 	} {
 		t.Run(name, func(t *testing.T) {
 			cluster, lcp := create(t, namespace(t), "emptied", func(_ *clusterv1.Cluster, l *v1alpha1.LodiaControlPlane) {
