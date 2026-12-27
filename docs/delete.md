@@ -1,7 +1,7 @@
 # Delete a cluster
 
 There is no last snapshot.
-If you may want the cluster back, [take a `Backup`](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/guides/backup.md) first.
+If you may want the cluster back, [take a `Backup`](https://github.com/lodia-io/lodia/blob/bf08e22285b7320d9d592f6e8cd8a12528233a08/docs/guides/backup.md) first.
 
 What the cluster made in a cloud can stay behind: disks, load balancers and DNS records.
 A cluster that you [start from its `Backup`](move.md#start-from-a-backup) needs them.
@@ -17,7 +17,7 @@ Cluster API deletes the workers, and then the control plane.
 If a tool deletes the `LodiaControlPlane` at the same time, that may be refused: it goes with the `Cluster` all the same.
 Lodia deletes a `ControlPlane` only with a confirmation, and here the provider gives it.
 
-What becomes of etcd's volumes and of the snapshots in the bucket, [the `DatastoreClass` decides](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/guides/delete.md#what-happens-to-the-data).
+What becomes of etcd's volumes and of the snapshots in the bucket, [the `DatastoreClass` decides](https://github.com/lodia-io/lodia/blob/bf08e22285b7320d9d592f6e8cd8a12528233a08/docs/guides/delete.md#what-happens-to-the-data).
 To keep the snapshots of this one cluster, annotate Lodia's `ControlPlane` before you delete:
 
 ```sh
@@ -133,4 +133,4 @@ A field that you take out of your manifest or your ClusterClass later may stay i
 ## Deleting a namespace
 
 This deletes the clusters in it without any confirmation, and etcd's volumes with them.
-Lodia shows [how to guard it](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/guides/delete.md#delete-a-namespace).
+Lodia shows [how to guard it](https://github.com/lodia-io/lodia/blob/bf08e22285b7320d9d592f6e8cd8a12528233a08/docs/guides/delete.md#delete-a-namespace).
