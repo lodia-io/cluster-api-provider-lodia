@@ -12,7 +12,7 @@ require (
 	github.com/prometheus/common v0.70.1
 	github.com/spf13/pflag v1.1.0
 	go.lodia.io/cluster-api-provider-lodia/api v0.0.0-00010101000000-000000000000
-	go.lodia.io/lodia/api v0.1.0-alpha.9.0.20261227003610-bf08e22285b7
+	go.lodia.io/lodia/api v0.1.0-alpha.9.0.20261227103304-6f3e243f442a
 	golang.org/x/mod v0.42.0
 	k8s.io/api v0.37.3
 	k8s.io/apiextensions-apiserver v0.37.3
