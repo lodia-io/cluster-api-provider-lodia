@@ -51,7 +51,7 @@ It copies `Progressing` of Lodia's `ControlPlane`: true while a change is under 
 - If the change has stopped, it stays true with `Failed` or `MaintenanceFailed`, and the message says why.
 - If a change only waits, for its maintenance window or for the nodes, it is false, and the message says for what.
 - It is true also while a pod of the control plane is missing, as during a drain, though nothing changes.
-- With `Paused`, `Unsupported` or `TimeZoneUnsupported`, and while a step to the next minor version waits, it is false, and says nothing of another change that is under way.
+- With `Paused`, `Unsupported`, `TimeZoneUnsupported`, `WaitingForDatastore`, `WaitingForNodes` or `ControllerManagerHeld` it is false, and says nothing of another change that is under way.
 
 Cluster API shows it in `RollingOut` of the `Cluster`, together with that of the workers.
 

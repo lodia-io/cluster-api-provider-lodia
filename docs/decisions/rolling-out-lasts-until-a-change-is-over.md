@@ -26,7 +26,7 @@ Decided 2026-12-27.
 
 - While something rolls, each new message of `Progressing` is a write to the `LodiaControlPlane`, and one of Cluster API's to the `Cluster`.
 - **It is true also while a pod of the control plane is missing**, though nothing changes: Lodia counts only the pods that are available, and its reason and its message are the same for both.
-- **With `Paused`, `Unsupported` or `TimeZoneUnsupported`, and while a minor step waits, it is false also in the middle of a change.**
+- **With `Paused`, `Unsupported`, `TimeZoneUnsupported`, `WaitingForDatastore`, `WaitingForNodes` or `ControllerManagerHeld` it is false also in the middle of a change.**
   `Progressing` then says that alone, and `status.version` which version still runs.
 - If Lodia gets another reason for a change that has stopped, `report` needs it.
 
