@@ -4,7 +4,7 @@ Decided 2026-10-26.
 
 ## Decision
 
-- **Home:** `github.com/lodia-io/cluster-api-provider-lodia`, public, under Apache-2.0 and with the DCO, as [Lodia](https://github.com/lodia-io/lodia/blob/34851dfbc904c6627ff89f469aaf8c52ae8bc105/docs/decisions/project-home.md).
+- **Home:** `github.com/lodia-io/cluster-api-provider-lodia`, public, under Apache-2.0 and with the DCO, as [Lodia](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/decisions/project-home.md).
 - **Go modules:** the manager is `go.lodia.io/cluster-api-provider-lodia`.
   The API is a module of its own in `api/`, with the types in `v1alpha1` and the CRDs in `crds`.
 - **Both modules require the same versions** of Lodia's API and of Cluster API's.

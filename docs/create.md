@@ -28,7 +28,7 @@ spec:
     nodePort: {}
 ```
 
-Take a `version` that [your release of Lodia runs](https://github.com/lodia-io/lodia/blob/34851dfbc904c6627ff89f469aaf8c52ae8bc105/docs/reference/versions.md).
+Take a `version` that [your release of Lodia runs](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/reference/versions.md).
 The rest of `spec` is that of Lodia's `ControlPlane`, under the same names: see [Fields](reference/fields.md#the-spec).
 To let an infrastructure provider make the machines, add its object as `infrastructureRef`.
 That object needs [the address of the API](#write-the-address-into-the-infrastructures-object), too.
@@ -44,10 +44,10 @@ kubectl -n demo wait cluster/demo --for=condition=ControlPlaneInitialized --time
 
 If that takes longer, [the conditions](troubleshooting.md) say why.
 
-Then [ask Lodia for a kubeconfig](https://github.com/lodia-io/lodia/blob/34851dfbc904c6627ff89f469aaf8c52ae8bc105/docs/guides/access.md#a-kubeconfig-for-an-hour) for the cluster `demo` in the namespace `demo`, and install a network plugin.
+Then [ask Lodia for a kubeconfig](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/guides/access.md#a-kubeconfig-for-an-hour) for the cluster `demo` in the namespace `demo`, and install a network plugin.
 
 `clusterctl get kubeconfig` is not for people: it prints the one of Cluster API itself, which works only inside the management cluster.
-Something else that needs access from there, such as an autoscaler, gets [a credential of its own](https://github.com/lodia-io/lodia/blob/34851dfbc904c6627ff89f469aaf8c52ae8bc105/docs/guides/access.md#for-a-component).
+Something else that needs access from there, such as an autoscaler, gets [a credential of its own](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/guides/access.md#for-a-component).
 
 ## Decide before you create it
 
@@ -57,7 +57,7 @@ These cannot change later:
   It has at most 32 characters, only `a-z`, `0-9` and `-`, and starts with a letter.
 - **The network.**
   `services` and `pods` are both required and must not overlap, and each range is written with its first address: `10.96.0.0/16`, not `10.96.0.1/16`.
-- **[The kind of endpoint](https://github.com/lodia-io/lodia/blob/34851dfbc904c6627ff89f469aaf8c52ae8bc105/docs/install/endpoints.md)** and its names.
+- **[The kind of endpoint](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/install/endpoints.md)** and its names.
   Its port is Lodia's choice, and `clusterNetwork.apiServerPort` is ignored.
 - `datastoreClassName`, `highAvailability.failureTolerance` once it is set, `restoreFrom` but for its `release`, and a few fields of `apiServer`.
   These refuse the change with a message.
@@ -68,7 +68,7 @@ These cannot change later:
 Cluster API takes the address of the API into the `Cluster` only once.
 If the address changes after that, new nodes still get the old one.
 
-- Behind a load balancer, [name both addresses yourself](https://github.com/lodia-io/lodia/blob/34851dfbc904c6627ff89f469aaf8c52ae8bc105/docs/install/addresses.md), in `endpoint.loadBalancer.host` and `endpoint.loadBalancer.konnectivity.host`.
+- Behind a load balancer, [name both addresses yourself](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/install/addresses.md), in `endpoint.loadBalancer.host` and `endpoint.loadBalancer.konnectivity.host`.
 - `nodePort` gives the address of one node, and goes with that node.
   Use it only to try things out.
 
@@ -140,7 +140,7 @@ Their minor version has to be the control plane's, or Cluster API makes no machi
 ## Replace broken workers
 
 When the link to the control plane breaks, every node looks broken at once.
-Lodia [keeps them from being marked](https://github.com/lodia-io/lodia/blob/34851dfbc904c6627ff89f469aaf8c52ae8bc105/docs/concepts/silent-nodes.md), but that can be turned off, or come too late.
+Lodia [keeps them from being marked](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/concepts/silent-nodes.md), but that can be turned off, or come too late.
 A `MachineHealthCheck` without a limit would then replace every machine.
 Give it one below the share at which Lodia steps in, which is 60%:
 

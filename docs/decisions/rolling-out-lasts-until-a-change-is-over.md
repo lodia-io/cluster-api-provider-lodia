@@ -13,7 +13,7 @@ Decided 2026-12-27.
 - Cluster API [reads it into the `Cluster`](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/cluster/cluster_controller_status.go#L905-L925), which without it counts the workers alone, and says `NotRollingOut` while the control plane is upgraded.
 - A change that has stopped is not over: some parts may run the new version and others the old one, and somebody has to act.
   Cluster API shows [a scale-down that is blocked](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/docs/proposals/20240916-improve-status-in-CAPI-resources.md?plain=1#L1041-L1043) in the condition of the scale-down, too.
-- While a change waits, nothing rolls, and that may last for days: until a maintenance window opens, or until somebody upgrades the nodes.
+- While a change waits, it does not roll, and that may last for days: until a maintenance window opens, or until somebody upgrades the nodes.
 
 ## Rejected
 
@@ -26,7 +26,8 @@ Decided 2026-12-27.
 
 - While something rolls, each new message of `Progressing` is a write to the `LodiaControlPlane`, and one of Cluster API's to the `Cluster`.
 - **It is true also while a pod of the control plane is missing**, though nothing changes: Lodia counts only the pods that are available, and its reason and its message are the same for both.
-- **With `Paused`, `Unsupported` or `TimeZoneUnsupported` it is false also in the middle of a change:** `Progressing` then says that alone, and `status.version` which version still runs.
+- **With `Paused`, `Unsupported` or `TimeZoneUnsupported`, and while a minor step waits, it is false also in the middle of a change.**
+  `Progressing` then says that alone, and `status.version` which version still runs.
 - If Lodia gets another reason for a change that has stopped, `report` needs it.
 
 ## Code

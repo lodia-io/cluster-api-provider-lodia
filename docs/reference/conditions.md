@@ -7,7 +7,7 @@ kubectl -n demo get lodiacontrolplane demo -o jsonpath=\
 '{range .status.conditions[*]}{.type}{"\t"}{.status}{"\t"}{.reason}{"\t"}{.message}{"\n"}{end}'
 ```
 
-Most reasons are Lodia's, word for word: [its page](https://github.com/lodia-io/lodia/blob/34851dfbc904c6627ff89f469aaf8c52ae8bc105/docs/reference/conditions.md) says what each means and what to do.
+Most reasons are Lodia's, word for word: [its page](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/reference/conditions.md) says what each means and what to do.
 The tables below hold the others.
 
 While a `LodiaControlPlane` is being deleted, `Available`, `Ready` and `RollingOut` are false with the reason `Deleting`, and `Deleting` says the rest.
@@ -51,7 +51,7 @@ It copies `Progressing` of Lodia's `ControlPlane`: true while a change is under 
 - If the change has stopped, it stays true with `Failed` or `MaintenanceFailed`, and the message says why.
 - If a change only waits, for its maintenance window or for the nodes, it is false, and the message says for what.
 - It is true also while a pod of the control plane is missing, as during a drain, though nothing changes.
-- With `Paused`, `Unsupported` or `TimeZoneUnsupported` it is false, and says nothing of a change that is under way.
+- With `Paused`, `Unsupported` or `TimeZoneUnsupported`, and while a step to the next minor version waits, it is false, and says nothing of another change that is under way.
 
 Cluster API shows it in `RollingOut` of the `Cluster`, together with that of the workers.
 

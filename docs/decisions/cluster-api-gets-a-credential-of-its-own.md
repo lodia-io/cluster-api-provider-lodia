@@ -8,9 +8,9 @@ Decided 2026-12-18.
   Lodia answers with a token of a ServiceAccount in the cluster, `kube-system/lodia-cluster-api`, in a Secret.
   Its key `value` is copied to `<cluster>-kubeconfig`, and its key `ca.crt` to `<cluster>-ca`.
 - **It is made together with the `ControlPlane`.**
-  Lodia issues its token [as soon as the cluster gives access](https://github.com/lodia-io/lodia/blob/34851dfbc904c6627ff89f469aaf8c52ae8bc105/docs/decisions/a-credential-per-component.md).
+  Lodia issues its token [as soon as the cluster gives access](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/decisions/a-credential-per-component.md).
 - **Nobody else uses it.**
-  People ask Lodia with a `KubeconfigRequest`, and every other component gets [a `ComponentCredential` of its own](https://github.com/lodia-io/lodia/blob/34851dfbc904c6627ff89f469aaf8c52ae8bc105/docs/guides/access.md#for-a-component).
+  People ask Lodia with a `KubeconfigRequest`, and every other component gets [a `ComponentCredential` of its own](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/guides/access.md#for-a-component).
 
 ## Why
 
@@ -30,7 +30,7 @@ Decided 2026-12-18.
 - A cluster that starts from a `Backup` gets its token at the release.
   `controlPlaneInitialized` turns true then, and the workers come after it.
 - What Lodia writes into that Secret is copied at once, into both copies.
-  A new CA of the cluster, which only a person can put in, gets there [within ten minutes](https://github.com/lodia-io/lodia/blob/34851dfbc904c6627ff89f469aaf8c52ae8bc105/internal/controller/pki/componentcredential.go).
+  A new CA of the cluster, which only a person can put in, gets there [within ten minutes](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/internal/controller/pki/componentcredential.go).
 - While the provider is stopped, the cluster is paused, or its `LodiaControlPlane` waits to be deleted, the copies do not follow a renewal.
   Cluster API then keeps its access for six days, or for at least half of a shorter `service-account-max-token-expiration`.
 
