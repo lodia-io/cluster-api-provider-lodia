@@ -30,7 +30,7 @@ Through that socket Cluster API makes the workers, and whatever runs in this clu
 
 ## 2. Lodia
 
-Do [step 2 of Lodia's own first page](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/getting-started.md#2-lodia), the install and the `DatastoreClass`.
+Do [step 2 of Lodia's own first page](https://github.com/lodia-io/lodia/blob/6f3e243f442a5348d899576a4372ee6a0ff77f6e/docs/getting-started.md#2-lodia), the install and the `DatastoreClass`.
 
 ## 3. Cluster API and the provider
 
@@ -167,7 +167,7 @@ Three things are here only because the workers are containers:
 ## 5. A network plugin
 
 The worker is `Ready` once it has one.
-Get `demo.kubeconfig` by [step 4 of Lodia's page](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/getting-started.md#4-talk-to-it), then install the plugin that kind itself uses:
+Get `demo.kubeconfig` by [step 4 of Lodia's page](https://github.com/lodia-io/lodia/blob/6f3e243f442a5348d899576a4372ee6a0ff77f6e/docs/getting-started.md#4-talk-to-it), then install the plugin that kind itself uses:
 
 ```sh
 docker exec lodia-control-plane cat /kind/manifests/default-cni.yaml |

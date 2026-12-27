@@ -6,7 +6,7 @@ Decided 2026-12-25.
 
 - **An admission policy in the components refuses to delete the CRD `lodiacontrolplanes.controlplane.lodia.io`**, until it has the annotation `lodia.io/deletion-confirmed: "true"`.
   The refusal names the command that writes it.
-- Lodia guards the CRD of its `ControlPlane`s in the same way, and with the same annotation ([who-is-trusted](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/decisions/who-is-trusted.md)).
+- Lodia guards the CRD of its `ControlPlane`s in the same way, and with the same annotation ([who-is-trusted](https://github.com/lodia-io/lodia/blob/6f3e243f442a5348d899576a4372ee6a0ff77f6e/docs/decisions/who-is-trusted.md)).
 - The CRD of the templates has no guard, since no cluster ends with a template.
 
 ## Why

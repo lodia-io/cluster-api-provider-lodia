@@ -4,14 +4,14 @@ Decided 2026-10-26, and the rule on the minor version on 2026-12-26.
 
 ## Decision
 
-- Every rule is CEL in the CRD's schema, as [in Lodia](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/decisions/no-admission-webhooks.md).
+- Every rule is CEL in the CRD's schema, as [in Lodia](https://github.com/lodia-io/lodia/blob/6f3e243f442a5348d899576a4372ee6a0ff77f6e/docs/decisions/no-admission-webhooks.md).
 - The fields that go to Lodia have the types of `go.lodia.io/lodia/api`, so the rules on those types come along.
 - The rules that Lodia puts on its `spec` as a whole are repeated in the provider's CRD.
   A test fails when the two schemas differ.
 - **The rules that name `spec.networking` stay Lodia's alone.**
   Lodia's API server refuses the `ControlPlane`, and the provider reports [`Refused`](../reference/conditions.md#ready).
 - **An older minor version is refused by a rule of the provider's own once `status.version` shows the newer one.**
-  Until then [a step may be given up](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/decisions/upgrade-order.md), and only Lodia sees when it is too late for that, by the target in the `status` of its `ControlPlane`.
+  Until then [a step may be given up](https://github.com/lodia-io/lodia/blob/6f3e243f442a5348d899576a4372ee6a0ff77f6e/docs/decisions/upgrade-order.md), and only Lodia sees when it is too late for that, by the target in the `status` of its `ControlPlane`.
   The rule holds only for an edit of `spec.version`: where an older version stands already, every other write passes.
 - What no schema can see is a delete.
   Admission policies refuse that of [the CRD](the-crd-is-deleted-only-once-confirmed.md), and that of [a `LodiaControlPlane` while its `Cluster` lives](a-lodiacontrolplane-is-deleted-only-with-its-cluster.md).

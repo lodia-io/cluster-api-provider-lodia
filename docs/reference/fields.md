@@ -5,7 +5,7 @@ This page says where each one goes.
 
 ## The spec
 
-A `LodiaControlPlane` has the fields of [Lodia's `ControlPlane`](https://github.com/lodia-io/lodia/blob/v0.1.0-alpha.9/docs/reference/api.md), with the same rules and the same messages:
+A `LodiaControlPlane` has the fields of [Lodia's `ControlPlane`](https://github.com/lodia-io/lodia/blob/6f3e243f442a5348d899576a4372ee6a0ff77f6e/docs/reference/api.md), with the same rules and the same messages:
 
 | Field | What it sets |
 |---|---|
@@ -47,7 +47,9 @@ So the following is not refused when you apply it, but reported later as [`Refus
 - pod ranges that do not fit the size of a node's share, `node-cidr-mask-size`;
 - an address in `endpoint` or `apiServer.advertiseAddress` that lies inside a range, or is of another IP family;
 - an IPv6 service range without `apiServer.advertiseAddress`, unless the endpoint is `nodePort` or a load balancer with an IP address as `host`;
-- a JWT issuer that equals the cluster's default one.
+- a JWT issuer that equals the cluster's default one;
+- a zone in `addons.coreDNS.forwardZones` that is the `serviceDomain` or lies under it;
+- an upstream there that is the cluster's own DNS, the tenth address of the first service range.
 
 So is a `Cluster`'s name that Lodia does not take, and, while an upgrade runs, [an older minor version](../upgrade-kubernetes.md#if-it-stops) that it no longer goes back to.
 

@@ -342,6 +342,12 @@ var everyOptionalField = map[string]func(*v1alpha1.LodiaControlPlaneTemplateReso
 		s.APIServer.Replicas = 2
 	},
 	"without high availability": optionalFields,
+	"with forwarded zones": func(s *v1alpha1.LodiaControlPlaneTemplateResourceSpec) {
+		optionalFields(s)
+		s.Addons.CoreDNS = &lodiav1alpha1.CoreDNS{Enabled: new(true), Replicas: 3, ForwardZones: []lodiav1alpha1.ForwardZone{
+			{Zone: "corp.example", Upstreams: []lodiav1alpha1.DNSUpstream{"10.0.0.53", "[fd00::53]:5353"}},
+		}}
+	},
 	"with public discovery": func(s *v1alpha1.LodiaControlPlaneTemplateResourceSpec) {
 		optionalFields(s)
 		s.ServiceAccount = &lodiav1alpha1.ServiceAccount{Discovery: lodiav1alpha1.ServiceAccountDiscoveryPublic}
@@ -354,6 +360,17 @@ func optionalFields(s *v1alpha1.LodiaControlPlaneTemplateResourceSpec) {
 		{Level: "Metadata", Namespaces: []string{"", "kube-system"}},
 		{Level: "None", Verbs: []string{"get", "list"}, OmitManagedFields: new(false)},
 	}}}
+	s.APIServer.Admission = lodiav1alpha1.Admission{
+		EventRateLimit: lodiav1alpha1.EventRateLimit{Limits: []lodiav1alpha1.EventLimit{{Type: "Namespace", QPS: 500, Burst: 1000}}},
+		PodSecurity: lodiav1alpha1.PodSecurity{
+			Defaults: &lodiav1alpha1.PodSecurityDefaults{
+				Enforce: "baseline", EnforceVersion: "v1.38",
+				Audit: "restricted", AuditVersion: "latest",
+				Warn: "restricted", WarnVersion: "latest",
+			},
+			Exemptions: lodiav1alpha1.PodSecurityExemptions{Namespaces: []string{"kube-flannel"}},
+		},
+	}
 	s.ControllerManager = &lodiav1alpha1.Component{ExtraArgs: []lodiav1alpha1.Arg{{Name: "concurrent-deployment-syncs", Value: new(lodiav1alpha1.FlagValue("3"))}}}
 	s.Scheduler = &lodiav1alpha1.Scheduler{
 		ExtraArgs: []lodiav1alpha1.Arg{{Name: "leader-elect-lease-duration", Value: new(lodiav1alpha1.FlagValue("30s"))}},
