@@ -348,6 +348,10 @@ var everyOptionalField = map[string]func(*v1alpha1.LodiaControlPlaneTemplateReso
 			{Zone: "corp.example", Upstreams: []lodiav1alpha1.DNSUpstream{"10.0.0.53", "[fd00::53]:5353"}},
 		}}
 	},
+	"with a load balancer without settings": func(s *v1alpha1.LodiaControlPlaneTemplateResourceSpec) {
+		optionalFields(s)
+		s.Endpoint = lodiav1alpha1.Endpoint{LoadBalancer: &lodiav1alpha1.LoadBalancerEndpoint{}}
+	},
 	"with public discovery": func(s *v1alpha1.LodiaControlPlaneTemplateResourceSpec) {
 		optionalFields(s)
 		s.ServiceAccount = &lodiav1alpha1.ServiceAccount{Discovery: lodiav1alpha1.ServiceAccountDiscoveryPublic}

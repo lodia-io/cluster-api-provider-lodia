@@ -23,6 +23,10 @@ func objectsThatHoldSomething(s *v1alpha1.LodiaControlPlaneTemplateResourceSpec)
 		return &lodiav1alpha1.Resources{Limits: corev1.ResourceList{corev1.ResourceMemory: resource.MustParse("1Gi")}}
 	}
 	optionalFields(s)
+	s.Endpoint = lodiav1alpha1.Endpoint{LoadBalancer: &lodiav1alpha1.LoadBalancerEndpoint{
+		Host:         "api.example.com",
+		Konnectivity: &lodiav1alpha1.KonnectivityLoadBalancer{Annotations: map[string]string{"example.com/scheme": "internal"}},
+	}}
 	s.APIServer.CertSANs = nil
 	s.APIServer.Authentication = &lodiav1alpha1.Authentication{JWT: []lodiav1alpha1.JWTAuthenticator{{
 		Issuer:        lodiav1alpha1.Issuer{URL: "https://people.example.com", Audiences: []string{"kubernetes"}},
@@ -63,6 +67,7 @@ func TestAnObjectThatAnEditEmptiesLeavesTheControlPlane(t *testing.T) {
 		},
 		"within another": {
 			empty: func(s *v1alpha1.LodiaControlPlaneTemplateResourceSpec) {
+				s.Endpoint.LoadBalancer.Konnectivity = &lodiav1alpha1.KonnectivityLoadBalancer{}
 				s.APIServer.Authentication = &lodiav1alpha1.Authentication{}
 				s.APIServer.Resources = &lodiav1alpha1.Resources{}
 				s.ControllerManager.Resources = &lodiav1alpha1.Resources{}
@@ -72,6 +77,7 @@ func TestAnObjectThatAnEditEmptiesLeavesTheControlPlane(t *testing.T) {
 				s.Maintenance.AutoUpdate = &lodiav1alpha1.AutoUpdate{}
 			},
 			drop: func(s *lodiav1alpha1.ControlPlaneSpec) {
+				s.Endpoint.LoadBalancer.Konnectivity = nil
 				s.APIServer.Authentication = nil
 				s.APIServer.Resources = nil
 				s.ControllerManager.Resources = nil
@@ -126,10 +132,16 @@ func TestEveryObjectThatMayBeEmptyIsKnown(t *testing.T) {
 	var walk func(path string, object apiextensionsv1.JSONSchemaProps)
 	walk = func(path string, object apiextensionsv1.JSONSchemaProps) {
 		for name, field := range object.Properties {
-			if field.Type != "object" || field.AdditionalProperties != nil {
+			fieldPath := path + name
+			switch {
+			case field.XListType != nil && *field.XListType == "map":
+				fieldPath, field = fieldPath+"[]", *field.Items.Schema
+			case field.AdditionalProperties != nil:
+				fieldPath, field = fieldPath+".*", *field.AdditionalProperties.Schema
+			}
+			if field.Type != "object" {
 				continue
 			}
-			fieldPath := path + name
 			walk(fieldPath+".", field)
 			hasDefault := false
 			for _, child := range field.Properties {
