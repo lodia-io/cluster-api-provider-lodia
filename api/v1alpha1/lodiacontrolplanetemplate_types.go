@@ -97,6 +97,7 @@ type LodiaControlPlaneTemplateResourceSpec struct {
 	Addons *lodiav1alpha1.Addons `json:"addons,omitempty"`
 
 	// placement says where this control plane's pods run, but for etcd's, which follow the DatastoreClass's placement.
+	// They leave a lost node 10 seconds after Kubernetes has tainted it, unless a toleration here tolerates that taint, node.kubernetes.io/not-ready or node.kubernetes.io/unreachable.
 	// +optional
 	Placement *lodiav1alpha1.Placement `json:"placement,omitempty"`
 

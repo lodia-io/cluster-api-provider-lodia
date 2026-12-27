@@ -49,6 +49,7 @@ func TestAnInitializedControlPlaneIsNotRecreated(t *testing.T) {
 		t.Error(err)
 	}
 	available(t, lcp, metav1.ConditionFalse, v1alpha1.ControlPlaneNotFoundReason)
+	rollingOut(t, lcp, metav1.ConditionFalse, v1alpha1.ControlPlaneNotFoundReason)
 	kept := secretOf(cluster, secret.ClusterCA)
 	get(t, kept)
 	if !bytes.Equal(kept.Data[secret.TLSCrtDataName], issued.cert) {

@@ -18,7 +18,7 @@ CI runs all three on every pull request and on `main`, each in under 20 minutes.
 | | Each object has the owners and the finalizers that its kind wants, they come back when they are taken away, and after that nothing is written any more. |
 | | Deleting the `Cluster` leaves nothing behind, under the guards of Lodia and of the provider. The provider's refuse a delete of its CRD, and of the `LodiaControlPlane` while its `Cluster` lives. |
 | `e2e-upgrade` | `clusterctl upgrade apply` takes the last release to this tree's build. The new manager leads, the CRD and the `LodiaControlPlane` are guarded, and the cluster stays as it was: its objects, its `Machine`, and the times at which `Available` last changed. With `upgrade: false` in [`test/pin`](../pin/previous-release.yaml) it installs nothing and is skipped. |
-| `e2e-minor` | While Lodia takes a cluster from v1.36.4 to v1.37.0, Cluster API makes no worker of the new version. Afterwards that worker joins, and the old one is still there. |
+| `e2e-minor` | While Lodia takes a cluster from v1.36.4 to v1.37.0, Cluster API makes no worker of the new version, and `RollingOut` of the `Cluster` is true. Afterwards that worker joins, and the old one is still there. |
 
 Each step is named by what it proves: `grep 'Assess(' test/e2e/*_test.go` lists them.
 
@@ -165,6 +165,8 @@ In `e2e-minor`:
   Cluster API would hold back a new worker of the old version during the step and after it, so that would prove nothing.
 - **Each look reads the `Machine`s first, then the `LodiaControlPlane`, then the `ControlPlane`.**
   All three only move forward, so in this order a `Machine` that came too early cannot be excused by a version that came after it.
+- **`RollingOut` of the `Cluster` is read after the step, and has to have turned false after the last look at which Lodia was at work.**
+  A look during the step could come before it is true or after it.
 - **The MachineSet has to say once that the control plane is upgrading.**
   That no `Machine` comes would also be true of a MachineSet that does nothing.
   The text is Cluster API's, and may change with its version.

@@ -128,6 +128,26 @@ func TestAnObjectThatAnEditEmptiesLeavesTheControlPlane(t *testing.T) {
 	}
 }
 
+func TestALoadBalancerThatLosesItsLastSettingStays(t *testing.T) {
+	cluster, lcp := create(t, namespace(t), "bare", func(_ *clusterv1.Cluster, l *v1alpha1.LodiaControlPlane) {
+		l.Spec.Endpoint = lodiav1alpha1.Endpoint{LoadBalancer: &lodiav1alpha1.LoadBalancerEndpoint{ExternalTrafficPolicy: corev1.ServiceExternalTrafficPolicyLocal}}
+	})
+	r := direct(t, interceptor.Funcs{})
+	untilBlockMove(t, r, lcp)
+	passes(t, r, lcp)
+
+	bare := lodiav1alpha1.Endpoint{LoadBalancer: &lodiav1alpha1.LoadBalancerEndpoint{}}
+	updateSpec(t, lcp, func(l *v1alpha1.LodiaControlPlane) { l.Spec.Endpoint = bare })
+	passes(t, r, lcp)
+
+	cp := controlPlaneOf(cluster)
+	get(t, cp)
+	if diff := cmp.Diff(bare, cp.Spec.Endpoint); diff != "" {
+		get(t, lcp)
+		t.Errorf("ControlPlane endpoint (-want +got):\n%s\nReady: %+v", diff, condition(lcp, clusterv1.ReadyCondition))
+	}
+}
+
 func TestEveryObjectThatMayBeEmptyIsKnown(t *testing.T) {
 	want := []string{
 		"addons", "addons.konnectivity", "addons.kubeProxy.conntrack",

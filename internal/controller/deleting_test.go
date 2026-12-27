@@ -41,9 +41,9 @@ func deletingSays(t *testing.T, lcp *v1alpha1.LodiaControlPlane, status metav1.C
 	}
 }
 
-func readyAndAvailablePointToDeleting(t *testing.T, lcp *v1alpha1.LodiaControlPlane) {
+func theOtherConditionsPointToDeleting(t *testing.T, lcp *v1alpha1.LodiaControlPlane) {
 	t.Helper()
-	for _, conditionType := range []string{clusterv1.ReadyCondition, clusterv1.AvailableCondition} {
+	for _, conditionType := range []string{clusterv1.ReadyCondition, clusterv1.AvailableCondition, clusterv1.RollingOutCondition} {
 		if c := condition(lcp, conditionType); c == nil || c.Status != metav1.ConditionFalse || c.Reason != clusterv1.DeletingReason || c.Message != pointsToDeleting {
 			t.Errorf("%s is %+v, want False %s %q", conditionType, c, clusterv1.DeletingReason, pointsToDeleting)
 		}
@@ -101,14 +101,14 @@ func TestLodiasDeletionMessageIsCopiedWithItsAttributionAndFollowsIt(t *testing.
 	get(t, lcp)
 	deletingSays(t, lcp, metav1.ConditionTrue, v1alpha1.WaitingForControlPlaneDeletionReason,
 		"ControlPlane "+cp.Namespace+"/copied: DatastoreReady: deleting the snapshots under s3://bucket/prefix")
-	readyAndAvailablePointToDeleting(t, lcp)
+	theOtherConditionsPointToDeleting(t, lcp)
 
 	lodiaSaysReady(t, cp, cp.Generation, lodiav1alpha1.ReasonDeleting, "DatastoreReady: the store refused the delete: AccessDenied")
 	passes(t, r, lcp)
 	get(t, lcp)
 	deletingSays(t, lcp, metav1.ConditionTrue, v1alpha1.WaitingForControlPlaneDeletionReason,
 		"ControlPlane "+cp.Namespace+"/copied: DatastoreReady: the store refused the delete: AccessDenied")
-	readyAndAvailablePointToDeleting(t, lcp)
+	theOtherConditionsPointToDeleting(t, lcp)
 }
 
 func TestALongMessageOfLodiasArrivesWhole(t *testing.T) {
@@ -186,7 +186,7 @@ func TestAnotherFinalizerKeepsTheLodiaControlPlaneWhichSaysTheDeletionCompleted(
 		t.Errorf("finalizers %v, want %s alone", lcp.Finalizers, other)
 	}
 	deletingSays(t, lcp, metav1.ConditionTrue, clusterv1.DeletionCompletedReason, "Deletion completed")
-	readyAndAvailablePointToDeleting(t, lcp)
+	theOtherConditionsPointToDeleting(t, lcp)
 }
 
 func TestAnObjectThatIsNotBeingDeletedSaysSo(t *testing.T) {
@@ -194,7 +194,7 @@ func TestAnObjectThatIsNotBeingDeletedSaysSo(t *testing.T) {
 	deletingSays(t, lcp, metav1.ConditionFalse, clusterv1.NotDeletingReason, "")
 }
 
-func TestTheManagersPatchOwnsDeletingAndOverwritesAForeignValue(t *testing.T) {
+func TestTheManagersPatchOwnsItsConditionsAndOverwritesForeignValues(t *testing.T) {
 	cluster, lcp, _, _, _ := readyControlPlane(t, "owned")
 	startDeletingTheCluster(t, cluster)
 	if err := k8s.Delete(t.Context(), lcp); err != nil {
@@ -206,7 +206,9 @@ func TestTheManagersPatchOwnsDeletingAndOverwritesAForeignValue(t *testing.T) {
 			if err := k8s.Get(ctx, client.ObjectKeyFromObject(lcp), other); err != nil {
 				return err
 			}
-			conditions.Set(other, metav1.Condition{Type: clusterv1.DeletingCondition, Status: metav1.ConditionTrue, Reason: "Foreign", Message: "another writer"})
+			for _, conditionType := range []string{clusterv1.ReadyCondition, clusterv1.AvailableCondition, clusterv1.RollingOutCondition, clusterv1.DeletingCondition} {
+				conditions.Set(other, metav1.Condition{Type: conditionType, Status: metav1.ConditionTrue, Reason: "Foreign", Message: "another writer"})
+			}
 			if err := k8s.Status().Update(ctx, other); err != nil {
 				return err
 			}
@@ -215,12 +217,13 @@ func TestTheManagersPatchOwnsDeletingAndOverwritesAForeignValue(t *testing.T) {
 	})
 
 	if err := pass(t.Context(), foreign, lcp); err != nil {
-		t.Fatalf("the pass returned %v, want the foreign value overwritten", err)
+		t.Fatalf("the pass returned %v, want the foreign values overwritten", err)
 	}
 	get(t, lcp)
 	if err := deletingIs(lcp, v1alpha1.WaitingForControlPlaneDeletionReason, "waiting for ControlPlane"); err != nil {
 		t.Error(err)
 	}
+	theOtherConditionsPointToDeleting(t, lcp)
 }
 
 func TestTheLastPassOfADeletionWritesNoConditions(t *testing.T) {
@@ -321,7 +324,7 @@ func TestARefusedConfirmationIsNamedInDeletingAndReturned(t *testing.T) {
 				t.Errorf("finalizers %v", lcp.Finalizers)
 			}
 			deletingSays(t, lcp, metav1.ConditionTrue, v1alpha1.RefusedReason, "the API server refuses the deletion of ControlPlane confirmed: "+answer.Error())
-			readyAndAvailablePointToDeleting(t, lcp)
+			theOtherConditionsPointToDeleting(t, lcp)
 		})
 	}
 }
@@ -425,7 +428,7 @@ func TestAnotherFinalizerShowsTheDeletionCompletedWhereTheProviderLeavesTheContr
 				t.Errorf("finalizers %v, want %s alone", lcp.Finalizers, other)
 			}
 			deletingSays(t, lcp, metav1.ConditionTrue, clusterv1.DeletionCompletedReason, "Deletion completed")
-			readyAndAvailablePointToDeleting(t, lcp)
+			theOtherConditionsPointToDeleting(t, lcp)
 		})
 	}
 }

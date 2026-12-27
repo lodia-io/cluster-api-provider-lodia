@@ -5,7 +5,7 @@ This page says where each one goes.
 
 ## The spec
 
-A `LodiaControlPlane` has the fields of [Lodia's `ControlPlane`](https://github.com/lodia-io/lodia/blob/6f3e243f442a5348d899576a4372ee6a0ff77f6e/docs/reference/api.md), with the same rules and the same messages:
+A `LodiaControlPlane` has the fields of [Lodia's `ControlPlane`](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/reference/api.md), with the same rules and the same messages:
 
 | Field | What it sets |
 |---|---|
@@ -40,6 +40,7 @@ Only Lodia's API server can check what depends on these.
 So the following is not refused when you apply it, but reported later as [`Refused`](conditions.md#ready):
 
 - a missing range, a third one, or two of one IP family;
+- a service range and a pod range that overlap;
 - a first service range of fewer than 16 addresses, or an IPv6 service range larger than a /64;
 - a `serviceDomain` that is not a DNS name in lowercase;
 - a change of any of these, which you take back;

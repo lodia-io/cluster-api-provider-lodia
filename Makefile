@@ -6,7 +6,7 @@ E2E_DIR = $(CURDIR)/work/e2e/$(E2E_CLUSTER)
 LODIA_DIR = $(CURDIR)/work/lodia
 PIN_DIR = $(CURDIR)/work/pin
 RENDER = $(CURDIR)/work/default.yaml
-LODIA_COMMIT = 6f3e243f442a5348d899576a4372ee6a0ff77f6e
+LODIA_COMMIT = a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be
 REMOVE_WORKERS = docker ps --all --quiet --filter label=io.x-k8s.kind.cluster=$(E2E_CLUSTER)-w | xargs -r docker rm --force --volumes
 KUSTOMIZE = sigs.k8s.io/kustomize/kustomize/v5@v5.7.0
 KO = github.com/google/ko@v0.19.1
@@ -164,7 +164,7 @@ e2e-upgrade: E2E_TIMEOUT = 46m
 e2e-upgrade: E2E_RUN = -run '^TestTheProviderUpgradesFromThePreviousRelease$$'
 e2e-minor: E2E_CLUSTER = $(E2E_MINOR_CLUSTER)
 e2e-minor: E2E_TAGS = e2e,minor
-e2e-minor: E2E_TIMEOUT = 47m
+e2e-minor: E2E_TIMEOUT = 48m
 e2e-minor: E2E_RUN = -run '^TestAMinorStepHoldsNewWorkersUntilLodiaRunsIt$$'
 
 .PHONY: e2e e2e-upgrade e2e-minor

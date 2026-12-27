@@ -81,7 +81,7 @@ var (
 	secretKind       = corev1.SchemeGroupVersion.WithKind("Secret")
 )
 
-var ownedConditions = patch.WithOwnedConditions{Conditions: []string{clusterv1.ReadyCondition, clusterv1.AvailableCondition, clusterv1.DeletingCondition}}
+var ownedConditions = patch.WithOwnedConditions{Conditions: []string{clusterv1.ReadyCondition, clusterv1.AvailableCondition, clusterv1.RollingOutCondition, clusterv1.DeletingCondition}}
 
 // The Cluster's ControlPlaneAvailable mirrors Available, and must not change with each step of a deletion: only Deleting says the step.
 const deletingMessage = "the LodiaControlPlane is being deleted: its condition Deleting says what it waits for"
@@ -566,6 +566,18 @@ func report(cluster *clusterv1.Cluster, lcp *v1alpha1.LodiaControlPlane, u *unst
 		conditions.TargetConditionType(clusterv1.AvailableCondition), unreported(cp.Name, lodiav1alpha1.ConditionReachable)); err != nil {
 		return err
 	}
+	rollingOut, err := conditions.NewMirrorConditionFromUnstructured(u, lodiav1alpha1.ConditionProgressing,
+		conditions.TargetConditionType(clusterv1.RollingOutCondition), unreported(cp.Name, lodiav1alpha1.ConditionProgressing))
+	if err != nil {
+		return err
+	}
+	// Progressing is False also for a change that has stopped, and that one is not over.
+	if rollingOut.Reason == lodiav1alpha1.ReasonFailed || rollingOut.Reason == lodiav1alpha1.ReasonMaintenanceFailed {
+		rollingOut.Status = metav1.ConditionTrue
+	}
+	// From rest to such a stop and back Progressing stays False, so its transition time is not RollingOut's.
+	rollingOut.LastTransitionTime = metav1.Time{}
+	conditions.Set(lcp, *rollingOut)
 	ready := meta.FindStatusCondition(cp.Status.Conditions, lodiav1alpha1.ConditionReady)
 	if ready != nil && ready.ObservedGeneration == cp.Generation && ready.Status == metav1.ConditionFalse && !strings.HasPrefix(ready.Reason, awaited) {
 		return conditions.SetMirrorConditionFromUnstructured(u, lcp, lodiav1alpha1.ConditionReady)
@@ -629,7 +641,7 @@ func reportLost(lcp *v1alpha1.LodiaControlPlane, name string) {
 }
 
 func setDown(lcp *v1alpha1.LodiaControlPlane, reason, message string) {
-	for _, conditionType := range []string{clusterv1.ReadyCondition, clusterv1.AvailableCondition} {
+	for _, conditionType := range []string{clusterv1.ReadyCondition, clusterv1.AvailableCondition, clusterv1.RollingOutCondition} {
 		conditions.Set(lcp, metav1.Condition{Type: conditionType, Status: metav1.ConditionFalse, Reason: reason, Message: message})
 	}
 }

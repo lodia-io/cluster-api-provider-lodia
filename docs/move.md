@@ -10,7 +10,7 @@ Never remove that annotation to get a move through: it would fail halfway.
 The control plane would stay in the old management cluster, the `Machine`s would be in the new one alone, and the provider there would refuse the copy.
 
 A `Backup` does not take a cluster there either: `restoreFrom` names one in the same namespace.
-A cluster that moves is [on Lodia's roadmap](https://github.com/lodia-io/lodia/blob/6f3e243f442a5348d899576a4372ee6a0ff77f6e/docs/roadmap.md).
+A cluster that moves is [on Lodia's roadmap](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/roadmap.md).
 
 ## After a move that was refused
 
@@ -31,7 +31,7 @@ One hosted cluster in it therefore holds back all the others, too.
 
 A copy of a `LodiaControlPlane` comes from `clusterctl move --from-directory`, or from a backup of Cluster API's objects.
 The provider builds nothing for it, or it would put an empty cluster in place of yours.
-`Ready` and `Available` then say `CopyOfAnotherObject`.
+`Ready` then says `CopyOfAnotherObject`.
 
 It knows a copy by the annotation `controlplane.lodia.io/uid`, which holds the UID of the first object.
 
@@ -62,7 +62,7 @@ Delete the `Cluster` and create it anew, [from a `Backup`](#start-from-a-backup)
 
 ## Start from a Backup
 
-Follow [Lodia's guide](https://github.com/lodia-io/lodia/blob/6f3e243f442a5348d899576a4372ee6a0ff77f6e/docs/guides/replace.md), with two differences:
+Follow [Lodia's guide](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/guides/replace.md), with two differences:
 
 - Make and delete clusters by their `Cluster`, and name the `Backup` in the new `LodiaControlPlane`:
 
