@@ -19,7 +19,7 @@ import (
 )
 
 type minorBoundSet struct {
-	Apply, Initialized, Kindnet, Running, Ready, Available, Stepped, NextRunning, NextReady, Kept, Deleted time.Duration
+	Apply, Initialized, Kindnet, Running, Ready, Available, Stepped, RolledOut, NextRunning, NextReady, Kept, Deleted time.Duration
 }
 
 var minorBounds = minorBoundSet{
@@ -30,6 +30,7 @@ var minorBounds = minorBoundSet{
 	Ready:       3 * time.Minute,
 	Available:   time.Minute,
 	Stepped:     5 * time.Minute,
+	RolledOut:   time.Minute,
 	NextRunning: 3 * time.Minute,
 	NextReady:   3 * time.Minute,
 	Kept:        time.Minute,
@@ -130,6 +131,12 @@ func TestAMinorStepHoldsNewWorkersUntilLodiaRunsIt(t *testing.T) {
 			}
 			t.Logf("the MachineSet of %s held its Machine: %s", step.deployment, step.held)
 			t.Logf("the Ready of the LodiaControlPlane read %v", step.readyHistory)
+			return ctx
+		}).
+		Assess("the RollingOut of the Cluster was True until Lodia was done", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+			until(ctx, t, minorBounds.RolledOut, "the Cluster quotes the LodiaControlPlane in a RollingOut that turned False after the last look at which Lodia was at work", func(ctx context.Context) error {
+				return step.requireRolledOut(ctx, k8s)
+			})
 			return ctx
 		}).
 		Assess("the Machine of md-1 is Running with a nodeRef", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {

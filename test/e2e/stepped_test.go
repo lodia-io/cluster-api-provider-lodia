@@ -16,6 +16,7 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 
 	lodiav1alpha1 "go.lodia.io/lodia/api/v1alpha1"
 	corev1 "k8s.io/api/core/v1"
@@ -162,6 +163,7 @@ type minorStep struct {
 	violation     error
 	readyHistory  []string
 	lastReadyRead string
+	unfinished    time.Time
 }
 
 func newMinorStep(key client.ObjectKey, to string) *minorStep {
@@ -169,6 +171,7 @@ func newMinorStep(key client.ObjectKey, to string) *minorStep {
 }
 
 func (s *minorStep) poll(ctx context.Context, k8s client.Reader) error {
+	looked := time.Now()
 	machines, err := machinesOf(ctx, k8s, s.key, s.deployment)
 	if err != nil {
 		return err
@@ -210,6 +213,7 @@ func (s *minorStep) poll(ctx context.Context, k8s client.Reader) error {
 	if held := heldByTheUpgrade(sets.Items, s.key.Name); held != "" {
 		s.held = held
 	}
+	s.unfinished = looked
 	return fmt.Errorf("the LodiaControlPlane reports %q, not %s yet; Lodia's ControlPlane is behind in %s, and %s", copied, s.to, strings.Join(behind, ", "), progressingOf(cp))
 }
 
@@ -219,6 +223,19 @@ func (s *minorStep) verdict() error {
 		return s.violation
 	case s.held == "":
 		return fmt.Errorf("the ScalingUp of the MachineSet of %s never said %q while the control plane was upgrading, so nothing shows that Cluster API held its Machine", s.deployment, holdOf(s.key.Name))
+	}
+	return nil
+}
+
+// A transition time has whole seconds.
+func (s *minorStep) requireRolledOut(ctx context.Context, k8s client.Reader) error {
+	cluster := &clusterv1.Cluster{}
+	if err := k8s.Get(ctx, s.key, cluster); err != nil {
+		return err
+	}
+	c := meta.FindStatusCondition(cluster.Status.Conditions, clusterv1.ClusterRollingOutCondition)
+	if c == nil || c.Status != metav1.ConditionFalse || !strings.Contains(c.Message, "LodiaControlPlane "+s.key.Name+": ") || c.LastTransitionTime.Time.Before(s.unfinished.Truncate(time.Second)) {
+		return fmt.Errorf("the RollingOut of the Cluster is %+v, want it False with what the LodiaControlPlane says, and not since before %s, when Lodia was still at work", c, s.unfinished)
 	}
 	return nil
 }
@@ -759,6 +776,63 @@ func TestTheReadyOfTheControlPlaneIsLoggedAsItChangesAndNeverAsserted(t *testing
 	}
 	if want := []string{"Unknown (LatestGenerationNotObserved)", "True (Ready)"}; !slices.Equal(step.readyHistory, want) {
 		t.Errorf("the Ready history is %q, want %q", step.readyHistory, want)
+	}
+}
+
+func TestTheClusterHasToHaveRolledOutUntilTheLastPollThatFoundLodiaAtWork(t *testing.T) {
+	const quoted = "* LodiaControlPlane w: no upgrade is running"
+	unfinished := time.Date(2026, time.December, 27, 12, 0, 10, 700_000_000, time.UTC)
+	for _, c := range []struct {
+		name    string
+		status  metav1.ConditionStatus
+		message string
+		since   time.Time
+		want    string
+	}{
+		{"it ended after that poll", metav1.ConditionFalse, quoted, unfinished.Add(time.Second), ""},
+		{"it ended in the second of that poll", metav1.ConditionFalse, quoted, unfinished.Truncate(time.Second), ""},
+		{"it had ended before", metav1.ConditionFalse, quoted, unfinished.Truncate(time.Second).Add(-time.Second), "want it False"},
+		{"it goes on", metav1.ConditionTrue, quoted, unfinished.Add(time.Second), "want it False"},
+		{"the workers alone are counted", metav1.ConditionFalse, "", unfinished.Add(time.Second), "want it False"},
+		{"nothing is reported", "", "", time.Time{}, "is nil"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			cluster := &clusterv1.Cluster{ObjectMeta: metav1.ObjectMeta{Namespace: scaleKey.Namespace, Name: scaleKey.Name}}
+			if c.status != "" {
+				cluster.Status.Conditions = []metav1.Condition{{Type: clusterv1.ClusterRollingOutCondition, Status: c.status, Message: c.message, LastTransitionTime: metav1.NewTime(c.since)}}
+			}
+			step := newMinorStep(scaleKey, newestKubernetes)
+			step.unfinished = unfinished
+			requireFailure(t, step.requireRolledOut(t.Context(), managementOf(cluster)), c.want)
+		})
+	}
+	requireFailure(t, newMinorStep(scaleKey, newestKubernetes).requireRolledOut(t.Context(), managementOf()), "not found")
+}
+
+func TestAPollIsRememberedByItsStartWhileLodiaIsAtWork(t *testing.T) {
+	s := inAWorld(timeline{never, 5, 4, 1, never})
+	var firstRead time.Time
+	world := s.world
+	s.world = func(read int) minorWorld {
+		if read == 1 {
+			firstRead = time.Now()
+		}
+		return world(read)
+	}
+	step := newMinorStep(scaleKey, newestKubernetes)
+	before := time.Now()
+	if err := step.poll(t.Context(), s); err == nil {
+		t.Fatal("the first poll ended the step")
+	}
+	first := step.unfinished
+	if first.Before(before) || first.After(firstRead) {
+		t.Errorf("the poll is remembered at %s, want a time from %s, when it was called, to %s, when it first read", first, before, firstRead)
+	}
+	if err := step.poll(t.Context(), s); err != nil {
+		t.Fatal(err)
+	}
+	if !step.unfinished.Equal(first) {
+		t.Error("the poll that found Lodia done is remembered, too")
 	}
 }
 

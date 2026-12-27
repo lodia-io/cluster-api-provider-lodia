@@ -164,7 +164,7 @@ e2e-upgrade: E2E_TIMEOUT = 46m
 e2e-upgrade: E2E_RUN = -run '^TestTheProviderUpgradesFromThePreviousRelease$$'
 e2e-minor: E2E_CLUSTER = $(E2E_MINOR_CLUSTER)
 e2e-minor: E2E_TAGS = e2e,minor
-e2e-minor: E2E_TIMEOUT = 47m
+e2e-minor: E2E_TIMEOUT = 48m
 e2e-minor: E2E_RUN = -run '^TestAMinorStepHoldsNewWorkersUntilLodiaRunsIt$$'
 
 .PHONY: e2e e2e-upgrade e2e-minor

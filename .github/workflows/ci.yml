@@ -59,7 +59,7 @@ jobs:
           - target: e2e-upgrade
             timeout: 56
           - target: e2e-minor
-            timeout: 57
+            timeout: 58
     steps:
       - name: Free the runner's disk
         run: |
