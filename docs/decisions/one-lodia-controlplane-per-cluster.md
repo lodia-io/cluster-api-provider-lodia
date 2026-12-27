@@ -5,7 +5,8 @@ Decided 2026-10-26.
 ## Decision
 
 - **Each `LodiaControlPlane` owns exactly one `ControlPlane` of Lodia's**, in the same namespace and with the name of the `Cluster`.
-- Its spec goes there as it is, field by field under the same names.
+- Its spec goes there field by field, under the same names.
+  An empty object is left out, unless it is a mode of `endpoint`: an apply that empties one [leaves `null`](https://github.com/kubernetes-sigs/structured-merge-diff/issues/305), which the schema refuses.
   Only the network [comes from the `Cluster`](../reference/fields.md#the-network), and `controlPlaneEndpoint` goes the other way.
 - **The provider makes no Machines**, and `status.externalManagedControlPlane` is always `true`.
 - It never writes to the `Cluster` or to the infrastructure's object.
@@ -16,7 +17,7 @@ Decided 2026-10-26.
 - An owner has to be [in the namespace of what it owns](https://kubernetes.io/docs/concepts/overview/working-with-objects/owners-dependents/#owner-references-in-object-specifications).
 - `externalManagedControlPlane` is what Cluster API reads before it deletes a worker.
   Without it the worker is neither drained nor is its Node deleted ([machine_controller.go](https://github.com/kubernetes-sigs/cluster-api/blob/v1.15.0/core/reconcilers/machine/machine_controller.go#L834-L884)), and nothing says so.
-- The spec is converted as a whole, so a new field of Lodia's needs no code here.
+- The spec is converted as a whole, so a new field of Lodia's needs no code here, unless it is an object that says something while it is empty.
 - `LodiaControlPlaneTemplate` leaves out what the `Cluster` or the provider sets, and `restoreFrom`, which belongs to one cluster.
 
 ## Rejected
@@ -36,5 +37,5 @@ Decided 2026-10-26.
 
 ## Code
 
-- `internal/controller/lodiacontrolplane.go` — `controlPlaneSpec` and `reconcileNormal`, held by `contract_test.go`.
+- `internal/controller/lodiacontrolplane.go` — `controlPlaneSpec` and `reconcileNormal`, held by `contract_test.go` and `emptied_test.go`.
 - `api/v1alpha1/crd_test.go` — the spec is Lodia's but for the network and the pause, and the template's is the spec's.
