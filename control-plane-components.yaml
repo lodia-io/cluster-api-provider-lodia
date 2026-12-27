@@ -1508,6 +1508,15 @@ spec:
                             - message: a key must be a qualified name in any case,
                                 as the key of an annotation is
                               rule: self.all(k, !format.qualifiedName().validate(k.lowerAscii()).hasValue())
+                        externalTrafficPolicy:
+                          description: |-
+                            externalTrafficPolicy is that of the API server's Service alone, Cluster by default.
+                            Local keeps the caller's address, which the audit log then names, where the load balancer passes it on.
+                            Under it only nodes with an API server take connections, so set highAvailability, and a load balancer that checks the nodes.
+                          enum:
+                            - Cluster
+                            - Local
+                          type: string
                         host:
                           description: |-
                             host is the address this tenant is reached at, which the platform owns and points at its load balancer: an IP address the load balancer itself reports, or a DNS name.
@@ -1583,6 +1592,7 @@ spec:
                           type: array
                           x-kubernetes-list-type: set
                       type: object
+                      x-kubernetes-map-type: atomic
                     nodePort:
                       description: nodePort creates two Services of type NodePort,
                         reached at the address of one node of the management cluster;
@@ -1595,7 +1605,8 @@ spec:
                       rule: '[has(self.gateway), has(self.loadBalancer), has(self.nodePort)].filter(x,
                         x).size() == 1'
                     - message: endpoint is immutable in v1alpha1 but for loadBalancer.annotations,
-                        loadBalancer.loadBalancerSourceRanges and loadBalancer.konnectivity.annotations
+                        loadBalancer.loadBalancerSourceRanges, loadBalancer.externalTrafficPolicy
+                        and loadBalancer.konnectivity.annotations
                       rule: '[has(self.gateway), has(self.loadBalancer), has(self.nodePort)]
                         == [has(oldSelf.gateway), has(oldSelf.loadBalancer), has(oldSelf.nodePort)]
                         && (!has(self.gateway) || self.gateway == oldSelf.gateway)
@@ -1686,8 +1697,9 @@ spec:
                           rule: self.begin != self.end
                   type: object
                 placement:
-                  description: placement says where this control plane's pods run,
-                    but for etcd's, which follow the DatastoreClass's placement.
+                  description: |-
+                    placement says where this control plane's pods run, but for etcd's, which follow the DatastoreClass's placement.
+                    They leave a lost node 10 seconds after Kubernetes has tainted it, unless a toleration here tolerates that taint, node.kubernetes.io/not-ready or node.kubernetes.io/unreachable.
                   properties:
                     nodeSelector:
                       additionalProperties:
@@ -2158,10 +2170,11 @@ spec:
               properties:
                 conditions:
                   description: |-
-                    conditions are Available, Ready, Deleting and Paused.
+                    conditions are Available, Ready, RollingOut, Deleting and Paused.
                     Available is Lodia's Reachable: the API server answers, konnectivity too, and behind a Gateway the tunnel.
                     Ready is Lodia's Ready, what stops the provider, a wrong endpoint in the Cluster, or what Lodia's Progressing wants the owner to fix.
-                    During a deletion, Available and Ready are False, and Deleting says what it waits for.
+                    RollingOut is Lodia's Progressing, and True also while a change has stopped: the message says why.
+                    During a deletion these three are False, and Deleting says what it waits for.
                   items:
                     description: Condition contains details for one aspect of the
                       current state of this API Resource.
@@ -3874,6 +3887,15 @@ spec:
                                     - message: a key must be a qualified name in any
                                         case, as the key of an annotation is
                                       rule: self.all(k, !format.qualifiedName().validate(k.lowerAscii()).hasValue())
+                                externalTrafficPolicy:
+                                  description: |-
+                                    externalTrafficPolicy is that of the API server's Service alone, Cluster by default.
+                                    Local keeps the caller's address, which the audit log then names, where the load balancer passes it on.
+                                    Under it only nodes with an API server take connections, so set highAvailability, and a load balancer that checks the nodes.
+                                  enum:
+                                    - Cluster
+                                    - Local
+                                  type: string
                                 host:
                                   description: |-
                                     host is the address this tenant is reached at, which the platform owns and points at its load balancer: an IP address the load balancer itself reports, or a DNS name.
@@ -3951,6 +3973,7 @@ spec:
                                   type: array
                                   x-kubernetes-list-type: set
                               type: object
+                              x-kubernetes-map-type: atomic
                             nodePort:
                               description: nodePort creates two Services of type NodePort,
                                 reached at the address of one node of the management
@@ -3964,7 +3987,8 @@ spec:
                               rule: '[has(self.gateway), has(self.loadBalancer), has(self.nodePort)].filter(x,
                                 x).size() == 1'
                             - message: endpoint is immutable in v1alpha1 but for loadBalancer.annotations,
-                                loadBalancer.loadBalancerSourceRanges and loadBalancer.konnectivity.annotations
+                                loadBalancer.loadBalancerSourceRanges, loadBalancer.externalTrafficPolicy
+                                and loadBalancer.konnectivity.annotations
                               rule: '[has(self.gateway), has(self.loadBalancer), has(self.nodePort)]
                                 == [has(oldSelf.gateway), has(oldSelf.loadBalancer),
                                 has(oldSelf.nodePort)] && (!has(self.gateway) || self.gateway
@@ -4058,9 +4082,9 @@ spec:
                                   rule: self.begin != self.end
                           type: object
                         placement:
-                          description: placement says where this control plane's pods
-                            run, but for etcd's, which follow the DatastoreClass's
-                            placement.
+                          description: |-
+                            placement says where this control plane's pods run, but for etcd's, which follow the DatastoreClass's placement.
+                            They leave a lost node 10 seconds after Kubernetes has tainted it, unless a toleration here tolerates that taint, node.kubernetes.io/not-ready or node.kubernetes.io/unreachable.
                           properties:
                             nodeSelector:
                               additionalProperties:
@@ -4754,7 +4778,7 @@ spec:
             - --leader-elect
             - --diagnostics-address=${CAPI_DIAGNOSTICS_ADDRESS:=:8443}
             - --insecure-diagnostics=${CAPI_INSECURE_DIAGNOSTICS:=false}
-          image: ghcr.io/lodia-io/cluster-api-provider-lodia:v0.0.0-20261227132756-105903ad8a1e@sha256:4ac65275fcefe64ed7a4f37509142d4f74480d5e135d89c9d7275690957fbb40
+          image: ghcr.io/lodia-io/cluster-api-provider-lodia:v0.0.0-20261227154946-48e6bae7befe@sha256:497d750139d075aff811ddee710964d1e6bd0cfc2b6b02669dc90eb7ee84b358
           livenessProbe:
             httpGet:
               path: /healthz
