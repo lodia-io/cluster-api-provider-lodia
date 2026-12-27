@@ -344,7 +344,7 @@ var everyOptionalField = map[string]func(*v1alpha1.LodiaControlPlaneTemplateReso
 	"without high availability": optionalFields,
 	"with forwarded zones": func(s *v1alpha1.LodiaControlPlaneTemplateResourceSpec) {
 		optionalFields(s)
-		s.Addons.CoreDNS = &lodiav1alpha1.CoreDNS{ForwardZones: []lodiav1alpha1.ForwardZone{
+		s.Addons.CoreDNS = &lodiav1alpha1.CoreDNS{Enabled: new(true), Replicas: 3, ForwardZones: []lodiav1alpha1.ForwardZone{
 			{Zone: "corp.example", Upstreams: []lodiav1alpha1.DNSUpstream{"10.0.0.53", "[fd00::53]:5353"}},
 		}}
 	},
