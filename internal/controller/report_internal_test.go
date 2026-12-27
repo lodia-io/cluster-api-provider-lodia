@@ -470,9 +470,9 @@ func TestTheControlPlaneStatusIsReportedToTheLodiaControlPlane(t *testing.T) {
 func rollingOutOver(t *testing.T, lcp *v1alpha1.LodiaControlPlane, progressing ...metav1.Condition) *metav1.Condition {
 	t.Helper()
 	content, err := runtime.DefaultUnstructuredConverter.ToUnstructured(&lodiav1alpha1.ControlPlane{
-		ObjectMeta: metav1.ObjectMeta{Name: "cp"},
+		ObjectMeta: metav1.ObjectMeta{Name: "cp", Generation: 2},
 		Status: lodiav1alpha1.ControlPlaneStatus{Conditions: append(progressing, metav1.Condition{
-			Type: lodiav1alpha1.ConditionReady, Status: metav1.ConditionFalse, Reason: lodiav1alpha1.ReasonSchedulerNotLeading,
+			Type: lodiav1alpha1.ConditionReady, Status: metav1.ConditionFalse, Reason: lodiav1alpha1.ReasonSchedulerNotLeading, ObservedGeneration: 2,
 		})},
 	})
 	if err != nil {
@@ -518,7 +518,7 @@ func TestRollingOutSaysWhatProgressingSaysAndIsTrueForAChangeThatStopped(t *test
 		{lodiav1alpha1.ReasonDeleting, metav1.ConditionFalse, metav1.ConditionFalse},
 	} {
 		t.Run(c.reason, func(t *testing.T) {
-			got := rollingOutOver(t, &v1alpha1.LodiaControlPlane{}, metav1.Condition{Type: lodiav1alpha1.ConditionProgressing, Status: c.status, Reason: c.reason, Message: message})
+			got := rollingOutOver(t, &v1alpha1.LodiaControlPlane{}, metav1.Condition{Type: lodiav1alpha1.ConditionProgressing, Status: c.status, Reason: c.reason, Message: message, ObservedGeneration: 1})
 			if diff := cmp.Diff(verdict{c.want, c.reason, message}, verdict{got.Status, got.Reason, got.Message}); diff != "" {
 				t.Errorf("RollingOut (-want +got):\n%s", diff)
 			}
@@ -545,7 +545,7 @@ func TestRollingOutTurnsWithTheChangeWhereProgressingStaysFalse(t *testing.T) {
 		t.Run(c.name, func(t *testing.T) {
 			lcp := &v1alpha1.LodiaControlPlane{}
 			conditions.Set(lcp, metav1.Condition{Type: clusterv1.RollingOutCondition, Status: c.was, Reason: "Before", LastTransitionTime: lastYear})
-			got := rollingOutOver(t, lcp, metav1.Condition{Type: lodiav1alpha1.ConditionProgressing, Status: metav1.ConditionFalse, Reason: c.reason, LastTransitionTime: lastYear})
+			got := rollingOutOver(t, lcp, metav1.Condition{Type: lodiav1alpha1.ConditionProgressing, Status: metav1.ConditionFalse, Reason: c.reason, ObservedGeneration: 1, LastTransitionTime: lastYear})
 			if got.Status != c.turned || time.Since(got.LastTransitionTime.Time) > time.Hour {
 				t.Errorf("RollingOut is %s since %s, want %s since now", got.Status, got.LastTransitionTime, c.turned)
 			}
