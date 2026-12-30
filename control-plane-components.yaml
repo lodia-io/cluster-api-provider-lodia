@@ -4778,7 +4778,7 @@ spec:
             - --leader-elect
             - --diagnostics-address=${CAPI_DIAGNOSTICS_ADDRESS:=:8443}
             - --insecure-diagnostics=${CAPI_INSECURE_DIAGNOSTICS:=false}
-          image: ghcr.io/lodia-io/cluster-api-provider-lodia:v0.0.0-20261227154946-48e6bae7befe@sha256:497d750139d075aff811ddee710964d1e6bd0cfc2b6b02669dc90eb7ee84b358
+          image: ghcr.io/lodia-io/cluster-api-provider-lodia:v0.0.0-20261230165646-c57ce34fc880@sha256:8cf51e4d363a2806b0aca780e94a3de132c0773b7e6e583bee4f25d7ea965916
           livenessProbe:
             httpGet:
               path: /healthz
