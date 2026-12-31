@@ -135,6 +135,7 @@ var jobs = []struct{ name, tags string }{
 	{"e2e", "e2e"},
 	{"e2e-upgrade", "e2e,upgrade"},
 	{"e2e-minor", "e2e,minor"},
+	{"e2e-rotation", "e2e,rotation"},
 }
 
 func targetRecipe(t *testing.T, target string) string {

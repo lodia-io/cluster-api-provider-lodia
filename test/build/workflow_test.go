@@ -108,9 +108,11 @@ func TestAVerifyJobThatDoesNotRunMakeVerifyWithAVersionSetupEnvtestRejectsAfterM
 	}
 }
 
-func readCI(t *testing.T) []byte {
+var testWorkflows = []string{"ci.yml", "nightly-rotation.yml"}
+
+func readWorkflow(t *testing.T, name string) []byte {
 	t.Helper()
-	workflow, err := os.ReadFile(filepath.Join(root, ".github", "workflows", "ci.yml"))
+	workflow, err := os.ReadFile(filepath.Join(root, ".github", "workflows", name))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -129,25 +131,27 @@ func requireEveryJobToEndAtATimeout(workflow []byte) error {
 	var errs []error
 	for _, id := range slices.Sorted(maps.Keys(ci.Jobs)) {
 		if ci.Jobs[id].TimeoutMinutes == nil {
-			errs = append(errs, fmt.Errorf("the %s job of ci.yml has no timeout-minutes: a step that hangs would hold the runner until GitHub's own limit", id))
+			errs = append(errs, fmt.Errorf("the %s job has no timeout-minutes: a step that hangs would hold the runner until GitHub's own limit", id))
 		}
 	}
 	return errors.Join(errs...)
 }
 
-func TestEveryJobOfCIEndsAtATimeout(t *testing.T) {
-	if err := requireEveryJobToEndAtATimeout(readCI(t)); err != nil {
-		t.Fatal(err)
+func TestEveryJobOfTheWorkflowsThatRunTheTestsEndsAtATimeout(t *testing.T) {
+	for _, name := range testWorkflows {
+		if err := requireEveryJobToEndAtATimeout(readWorkflow(t, name)); err != nil {
+			t.Errorf("%s: %v", name, err)
+		}
 	}
 }
 
-func TestAJobOfCIWithoutATimeoutIsRefused(t *testing.T) {
+func TestAJobWithoutATimeoutIsRefused(t *testing.T) {
 	cases := []struct {
 		name, workflow, want string
 	}{
 		{"a timeout on every job", "jobs:\n  verify:\n    timeout-minutes: 30\n  e2e:\n    timeout-minutes: ${{ matrix.timeout }}\n", ""},
-		{"no timeout on the first job", "jobs:\n  verify:\n    runs-on: x\n  e2e:\n    timeout-minutes: 74\n", "the verify job of ci.yml has no timeout-minutes"},
-		{"no timeout on the second job", "jobs:\n  verify:\n    timeout-minutes: 30\n  e2e:\n    runs-on: x\n", "the e2e job of ci.yml has no timeout-minutes"},
+		{"no timeout on the first job", "jobs:\n  verify:\n    runs-on: x\n  e2e:\n    timeout-minutes: 74\n", "the verify job has no timeout-minutes"},
+		{"no timeout on the second job", "jobs:\n  verify:\n    timeout-minutes: 30\n  e2e:\n    runs-on: x\n", "the e2e job has no timeout-minutes"},
 		{"no job", "name: ci\n", ""},
 	}
 	for _, c := range cases {
@@ -204,7 +208,7 @@ func requireOnlyPullRequestsToBeCancelled(workflow []byte) error {
 }
 
 func TestCIOnlyCancelsSupersededRunsOfPullRequests(t *testing.T) {
-	if err := requireOnlyPullRequestsToBeCancelled(readCI(t)); err != nil {
+	if err := requireOnlyPullRequestsToBeCancelled(readWorkflow(t, "ci.yml")); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -252,13 +256,15 @@ func unpinnedActions(workflow string) []string {
 	return found
 }
 
-func TestTheCIWorkflowPinsEveryActionToACommitWithItsVersion(t *testing.T) {
-	workflow := string(readCI(t))
-	if !strings.Contains(workflow, "uses:") {
-		t.Fatal("ci.yml uses no action, so the check found nothing to pin")
-	}
-	for _, found := range unpinnedActions(workflow) {
-		t.Errorf("%s does not pin an action to a full commit SHA with its version in a comment", found)
+func TestTheWorkflowsThatRunTheTestsPinEveryActionToACommitWithItsVersion(t *testing.T) {
+	for _, name := range testWorkflows {
+		workflow := string(readWorkflow(t, name))
+		if !strings.Contains(workflow, "uses:") {
+			t.Errorf("%s uses no action, so the check found nothing to pin", name)
+		}
+		for _, found := range unpinnedActions(workflow) {
+			t.Errorf("%s: %s does not pin an action to a full commit SHA with its version in a comment", name, found)
+		}
 	}
 }
 

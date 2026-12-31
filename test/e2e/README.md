@@ -7,7 +7,8 @@ This page holds what the steps and the messages of the tests do not say.
 
 ## What each run proves
 
-CI runs all three on every pull request and on `main`, each in under 20 minutes.
+CI runs the first three on every pull request and on `main`, each in about 20 minutes.
+It runs `e2e-rotation` every night, by hand, and on a pull request that changes that test or [its page](../../docs/rotate-cluster-ca.md).
 
 | `make` | It proves |
 |---|---|
@@ -19,6 +20,7 @@ CI runs all three on every pull request and on `main`, each in under 20 minutes.
 | | Deleting the `Cluster` leaves nothing behind, under the guards of Lodia and of the provider. The provider's refuse a delete of its CRD, and of the `LodiaControlPlane` while its `Cluster` lives. |
 | `e2e-upgrade` | `clusterctl upgrade apply` takes the last release to this tree's build. The new manager leads, the CRD and the `LodiaControlPlane` are guarded, and the cluster stays as it was: its objects, its `Machine`, and the times at which `Available` last changed. With `upgrade: false` in [`test/pin`](../pin/previous-release.yaml) it installs nothing and is skipped. |
 | `e2e-minor` | While Lodia takes a cluster from v1.36.4 to v1.37.0, Cluster API makes no worker of the new version, and `RollingOut` of the `Cluster` is true. Afterwards that worker joins, and the old one is still there. |
+| `e2e-rotation` | While Lodia rotates the cluster CA, a worker joins that pins both CAs, and neither a Node nor Cluster API loses the cluster. Afterwards the commands of [the page](../../docs/rotate-cluster-ca.md) give Cluster API a new token and replace every worker, and the new ones trust the new CA alone. |
 
 Each step is named by what it proves: `grep 'Assess(' test/e2e/*_test.go` lists them.
 
@@ -75,12 +77,12 @@ So the job failed before that or in a unit test, ran out of its whole time, or w
 
 ## Change how long a step may wait
 
-Each wait has a bound, in `bounds_test.go`, `upgrade_test.go` or `minor_test.go`.
+Each wait has a bound, in `bounds_test.go`, `upgrade_test.go`, `minor_test.go` or `rotation_test.go`.
 The bounds of a job have to fit into three times, the next always larger, and **nothing checks this**:
 
 1. the sum of the job's bounds, with the install and the dump;
 2. `E2E_TIMEOUT` of the target in the `Makefile`, with 2 minutes more for the calls between the waits;
-3. `timeout` of the job in `ci.yml`, with 10 minutes more for what is not the test.
+3. `timeout` of the job in `ci.yml` or `nightly-rotation.yml`, with 10 minutes more for what is not the test.
 
 ## Move a version
 
@@ -95,7 +97,7 @@ Versions, checksums and digests stand in [`install_test.go`](install_test.go), b
 | agnhost, the workload | [`scale_test.go`](scale_test.go) |
 | ko | the `Makefile` and [`tool_test.go`](tool_test.go) |
 | kustomize | the `Makefile` |
-| Helm | [`ci.yml`](../../.github/workflows/ci.yml) |
+| Helm | [`ci.yml`](../../.github/workflows/ci.yml) and [`nightly-rotation.yml`](../../.github/workflows/nightly-rotation.yml) |
 | the release that `e2e-upgrade` starts from | [`test/pin`](../pin/previous-release.yaml), after [each release](../../RELEASE.md#after-the-tag) |
 
 Renovate moves agnhost, ko, kustomize and Helm, and the others move by hand.
@@ -156,7 +158,8 @@ In `e2e-upgrade`:
 
 - **It waits for the new pod to hold the Lease.**
   clusterctl is done earlier, and the old manager's Lease has to run out first, which takes a minute.
-- **The cluster is made from the last release's own testdata**, at its tag.
+- **The cluster is made from the last release's own testdata**, at its tag, but for the `DatastoreClass`.
+  That is an object of Lodia's, and the run installs the tree's Lodia from the start.
 - **It compares the times at which `Available` last changed**, since a look every few seconds could miss a change.
 
 In `e2e-minor`:
@@ -170,3 +173,11 @@ In `e2e-minor`:
 - **The MachineSet has to say once that the control plane is upgrading.**
   That no `Machine` comes would also be true of a MachineSet that does nothing.
   The text is Cluster API's, and may change with its version.
+
+In `e2e-rotation`:
+
+- **The manifest and the commands come from the page itself, and run in kind's node**, as those of the hand-over do.
+  The page's wait runs 20 seconds at a time, again and again, since a docker call of the suite ends after 30.
+- **The hashes in the `KubeadmConfig` of the second worker show when it was made.**
+  Before the rotation and after it there is only one.
+- **It compares the times at which `Ready` of the Nodes and `RemoteConnectionProbe` last changed**, for the same reason as `e2e-upgrade`.

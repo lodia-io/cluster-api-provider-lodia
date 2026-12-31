@@ -39,7 +39,7 @@ kubectl -n demo describe machineset,machine
 | no Machine, and `version skew policy` | The workers have another minor version. Unless `Ready` says [`Refused`](upgrade-kubernetes.md#if-it-stops), [set the control plane's](upgrade-kubernetes.md). |
 | a Machine without bootstrap data, and `missing key data` in the log of the kubeadm bootstrap provider | Cluster API is older than [v1.15.0](install.md). |
 | the same, and `lodiacontrolplanes` is `forbidden` there | That provider has another ServiceAccount than [the variables](install.md#variables) say. |
-| a machine runs, but no Node comes | If `Ready` of the `LodiaControlPlane` says `EndpointMismatch`, [new nodes call the wrong address](#new-nodes-call-the-wrong-address). Otherwise log in and read `journalctl -u kubelet`. If you approve kubelet certificates [yourself](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/operate/kubelet-certificates.md), see that the approver works. |
+| a machine runs, but no Node comes | If `Ready` of the `LodiaControlPlane` says `EndpointMismatch`, [new nodes call the wrong address](#new-nodes-call-the-wrong-address). If the cluster CA was [rotated](rotate-cluster-ca.md#if-nothing-leaked) meanwhile, delete the Machine. Otherwise log in and read `journalctl -u kubelet`. If you approve kubelet certificates [yourself](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/operate/kubelet-certificates.md), see that the approver works. |
 
 ## New nodes call the wrong address
 
@@ -47,7 +47,7 @@ kubectl -n demo describe machineset,machine
 Cluster API takes an address into the `Cluster` [only once](create.md#choose-an-address-that-stays), so this does not end by itself.
 
 If the address of the API has changed, the nodes that had joined are cut off as well.
-This happens when a load balancer is made again, or when the node behind a `nodePort` goes.
+This happens when a load balancer is made again, or the node behind a `nodePort` goes.
 A load balancer that gets its old address back mends all of it.
 
 Otherwise replace the machines that call the wrong address:
@@ -63,7 +63,7 @@ Otherwise replace the machines that call the wrong address:
     The infrastructure's object may keep the wrong address, since Cluster API does not read it again.
 
 2. If two or more nodes had joined, let the controller manager go on.
-    Lodia [stops it](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/concepts/silent-nodes.md) while most nodes are silent, and without it no machine looks broken and no new node joins:
+    Lodia [stops it](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/concepts/silent-nodes.md) while most nodes are silent, and without it no machine looks broken and no new node joins:
 
     ```sh
     kubectl -n demo patch lodiacontrolplane demo --type merge -p \
@@ -78,10 +78,9 @@ Otherwise replace the machines that call the wrong address:
     kubectl -n demo delete machine <name>
     ```
 
-    Those that come in their place join.
     What the old disks held is lost.
 
-    A MachinePool keeps the wrong address in the one `KubeadmConfig` of its instances, under `discovery`: before you replace them, give it a new one without that address.
+    A MachinePool needs [another `KubeadmConfig`](rotate-cluster-ca.md#a-machinepool), without that address under `discovery`, before you replace its instances.
 
 4. If you did step 2, set `holdControllerManager` back to `true` once the new nodes are there.
     Until then the next broken link may move pods that work.
@@ -116,9 +115,9 @@ kubectl -n demo delete componentcredential demo.cluster-api
 
 The old token is refused within ten seconds, though a watch that it opened goes on.
 The provider makes a new credential at once, and Cluster API goes on by itself.
-What somebody did with the old one [stays](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/guides/access.md#for-a-component).
+What somebody did with the old one [stays](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/guides/access.md#for-a-component).
 
-For a person's kubeconfig, [rotate the cluster's credentials](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/guides/rotate-credentials.md#a-leaked-kubeconfig).
+For a person's kubeconfig [rotate the cluster's credentials](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/guides/rotate-credentials.md#a-leaked-kubeconfig), and for the key of the cluster CA [the CA](rotate-cluster-ca.md).
 
 ## An edit does nothing
 

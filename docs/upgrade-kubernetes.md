@@ -1,7 +1,7 @@
 # Upgrade Kubernetes
 
 First the control plane, then the workers.
-Before you start, see that [your release of Lodia runs the version](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/reference/versions.md).
+Before you start, see that [your release of Lodia runs the version](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/reference/versions.md).
 
 1. Set the newer version in the `LodiaControlPlane`:
 
@@ -25,7 +25,7 @@ An image follows only if [a patch of the class](https://cluster-api.sigs.k8s.io/
 
 ## What happens meanwhile
 
-- Lodia [tries a new minor version on a copy](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/guides/upgrade-kubernetes.md) before it changes anything, and takes a `Backup` if there is a bucket.
+- Lodia [tries a new minor version on a copy](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/guides/upgrade-kubernetes.md) before it changes anything, and takes a `Backup` if there is a bucket.
   If you skip minor versions, it goes through each of them in turn.
 - `RollingOut` of the `LodiaControlPlane`, and so of the `Cluster`, is true, and says how far it is.
 - The workers that you have go on running.
@@ -68,5 +68,5 @@ Then `status.version` can be newer than `spec.version`, and that is fine: worker
 
 A new release of Lodia waits for a cluster's maintenance window, if it has one, and for its turn among the others.
 An edit of the spec lets it in at once.
-To let it in without one, [annotate](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/install/upgrade.md#how-it-reaches-your-clusters) Lodia's `ControlPlane`, which has the `Cluster`'s name.
+To let it in without one, [annotate](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/install/upgrade.md#how-it-reaches-your-clusters) Lodia's `ControlPlane`, which has the `Cluster`'s name.
 The provider does not pass annotations on from the `LodiaControlPlane`.

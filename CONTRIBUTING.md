@@ -14,7 +14,7 @@ Every other tool runs through `go tool` or `go run`.
 |---|---|
 | `make generate` | writes the deepcopy functions, the CRDs in `api/crds` and the ClusterRole in `config/rbac/role.yaml`; commit the result |
 | `make verify` | says whether a change is done: generated files, both `go.mod`, the manifests and what they change since the last release, `metadata.yaml`, the release's images without a push, lint, and the unit and envtest tests |
-| `make e2e`, `make e2e-upgrade`, `make e2e-minor` | run the [end-to-end tests](test/e2e/README.md), each on a kind cluster of its own |
+| `make e2e`, `make e2e-upgrade`, `make e2e-minor`, `make e2e-rotation` | run the [end-to-end tests](test/e2e/README.md), each on a kind cluster of its own |
 | `make release-components` | builds the manager's image and writes `out/control-plane-components.yaml`; with `KO_PUSH=false` it pushes nothing |
 
 `make verify` needs `origin/main` fetched.
@@ -23,7 +23,7 @@ With cold Go caches it takes minutes, since it builds the images for both platfo
 The repository holds two Go modules, the manager at the root and the API in `api/` ([project-home](docs/decisions/project-home.md)).
 The `make` targets run both, but `go test ./...` from the root does not reach `api/`.
 
-CI runs `make verify` and the three end-to-end targets on every pull request and on `main`.
+CI runs `make verify` and the first three end-to-end targets on every pull request and on `main`, and `make e2e-rotation` at night.
 Two more things run only there:
 
 - `renovate-config-validator` for `.github/renovate.json5`, with the command in [`ci.yml`](.github/workflows/ci.yml): run it when the file changes.

@@ -2,7 +2,7 @@
 
 The management cluster needs two things:
 
-- **Lodia v0.1.0-alpha.9**, the release that the provider's v0.1.0-alpha.11 is built and tested with: [install it](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/install/README.md) before the provider.
+- **Lodia v0.1.0-alpha.9**, the release that the provider's v0.1.0-alpha.11 is built and tested with: [install it](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/install/README.md) before the provider.
 - **Cluster API v1.15.0 or later**, with its kubeadm bootstrap provider.
   With an older one [no worker joins](decisions/the-ca-secret-holds-no-key.md).
   If it is not there yet, the steps below install it.
@@ -33,12 +33,12 @@ Next, [create a cluster](create.md).
 ## A build of `main`
 
 Each change is also published once it is merged and tested, so you can try it before its release.
-If you have Lodia already, read [how to upgrade it](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/install/upgrade.md) first.
+If you have Lodia already, read [how to upgrade it](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/install/upgrade.md) first.
 With Cluster API already there, install the Lodia that `main` is tested with, then the provider's newest build:
 
 ```sh
 helm upgrade --install lodia oci://ghcr.io/lodia-io/charts-dev/lodia \
-  --version 0.0.0-20261227135114-a8028d0586f4 \
+  --version 0.0.0-20261231124858-876fbcb0c908 \
   -n lodia-system --create-namespace --wait
 clusterctl generate yaml \
   --from https://raw.githubusercontent.com/lodia-io/cluster-api-provider-lodia/builds/control-plane-components.yaml |

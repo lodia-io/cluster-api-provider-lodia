@@ -428,16 +428,22 @@ func create(t *testing.T, ns, name string, mutate ...func(*clusterv1.Cluster, *v
 
 type ca struct{ cert, key []byte }
 
+func newCA(t *testing.T) ca {
+	t.Helper()
+	certificate := &secret.Certificate{Purpose: secret.ClusterCA}
+	if err := certificate.Generate(); err != nil {
+		t.Fatal(err)
+	}
+	return ca{cert: certificate.KeyPair.Cert, key: certificate.KeyPair.Key}
+}
+
 func ownedBy(cp *lodiav1alpha1.ControlPlane) []metav1.OwnerReference {
 	return []metav1.OwnerReference{*metav1.NewControllerRef(cp, lodiav1alpha1.GroupVersion.WithKind("ControlPlane"))}
 }
 
 func lodiaSecrets(t *testing.T, cluster *clusterv1.Cluster, owners []metav1.OwnerReference) ca {
 	t.Helper()
-	certificate := &secret.Certificate{Purpose: secret.ClusterCA}
-	if err := certificate.Generate(); err != nil {
-		t.Fatal(err)
-	}
+	issued := newCA(t)
 	kubeconfig := func(api clientcmdapi.Cluster, user clientcmdapi.AuthInfo) []byte {
 		api.Server = lodiav1alpha1.APIServerServiceURL(cluster.Namespace, cluster.Name)
 		raw, err := clientcmd.Write(clientcmdapi.Config{
@@ -454,11 +460,11 @@ func lodiaSecrets(t *testing.T, cluster *clusterv1.Cluster, owners []metav1.Owne
 	for name, data := range map[string]map[string][]byte{
 		credentialSecretOf(cluster).Name: {
 			lodiav1alpha1.KubeconfigKey: kubeconfig(clientcmdapi.Cluster{CertificateAuthority: lodiav1alpha1.CACertKey}, clientcmdapi.AuthInfo{TokenFile: lodiav1alpha1.TokenKey}),
-			lodiav1alpha1.ValueKey:      kubeconfig(clientcmdapi.Cluster{CertificateAuthorityData: certificate.KeyPair.Cert}, clientcmdapi.AuthInfo{Token: "a-token"}),
+			lodiav1alpha1.ValueKey:      kubeconfig(clientcmdapi.Cluster{CertificateAuthorityData: issued.cert}, clientcmdapi.AuthInfo{Token: "a-token"}),
 			lodiav1alpha1.TokenKey:      []byte("a-token"),
-			lodiav1alpha1.CACertKey:     certificate.KeyPair.Cert,
+			lodiav1alpha1.CACertKey:     issued.cert,
 		},
-		cluster.Name + "-cakey-cluster": {lodiav1alpha1.TLSCertKey: certificate.KeyPair.Cert, lodiav1alpha1.TLSPrivateKeyKey: certificate.KeyPair.Key},
+		cluster.Name + "-cakey-cluster": {lodiav1alpha1.TLSCertKey: issued.cert, lodiav1alpha1.TLSPrivateKeyKey: issued.key},
 	} {
 		s := &corev1.Secret{
 			ObjectMeta: metav1.ObjectMeta{
@@ -472,7 +478,7 @@ func lodiaSecrets(t *testing.T, cluster *clusterv1.Cluster, owners []metav1.Owne
 			t.Fatal(err)
 		}
 	}
-	return ca{cert: certificate.KeyPair.Cert, key: certificate.KeyPair.Key}
+	return issued
 }
 
 func setReady(t *testing.T, cp *lodiav1alpha1.ControlPlane) {

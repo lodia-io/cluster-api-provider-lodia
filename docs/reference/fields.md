@@ -5,7 +5,7 @@ This page says where each one goes.
 
 ## The spec
 
-A `LodiaControlPlane` has the fields of [Lodia's `ControlPlane`](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/reference/api.md), with the same rules and the same messages:
+A `LodiaControlPlane` has the fields of [Lodia's `ControlPlane`](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/reference/api.md), with the same rules and the same messages:
 
 | Field | What it sets |
 |---|---|
@@ -70,7 +70,7 @@ In the namespace of the `Cluster`, and named after it:
 | `ControlPlane` `<cluster>` | the control plane, which Lodia runs |
 | `ComponentCredential` `<cluster>.cluster-api` | full access to the cluster, [for Cluster API alone](../decisions/cluster-api-gets-a-credential-of-its-own.md) |
 | Secret `<cluster>-kubeconfig`, key `value` | the kubeconfig of that credential: a copy of `value` in Lodia's `<cluster>.cluster-api.kubeconfig` |
-| Secret `<cluster>-ca`, key `tls.crt` | the CA of the API, without its key: a copy of `ca.crt` in Lodia's `<cluster>.cluster-api.kubeconfig` |
+| Secret `<cluster>-ca`, key `tls.crt` | the CA of the API, the old one and the new while it is rotated, without a key: a copy of `ca.crt` in Lodia's `<cluster>.cluster-api.kubeconfig` |
 
 It puts back every field that it sets, so change the `LodiaControlPlane` and not these.
 Labels and annotations of your own stay.

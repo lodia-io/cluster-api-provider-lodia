@@ -8,9 +8,9 @@ Decided 2026-12-18.
   Lodia answers with a token of a ServiceAccount in the cluster, `kube-system/lodia-cluster-api`, in a Secret.
   Its key `value` is copied to `<cluster>-kubeconfig`, and its key `ca.crt` to `<cluster>-ca`.
 - **It is made together with the `ControlPlane`.**
-  Lodia issues its token [as soon as the cluster gives access](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/decisions/a-credential-per-component.md).
+  Lodia issues its token [as soon as the cluster gives access](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/decisions/a-credential-per-component.md).
 - **Nobody else uses it.**
-  People ask Lodia with a `KubeconfigRequest`, and every other component gets [a `ComponentCredential` of its own](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/docs/guides/access.md#for-a-component).
+  People ask Lodia with a `KubeconfigRequest`, and every other component gets [a `ComponentCredential` of its own](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/guides/access.md#for-a-component).
 
 ## Why
 
@@ -30,9 +30,10 @@ Decided 2026-12-18.
 - A cluster that starts from a `Backup` gets its token at the release.
   `controlPlaneInitialized` turns true then, and the workers come after it.
 - What Lodia writes into that Secret is copied at once, into both copies.
-  A new CA of the cluster, which only a person can put in, gets there [within ten minutes](https://github.com/lodia-io/lodia/blob/a8028d0586f4a0ebbd442d6ff9a09dd5ed94b3be/internal/controller/pki/componentcredential.go).
-- While the provider is stopped, the cluster is paused, or its `LodiaControlPlane` waits to be deleted, the copies do not follow a renewal.
-  Cluster API then keeps its access for six days, or for at least half of a shorter `service-account-max-token-expiration`.
+  So both have the old CA and the new one while Lodia [rotates the cluster CA](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/guides/rotate-cluster-ca.md), and the new one alone after it.
+- While the provider is stopped, the cluster is paused, or its `LodiaControlPlane` waits to be deleted, the copies follow neither a renewal nor a new CA.
+  Cluster API then keeps its access for six days, or for at least half of a shorter `service-account-max-token-expiration`: the old CA [leads to the new one](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/decisions/a-new-ca-signs-at-once.md).
+  One whose key was lost does not, and that access ends with the rotation at the latest.
 
 ## Code
 

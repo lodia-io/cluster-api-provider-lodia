@@ -51,6 +51,7 @@ var (
 		{Group: "bootstrap.cluster.x-k8s.io", Version: "v1beta2", Kind: "KubeadmConfig"},
 		controlPlaneKind,
 		credentialKind,
+		rotationKind,
 		etcdKind,
 	}
 	datastoreClass = schema.GroupVersionKind{Group: "lodia.io", Version: "v1alpha1", Kind: "DatastoreClass"}

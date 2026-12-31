@@ -6,9 +6,11 @@ package controller_test
 import (
 	"bytes"
 	"context"
+	"crypto/sha256"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"testing"
 
@@ -23,6 +25,7 @@ import (
 	"k8s.io/apimachinery/pkg/runtime"
 	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	clusterctlv1 "sigs.k8s.io/cluster-api/cmd/clusterctl/api/v1alpha3"
+	"sigs.k8s.io/cluster-api/util/certs"
 	"sigs.k8s.io/cluster-api/util/secret"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -277,24 +280,41 @@ func TestWhatMayChangeOfALoadBalancerChangesOnALivingControlPlane(t *testing.T) 
 	}
 }
 
-func TestCABPKAcceptsTheCASecretWithoutAKey(t *testing.T) {
-	cluster, _, _, _, issued := readyControlPlane(t, "rho")
-	copied := secretOf(cluster, secret.ClusterCA)
-	get(t, copied)
-	if _, ok := copied.Data[secret.TLSKeyDataName]; ok {
-		t.Fatalf("%s holds %s", copied.Name, secret.TLSKeyDataName)
+func TestCABPKTakesTheCASecretWithoutAKeyAndPinsEachCAInIt(t *testing.T) {
+	cluster, lcp, _, r, replaced := readyControlPlane(t, "rho")
+	next := newCA(t)
+	pin := func(ca ca) string {
+		certificate, err := certs.DecodeCertPEM(ca.cert)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return fmt.Sprintf("sha256:%x", sha256.Sum256(certificate.RawSubjectPublicKeyInfo))
 	}
 
-	certificates := secret.NewCertificatesForWorker("")
-	if err := certificates.Lookup(t.Context(), k8s, client.ObjectKeyFromObject(cluster)); err != nil {
-		t.Fatal(err)
-	}
-	if err := certificates.EnsureAllExist(); err != nil {
-		t.Fatal(err)
-	}
-	ca := certificates.GetByPurpose(secret.ClusterCA)
-	hashes, err := ca.Hashes()
-	if err != nil || len(hashes) != 1 || !bytes.Equal(ca.KeyPair.Cert, issued.cert) {
-		t.Errorf("hashes %v, %v; certificate %s", hashes, err, ca.KeyPair.Cert)
+	for _, cas := range [][]ca{{replaced}, {replaced, next}, {next}} {
+		bundle := trust(t, cluster, cas...)
+		passes(t, r, lcp)
+		copied := secretOf(cluster, secret.ClusterCA)
+		get(t, copied)
+		if _, ok := copied.Data[secret.TLSKeyDataName]; ok {
+			t.Fatalf("%s with %d CAs holds %s", copied.Name, len(cas), secret.TLSKeyDataName)
+		}
+
+		certificates := secret.NewCertificatesForWorker("")
+		if err := certificates.Lookup(t.Context(), k8s, client.ObjectKeyFromObject(cluster)); err != nil {
+			t.Fatal(err)
+		}
+		if err := certificates.EnsureAllExist(); err != nil {
+			t.Fatal(err)
+		}
+		var want []string
+		for _, ca := range cas {
+			want = append(want, pin(ca))
+		}
+		found := certificates.GetByPurpose(secret.ClusterCA)
+		hashes, err := found.Hashes()
+		if err != nil || !slices.Equal(hashes, want) || string(found.KeyPair.Cert) != bundle {
+			t.Errorf("hashes %v, %v, want %v; certificates %s", hashes, err, want, found.KeyPair.Cert)
+		}
 	}
 }
