@@ -230,6 +230,33 @@ func TestThePagesTopologyIsOneOfACluster(t *testing.T) {
 	}
 }
 
+func TestAnotherCAThanThePinnedOneIsTold(t *testing.T) {
+	var bundle []byte
+	for range 2 {
+		ca := &secret.Certificate{Purpose: secret.ClusterCA}
+		requireNoError(t, ca.Generate())
+		bundle = append(bundle, ca.KeyPair.Cert...)
+	}
+	copied := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Namespace: scaleKey.Namespace, Name: secret.Name(scaleKey.Name, secret.ClusterCA)},
+		Data:       map[string][]byte{secret.TLSCrtDataName: bundle},
+	}
+	cas, err := requireCAs(t.Context(), managementOf(copied), scaleKey, 2)
+	requireNoError(t, err)
+	_, err = requireCAs(t.Context(), managementOf(copied), scaleKey, 1)
+	requireFailure(t, err, "want 1")
+
+	machine := workerMachine("w-md-0-a", "a", "node-a")
+	machine.Spec.Bootstrap.ConfigRef.Name = "w-md-0-a"
+	config := &unstructured.Unstructured{}
+	config.SetGroupVersionKind(kubeadmConfigKind)
+	config.SetNamespace(scaleKey.Namespace)
+	config.SetName(machine.Spec.Bootstrap.ConfigRef.Name)
+	requireNoError(t, unstructured.SetNestedStringSlice(config.Object, cas, "spec", "joinConfiguration", "discovery", "bootstrapToken", "caCertHashes"))
+	requireNoError(t, requirePinned(t.Context(), managementOf(config), machine, cas))
+	requireFailure(t, requirePinned(t.Context(), managementOf(config), machine, cas[1:]), "joins with the hashes")
+}
+
 func TestTheLinksOfAClusterShowABreakThatIsOver(t *testing.T) {
 	at := metav1.NewTime(time.Date(2026, 12, 31, 9, 0, 0, 0, time.UTC))
 	later := metav1.NewTime(at.Add(time.Minute))

@@ -73,7 +73,7 @@ kubectl -n demo get machines -l cluster.x-k8s.io/cluster-name=demo \
 ```
 
 If an older one stays, delete that Machine.
-This happens where the strategy is `OnDelete`, or where no MachineDeployment owns it: then make the new one yourself.
+This happens where the strategy is `OnDelete`, or where nothing owns it: then make the new one yourself.
 Those of a MachinePool [need something else first](#a-machinepool).
 
 ### With a ClusterClass
@@ -99,7 +99,7 @@ So before you delete any of them:
 
 1. Copy that `KubeadmConfig` under another name, with its labels and without `spec.joinConfiguration.discovery`, where Cluster API wrote the old CA.
 2. Name the copy in `spec.template.spec.bootstrap.configRef` of the MachinePool.
-3. Replace the instances as your infrastructure provider does it.
+3. Once `spec.template.spec.bootstrap.dataSecretName` of the MachinePool is the copy's name, replace the instances as your infrastructure provider does it.
 
 ## If nothing leaked
 
