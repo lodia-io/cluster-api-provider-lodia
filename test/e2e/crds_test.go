@@ -16,8 +16,10 @@ import (
 	"testing"
 
 	corev1 "k8s.io/api/core/v1"
+	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/apis/meta/v1/unstructured"
+	"k8s.io/apimachinery/pkg/types"
 	"k8s.io/apimachinery/pkg/util/yaml"
 	"sigs.k8s.io/controller-runtime/pkg/client"
 	"sigs.k8s.io/controller-runtime/pkg/client/interceptor"
@@ -94,7 +96,7 @@ func TestEveryObjectOfTheTestdataAndOfTheDocsIsAcceptedByTheCRDOfItsKind(t *test
 	if got := slices.Sorted(maps.Keys(capd)); !slices.Equal(got, capdKinds) {
 		t.Errorf("the kinds left out are %v, want CAPD's %v", got, capdKinds)
 	}
-	for page, blocks := range map[string]int{"README.md": 1, "docs/create.md": 3, "docs/cluster-class.md": 1, "docs/try-on-kind.md": 1} {
+	for page, blocks := range map[string]int{"README.md": 1, "docs/create.md": 3, "docs/cluster-class.md": 1, "docs/try-on-kind.md": 1, rotationPage: 1} {
 		t.Run(page, func(t *testing.T) {
 			raw, err := os.ReadFile(filepath.Join("..", "..", page))
 			if err != nil {
@@ -128,4 +130,30 @@ func TestEveryObjectOfTheTestdataAndOfTheDocsIsAcceptedByTheCRDOfItsKind(t *test
 			}
 		})
 	}
+	t.Run("the edit that replaces the workers is refused before the rotation is over", func(t *testing.T) {
+		manifest, err := render("workers.yaml", testdataVariables(scaleKey.Name, newestKubernetes))
+		if err != nil {
+			t.Fatal(err)
+		}
+		workers := &unstructured.Unstructured{}
+		for document := range strings.SplitSeq(string(manifest), "\n---\n") {
+			if strings.Contains(document, "kind: MachineDeployment\n") {
+				if err := yaml.Unmarshal([]byte(document), &workers.Object); err != nil {
+					t.Fatal(err)
+				}
+			}
+		}
+		if err := k8s.Create(t.Context(), workers); err != nil {
+			t.Fatal(err)
+		}
+		edit := func(end string) error {
+			return k8s.Patch(t.Context(), workers.DeepCopy(), client.RawPatch(types.MergePatchType, replacing(t, scaleKey, end)))
+		}
+		if err := edit(""); !apierrors.IsInvalid(err) || !strings.Contains(err.Error(), "spec.rollout.after") {
+			t.Errorf("without an end the edit returned %v", err)
+		}
+		if err := edit("2026-12-31T12:00:00Z"); err != nil {
+			t.Error(err)
+		}
+	})
 }

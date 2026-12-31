@@ -1,7 +1,7 @@
 // Copyright 2026 The Lodia Authors.
 // SPDX-License-Identifier: Apache-2.0
 
-//go:build e2e && !upgrade && !minor
+//go:build e2e && !upgrade && !minor && !rotation
 
 package e2e
 
@@ -304,7 +304,7 @@ func TestAWorkerJoinsAClusterOfLodiasControlPlane(t *testing.T) {
 			}
 			run := func(ctx context.Context, blocks ...string) error {
 				for _, block := range blocks {
-					if _, err := docker(ctx, "exec", "--env", "KUBECONFIG=/etc/kubernetes/admin.conf", "--workdir", "/root", management+"-control-plane", "sh", "-c", block); err != nil {
+					if _, err := onKindsNode(ctx, management, block); err != nil {
 						return err
 					}
 				}

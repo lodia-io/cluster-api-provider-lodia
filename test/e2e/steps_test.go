@@ -63,6 +63,10 @@ func requireInitialized(ctx context.Context, k8s client.Reader, key client.Objec
 	return nil
 }
 
+func onKindsNode(ctx context.Context, management, commands string) (string, error) {
+	return docker(ctx, "exec", "--env", "KUBECONFIG=/etc/kubernetes/admin.conf", "--workdir", "/root", management+"-control-plane", "sh", "-c", commands)
+}
+
 func kindnetOf(ctx context.Context, cfg *envconf.Config, k8s client.Reader, key client.ObjectKey) ([]byte, error) {
 	cluster := &clusterv1.Cluster{}
 	if err := k8s.Get(ctx, key, cluster); err != nil {
@@ -72,7 +76,7 @@ func kindnetOf(ctx context.Context, cfg *envconf.Config, k8s client.Reader, key 
 	if err != nil {
 		return nil, err
 	}
-	manifest, err := docker(ctx, "exec", management+"-control-plane", "cat", "/kind/manifests/default-cni.yaml")
+	manifest, err := onKindsNode(ctx, management, "cat /kind/manifests/default-cni.yaml")
 	if err != nil {
 		return nil, err
 	}

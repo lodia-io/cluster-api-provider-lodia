@@ -543,7 +543,7 @@ func TestTheListingHoldsTheImportsOfTestFilesAndOfTheTagsItIsGiven(t *testing.T)
 }
 
 func TestNoPackageOfTheDependencyGraphBuildsClusterctlClientsFromAPath(t *testing.T) {
-	for name, tags := range map[string]string{"untagged": "", "e2e": "e2e", "upgrade": "e2e,upgrade", "minor": "e2e,minor"} {
+	for name, tags := range map[string]string{"untagged": "", "e2e": "e2e", "upgrade": "e2e,upgrade", "minor": "e2e,minor", "rotation": "e2e,rotation"} {
 		t.Run(name, func(t *testing.T) {
 			for _, f := range buildingClustersFromAPath(listPackages(t, moduleRoot, tags)) {
 				t.Error(f)

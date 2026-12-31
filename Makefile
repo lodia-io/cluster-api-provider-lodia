@@ -2,6 +2,7 @@ ENVTEST_K8S_VERSION ?= 1.35.0
 E2E_CLUSTER ?= capl-e2e
 E2E_UPGRADE_CLUSTER ?= capl-e2e-upgrade
 E2E_MINOR_CLUSTER ?= capl-e2e-minor
+E2E_ROTATION_CLUSTER ?= capl-e2e-rotation
 E2E_DIR = $(CURDIR)/work/e2e/$(E2E_CLUSTER)
 LODIA_DIR = $(CURDIR)/work/lodia
 PIN_DIR = $(CURDIR)/work/pin
@@ -40,6 +41,7 @@ lint:
 	golangci-lint run --build-tags e2e ./test/e2e/...
 	golangci-lint run --build-tags e2e,upgrade ./test/e2e/...
 	golangci-lint run --build-tags e2e,minor ./test/e2e/...
+	golangci-lint run --build-tags e2e,rotation ./test/e2e/...
 	cd api && golangci-lint run ./...
 
 .PHONY: test
@@ -166,9 +168,13 @@ e2e-minor: E2E_CLUSTER = $(E2E_MINOR_CLUSTER)
 e2e-minor: E2E_TAGS = e2e,minor
 e2e-minor: E2E_TIMEOUT = 48m
 e2e-minor: E2E_RUN = -run '^TestAMinorStepHoldsNewWorkersUntilLodiaRunsIt$$'
+e2e-rotation: E2E_CLUSTER = $(E2E_ROTATION_CLUSTER)
+e2e-rotation: E2E_TAGS = e2e,rotation
+e2e-rotation: E2E_TIMEOUT = 92m
+e2e-rotation: E2E_RUN = -run '^TestARotationOfTheClusterCAKeepsTheWorkersAndThePagesEditReplacesThem$$'
 
-.PHONY: e2e e2e-upgrade e2e-minor
-e2e e2e-upgrade e2e-minor: e2e-cluster ## the suite of the target, with the tags, -timeout and -run of its variables, on a kind cluster of its own that e2e-cluster accepts, which it deletes afterwards with the containers of the Cluster the suite creates
+.PHONY: e2e e2e-upgrade e2e-minor e2e-rotation
+e2e e2e-upgrade e2e-minor e2e-rotation: e2e-cluster ## the suite of the target, with the tags, -timeout and -run of its variables, on a kind cluster of its own that e2e-cluster accepts, which it deletes afterwards with the containers of the Cluster the suite creates
 	$(MAKE) --no-print-directory e2e-lodia
 	mkdir -p $(E2E_DIR)
 	go tool kind create cluster --name $(E2E_CLUSTER) --kubeconfig $(E2E_DIR)/kubeconfig --config test/e2e/testdata/kind.yaml

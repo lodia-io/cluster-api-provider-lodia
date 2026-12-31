@@ -1,6 +1,6 @@
 # The e2e suite runs only against its own kind cluster, and bounds every wait
 
-Decided 2026-11-09, and the jobs for an upgrade and for a minor version on 2026-11-15.
+Decided 2026-11-09, the jobs for an upgrade and for a minor version on 2026-11-15, and the one for a rotation on 2026-12-31.
 
 ## Decision
 
@@ -11,7 +11,8 @@ Decided 2026-11-09, and the jobs for an upgrade and for a minor version on 2026-
 - **The provider is installed through clusterctl**, from the same render as a release, and Lodia from its chart at `LODIA_COMMIT`.
 - **Every wait has a bound of its own.**
   The bounds of a job add up to less than the `-timeout` of its `go test`, and that is less than the job's `timeout-minutes`.
-- **Three jobs, each on its own cluster**: a worker that joins, an upgrade from the last release, and a step to the next minor version ([what they prove](../../test/e2e/README.md)).
+- **Four jobs, each on its own cluster**: a join, an upgrade from the last release, a new minor version, and a rotation of the cluster CA ([what they prove](../../test/e2e/README.md)).
+- **The rotation runs at night**, and on a pull request only if that changes its test or its page, since it takes longer than any other.
 - `make release-check` refuses a tag while the upgrade does not start from the newest release below it.
 
 ## Why
@@ -42,5 +43,5 @@ Decided 2026-11-09, and the jobs for an upgrade and for a minor version on 2026-
 
 - `test/e2e/guard.go`, held by `guard_test.go`, also against the names that `make` accepts.
 - `test/clusterctlproxy` — the trap and the clients without a limit.
-- `test/e2e/bounds_test.go`, `upgrade_test.go` and `minor_test.go` — the bounds.
+- `test/e2e/bounds_test.go`, `upgrade_test.go`, `minor_test.go` and `rotation_test.go` — the bounds.
 - `test/pin` — the release that the upgrade starts from.

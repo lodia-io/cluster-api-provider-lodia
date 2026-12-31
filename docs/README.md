@@ -20,7 +20,7 @@ flowchart LR
 |---|---|
 | see it work on one machine | [Try it on kind](try-on-kind.md) |
 | install the provider | [Install](install.md), [Verify a release](verify-a-release.md), [Upgrade the provider](upgrade.md) |
-| run clusters | [Create a cluster](create.md), [Use a ClusterClass](cluster-class.md), [Upgrade Kubernetes](upgrade-kubernetes.md), [Delete a cluster](delete.md) |
+| run clusters | [Create a cluster](create.md), [Use a ClusterClass](cluster-class.md), [Upgrade Kubernetes](upgrade-kubernetes.md), [Rotate the cluster CA](rotate-cluster-ca.md), [Delete a cluster](delete.md) |
 | move or restore a cluster, or the management cluster | [Move and restore](move.md) |
 | find out what is wrong | [Troubleshooting](troubleshooting.md), [Conditions](reference/conditions.md) |
 | look something up | [Fields and names](reference/fields.md), [The manager](reference/manager.md), [The contract](reference/contract.md) |
