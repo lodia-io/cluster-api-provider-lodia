@@ -956,9 +956,10 @@ spec:
                       type: array
                       x-kubernetes-list-type: set
                     encryption:
-                      description: encryption configures encryption of Secrets at
-                        rest; its provider cannot change, an absent one counting as
-                        secretbox.
+                      description: |-
+                        encryption configures the encryption of Secrets at rest, and an absent one counts as secretbox.
+                        Where its provider changes, the new one writes after 25 hours, or at once after a change back whose key your copies have already, and every Secret is written again with it.
+                        A CredentialRotation of EncryptionKey with a gracePeriodSeconds of 0 beside the change has it write sooner.
                       properties:
                         provider:
                           default: secretbox
@@ -1001,10 +1002,10 @@ spec:
                               ''egress-selector-config-file'', ''enable-bootstrap-token-auth'',
                               ''encryption-provider-config'', ''encryption-provider-config-automatic-reload'',
                               ''endpoint-reconciler-type'', ''etcd-cafile'', ''etcd-certfile'',
-                              ''etcd-keyfile'', ''etcd-servers'', ''feature-gates'',
-                              ''goaway-chance'', ''kubelet-client-certificate'', ''kubelet-client-key'',
-                              ''kubelet-preferred-address-types'', ''profiling'',
-                              ''proxy-client-cert-file'', ''proxy-client-key-file'',
+                              ''etcd-healthcheck-timeout'', ''etcd-keyfile'', ''etcd-servers'',
+                              ''feature-gates'', ''goaway-chance'', ''kubelet-client-certificate'',
+                              ''kubelet-client-key'', ''kubelet-preferred-address-types'',
+                              ''profiling'', ''proxy-client-cert-file'', ''proxy-client-key-file'',
                               ''requestheader-allowed-names'', ''requestheader-client-ca-file'',
                               ''requestheader-extra-headers-prefix'', ''requestheader-group-headers'',
                               ''requestheader-username-headers'', ''secure-port'',
@@ -2123,12 +2124,6 @@ spec:
                   rule: has(self.datastoreClassName) == has(oldSelf.datastoreClassName)
                     && (!has(self.datastoreClassName) || self.datastoreClassName ==
                     oldSelf.datastoreClassName)
-                - message: apiServer.encryption.provider is immutable; without one
-                    it is secretbox
-                  rule: '(has(self.apiServer) && has(self.apiServer.encryption) ?
-                    self.apiServer.encryption.provider : ''secretbox'') == (has(oldSelf.apiServer)
-                    && has(oldSelf.apiServer.encryption) ? oldSelf.apiServer.encryption.provider
-                    : ''secretbox'')'
                 - message: a JWT issuer.url must differ from serviceAccount.issuer
                   rule: '!has(self.serviceAccount) || !has(self.serviceAccount.issuer)
                     || !has(self.apiServer) || !has(self.apiServer.authentication)
@@ -3310,9 +3305,10 @@ spec:
                               type: array
                               x-kubernetes-list-type: set
                             encryption:
-                              description: encryption configures encryption of Secrets
-                                at rest; its provider cannot change, an absent one
-                                counting as secretbox.
+                              description: |-
+                                encryption configures the encryption of Secrets at rest, and an absent one counts as secretbox.
+                                Where its provider changes, the new one writes after 25 hours, or at once after a change back whose key your copies have already, and every Secret is written again with it.
+                                A CredentialRotation of EncryptionKey with a gracePeriodSeconds of 0 beside the change has it write sooner.
                               properties:
                                 provider:
                                   default: secretbox
@@ -3358,8 +3354,9 @@ spec:
                                       ''egress-selector-config-file'', ''enable-bootstrap-token-auth'',
                                       ''encryption-provider-config'', ''encryption-provider-config-automatic-reload'',
                                       ''endpoint-reconciler-type'', ''etcd-cafile'',
-                                      ''etcd-certfile'', ''etcd-keyfile'', ''etcd-servers'',
-                                      ''feature-gates'', ''goaway-chance'', ''kubelet-client-certificate'',
+                                      ''etcd-certfile'', ''etcd-healthcheck-timeout'',
+                                      ''etcd-keyfile'', ''etcd-servers'', ''feature-gates'',
+                                      ''goaway-chance'', ''kubelet-client-certificate'',
                                       ''kubelet-client-key'', ''kubelet-preferred-address-types'',
                                       ''profiling'', ''proxy-client-cert-file'', ''proxy-client-key-file'',
                                       ''requestheader-allowed-names'', ''requestheader-client-ca-file'',
@@ -4486,12 +4483,6 @@ spec:
                           rule: has(self.datastoreClassName) == has(oldSelf.datastoreClassName)
                             && (!has(self.datastoreClassName) || self.datastoreClassName
                             == oldSelf.datastoreClassName)
-                        - message: apiServer.encryption.provider is immutable; without
-                            one it is secretbox
-                          rule: '(has(self.apiServer) && has(self.apiServer.encryption)
-                            ? self.apiServer.encryption.provider : ''secretbox'')
-                            == (has(oldSelf.apiServer) && has(oldSelf.apiServer.encryption)
-                            ? oldSelf.apiServer.encryption.provider : ''secretbox'')'
                         - message: a JWT issuer.url must differ from serviceAccount.issuer
                           rule: '!has(self.serviceAccount) || !has(self.serviceAccount.issuer)
                             || !has(self.apiServer) || !has(self.apiServer.authentication)
@@ -4778,7 +4769,7 @@ spec:
             - --leader-elect
             - --diagnostics-address=${CAPI_DIAGNOSTICS_ADDRESS:=:8443}
             - --insecure-diagnostics=${CAPI_INSECURE_DIAGNOSTICS:=false}
-          image: ghcr.io/lodia-io/cluster-api-provider-lodia:v0.0.0-20261230165646-c57ce34fc880@sha256:8cf51e4d363a2806b0aca780e94a3de132c0773b7e6e583bee4f25d7ea965916
+          image: ghcr.io/lodia-io/cluster-api-provider-lodia:v0.0.0-20261231162114-5a4d9d2359e0@sha256:bcc3b3ca43a0356820c9f9b2900e25b02942cf96e3299b96efbe786a0ea9b142
           livenessProbe:
             httpGet:
               path: /healthz
