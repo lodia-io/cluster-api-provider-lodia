@@ -50,6 +50,23 @@ func releaseTestdata(ctx context.Context, dir, version string) testdataSource {
 	}
 }
 
+var classDocument = regexp.MustCompile("(?ms)^apiVersion: lodia\\.io/v1alpha1\nkind: DatastoreClass\n.*?\n---\n")
+
+// ofTheTreesLodia swaps the DatastoreClass for the tree's, which holds the rules of the Lodia that every run installs.
+func ofTheTreesLodia(testdata testdataSource) testdataSource {
+	return func(file string) ([]byte, error) {
+		raw, err := testdata(file)
+		if err != nil {
+			return nil, err
+		}
+		tree, err := treeTestdata(file)
+		if err != nil {
+			return nil, err
+		}
+		return classDocument.ReplaceAllLiteral(raw, classDocument.Find(tree)), nil
+	}
+}
+
 func render(file string, variables map[string]string) ([]byte, error) {
 	raw, err := treeTestdata(file)
 	if err != nil {
@@ -148,6 +165,35 @@ func TestTheTestdataNamesAKubernetesVersionOnlyThroughItsVariable(t *testing.T) 
 			t.Errorf("%s names the version %s, which the job that applies it sets in KUBERNETES_VERSION", file, found)
 		}
 	}
+}
+
+func TestAReleasesTestdataHasTheDatastoreClassOfTheTreesLodia(t *testing.T) {
+	const release = "kind: Namespace\n---\napiVersion: lodia.io/v1alpha1\nkind: DatastoreClass\nspec:\n  storage: {size: 1Gi}\n---\nkind: Cluster\n---\nkind: DevCluster\n"
+	released := func(string) ([]byte, error) { return []byte(release), nil }
+
+	got, err := ofTheTreesLodia(released)("cluster.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	tree, err := treeTestdata("cluster.yaml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	documents := strings.SplitAfter(string(got), "---\n")
+	if len(documents) != 4 || documents[0]+documents[2]+documents[3] != "kind: Namespace\n---\nkind: Cluster\n---\nkind: DevCluster\n" {
+		t.Fatalf("the release's other objects changed:\n%s", got)
+	}
+	if !strings.Contains(documents[1], "\nkind: DatastoreClass\n") || !strings.Contains(string(tree), "---\n"+documents[1]) {
+		t.Errorf("the class is not the tree's:\n%s", documents[1])
+	}
+
+	workers := func(string) ([]byte, error) { return []byte("kind: MachineDeployment\n"), nil }
+	if got, err := ofTheTreesLodia(workers)("workers.yaml"); err != nil || string(got) != "kind: MachineDeployment\n" {
+		t.Errorf("a file without a class came back as %q, %v", got, err)
+	}
+	refused := func(string) ([]byte, error) { return nil, errors.New("no such tag") }
+	_, err = ofTheTreesLodia(refused)("cluster.yaml")
+	requireFailure(t, err, "no such tag")
 }
 
 func TestTheTestdataOfAReleaseIsWhatItsTagHolds(t *testing.T) {

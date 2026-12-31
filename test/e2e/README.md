@@ -156,7 +156,8 @@ In `e2e-upgrade`:
 
 - **It waits for the new pod to hold the Lease.**
   clusterctl is done earlier, and the old manager's Lease has to run out first, which takes a minute.
-- **The cluster is made from the last release's own testdata**, at its tag.
+- **The cluster is made from the last release's own testdata**, at its tag, but for the `DatastoreClass`.
+  That is an object of Lodia's, and the run installs the tree's Lodia from the start.
 - **It compares the times at which `Available` last changed**, since a look every few seconds could miss a change.
 
 In `e2e-minor`:

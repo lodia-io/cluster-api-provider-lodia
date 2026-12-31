@@ -9,7 +9,7 @@ metadata:
   name: e2e-capi
 spec:
   storage:
-    size: 8Gi
+    size: 16Gi
     reclaimPolicy: Delete
 ---
 apiVersion: cluster.x-k8s.io/v1beta2
