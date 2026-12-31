@@ -218,6 +218,9 @@ func TestARotationOfTheClusterCAKeepsTheWorkersAndThePagesEditReplacesThem(t *te
 				tenant, refused = reissued, time.Now()
 				return nil
 			})
+			if trusted, err := caHashes(tenant.cfg.CAData); err != nil || !slices.Equal(trusted, next) {
+				t.Fatalf("the kubeconfig that Cluster API connects with trusts %v, %v, want the new CA alone, %v", trusted, err, next)
+			}
 			return ctx
 		}).
 		Assess("the page's edit replaces both workers, and each new one trusts the new CA alone", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {

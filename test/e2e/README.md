@@ -177,7 +177,7 @@ In `e2e-minor`:
 In `e2e-rotation`:
 
 - **The manifest and the commands come from the page itself, and run in kind's node**, as those of the hand-over do.
-  The page's wait runs once the rotation is over, since a docker call of the suite ends after 30 seconds.
+  The page's wait runs 20 seconds at a time, again and again, since a docker call of the suite ends after 30.
 - **The hashes in the `KubeadmConfig` of the second worker show when it was made.**
   Before the rotation and after it there is only one.
 - **It compares the times at which `Ready` of the Nodes and `RemoteConnectionProbe` last changed**, for the same reason as `e2e-upgrade`.

@@ -127,7 +127,8 @@ func linksOf(ctx context.Context, k8s client.Reader, tenant *tenantAccess, key c
 }
 
 func requireReplaced(end, list string, want int) error {
-	if _, err := time.Parse(time.RFC3339, end); err != nil {
+	ended, err := time.Parse(time.RFC3339, end)
+	if err != nil {
 		return fmt.Errorf("the rotation names no time of its end: %w", err)
 	}
 	rows := strings.Split(strings.TrimSpace(list), "\n")[1:]
@@ -135,9 +136,13 @@ func requireReplaced(end, list string, want int) error {
 		return fmt.Errorf("%d Machines, want %d:\n%s", len(rows), want, list)
 	}
 	for _, row := range rows {
-		if machine := strings.Fields(row); len(machine) != 3 || machine[1] < end || machine[2] != string(clusterv1.MachinePhaseRunning) {
-			return fmt.Errorf("want each Machine Running and made since %s:\n%s", end, list)
+		machine := strings.Fields(row)
+		if len(machine) == 3 && machine[2] == string(clusterv1.MachinePhaseRunning) {
+			if made, err := time.Parse(time.RFC3339, machine[1]); err == nil && !made.Before(ended) {
+				continue
+			}
 		}
+		return fmt.Errorf("want each Machine Running and made since %s:\n%s", end, list)
 	}
 	return nil
 }
@@ -147,10 +152,10 @@ func TestThePageRotatesTheCAOfTheClusterThatItIsGiven(t *testing.T) {
 	requireNoError(t, err)
 	for _, c := range []struct{ step, commands, want string }{
 		{"save", commands.save, "cat > w-cluster-ca.yaml <<'EOF'\napiVersion: lodia.io/v1alpha1\nkind: CredentialRotation\nmetadata:\n  name: w-cluster-ca\n  namespace: capi-join\nspec:\n  controlPlaneRef: {name: w}\n  credential: ClusterCA\n  requestedBy: kubernetes-admin\nEOF\n"},
-		{"create", commands.create, "kubectl apply -f w-cluster-ca.yaml\n"},
-		{"wait", commands.wait, "kubectl -n capi-join wait credentialrotation/w-cluster-ca --for=condition=Ready "},
+		{"create", commands.create, "kubectl create -f w-cluster-ca.yaml\n"},
+		{"wait", commands.wait, "kubectl wait -f w-cluster-ca.yaml --for=condition=Ready "},
 		{"reissue", commands.reissue, "kubectl -n capi-join delete componentcredential " + credentialName("w") + "\n"},
-		{"replace", commands.replace, "end=$(kubectl -n capi-join get credentialrotation w-cluster-ca "},
+		{"replace", commands.replace, "end=$(kubectl get -f w-cluster-ca.yaml "},
 		{"list", commands.list, "kubectl -n capi-join get machines -l " + clusterv1.ClusterNameLabel + "=w "},
 	} {
 		if !strings.HasPrefix(c.commands, c.want) || strings.Contains(c.commands, "demo") || strings.Contains(c.commands, "alice") {
@@ -167,7 +172,7 @@ func replacing(t *testing.T, key client.ObjectKey, end string) []byte {
 	bin := t.TempDir()
 	kubectl := `#!/bin/sh
 case "$*" in
-"-n ` + key.Namespace + ` get credentialrotation ` + rotationName(key.Name) + ` -o jsonpath={.status.completionTime}") printf %s "$END" ;;
+"get -f ` + rotationName(key.Name) + `.yaml -o jsonpath={.status.completionTime}") printf %s "$END" ;;
 "-n ` + key.Namespace + ` patch machinedeployment ` + workersName(key.Name) + ` --type merge -p "*) shift 8; printf %s "$1" ;;
 *) echo "unexpected: $*"; exit 1 ;;
 esac
@@ -252,8 +257,8 @@ func TestAnotherCAThanThePinnedOneIsTold(t *testing.T) {
 	config.SetGroupVersionKind(kubeadmConfigKind)
 	config.SetNamespace(scaleKey.Namespace)
 	config.SetName(machine.Spec.Bootstrap.ConfigRef.Name)
-	requireNoError(t, unstructured.SetNestedStringSlice(config.Object, cas, "spec", "joinConfiguration", "discovery", "bootstrapToken", "caCertHashes"))
-	requireNoError(t, requirePinned(t.Context(), managementOf(config), machine, cas))
+	requireNoError(t, unstructured.SetNestedStringSlice(config.Object, cas[:1], "spec", "joinConfiguration", "discovery", "bootstrapToken", "caCertHashes"))
+	requireNoError(t, requirePinned(t.Context(), managementOf(config), machine, cas[:1]))
 	requireFailure(t, requirePinned(t.Context(), managementOf(config), machine, cas[1:]), "joins with the hashes")
 }
 
@@ -299,6 +304,7 @@ func TestEachWorkerIsReplacedOnceTheListHasNoneFromBeforeTheEnd(t *testing.T) {
 		{"an old one beside them", end, header + "a  2026-12-31T12:00:30Z  Running\nb  2026-12-31T12:01:00Z  Running\nc  2026-12-31T11:00:00Z  Deleting\n", "3 Machines, want 2"},
 		{"an old one", end, header + "a  2026-12-31T11:59:59Z  Running\nb  2026-12-31T12:01:00Z  Running\n", "made since " + end},
 		{"one that has not joined", end, header + "a  2026-12-31T12:00:30Z  Running\nb  2026-12-31T12:01:00Z  Provisioned\n", "want each Machine Running"},
+		{"a list without the times", end, header + "a  <none>  Running\nb  <none>  Running\n", "made since " + end},
 		{"no Machine", end, header, "0 Machines, want 2"},
 		{"no end", "", header + "a  2026-12-31T12:00:30Z  Running\nb  2026-12-31T12:01:00Z  Running\n", "names no time of its end"},
 	} {

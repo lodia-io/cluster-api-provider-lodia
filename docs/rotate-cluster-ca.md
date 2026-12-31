@@ -27,7 +27,7 @@ spec:
 The next rotation needs an object of another name.
 
 ```sh
-kubectl apply -f demo-cluster-ca.yaml
+kubectl create -f demo-cluster-ca.yaml
 ```
 
 It takes some 20 minutes, and nobody is cut off.
@@ -35,7 +35,7 @@ Workers that join meanwhile know both CAs, and the Secrets `demo-ca` and `demo-k
 Go on once it is over:
 
 ```sh
-kubectl -n demo wait credentialrotation/demo-cluster-ca --for=condition=Ready --timeout=1h
+kubectl wait -f demo-cluster-ca.yaml --for=condition=Ready --timeout=1h
 ```
 
 ## 2. Give Cluster API a new token
@@ -56,7 +56,7 @@ A copy that somebody took of `demo-kubeconfig`, as with `clusterctl get kubeconf
 For each MachineDeployment:
 
 ```sh
-end=$(kubectl -n demo get credentialrotation demo-cluster-ca -o jsonpath='{.status.completionTime}')
+end=$(kubectl get -f demo-cluster-ca.yaml -o jsonpath='{.status.completionTime}')
 echo "$end"
 kubectl -n demo patch machinedeployment demo-workers --type merge \
   -p '{"spec":{"rollout":{"after":"'"$end"'"}}}'
@@ -104,6 +104,7 @@ So before you delete any of them:
 ## If nothing leaked
 
 Skip step 2, and leave the workers that have joined.
+One that is left so through four rotations is [cut off by the fifth](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/guides/rotate-cluster-ca.md#after-several-rotations).
 Only these join nothing any more:
 
 - new instances of a MachinePool: give it another `KubeadmConfig`, as above;
