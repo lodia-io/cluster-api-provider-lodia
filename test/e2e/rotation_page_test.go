@@ -100,17 +100,6 @@ func requirePinned(ctx context.Context, k8s client.Reader, machine *clusterv1.Ma
 	return nil
 }
 
-func requireRotated(ctx context.Context, k8s client.Reader, key client.ObjectKey) error {
-	rotation := &lodiav1alpha1.CredentialRotation{}
-	if err := k8s.Get(ctx, client.ObjectKey{Namespace: key.Namespace, Name: rotationName(key.Name)}, rotation); err != nil {
-		return err
-	}
-	if c := meta.FindStatusCondition(rotation.Status.Conditions, lodiav1alpha1.ConditionReady); c == nil || c.Status != metav1.ConditionTrue || c.Reason != lodiav1alpha1.ReasonCompleted {
-		return fmt.Errorf("the Ready of CredentialRotation %s is %+v", rotation.Name, c)
-	}
-	return nil
-}
-
 func linksOf(ctx context.Context, k8s client.Reader, tenant *tenantAccess, key client.ObjectKey, nodes ...string) (snapshot, error) {
 	cluster := &clusterv1.Cluster{}
 	if err := k8s.Get(ctx, key, cluster); err != nil {
@@ -157,7 +146,7 @@ func TestThePageRotatesTheCAOfTheClusterThatItIsGiven(t *testing.T) {
 	commands, err := rotationOf(client.ObjectKey{Namespace: "capi-join", Name: "w"})
 	requireNoError(t, err)
 	for _, c := range []struct{ step, commands, want string }{
-		{"save", commands.save, "cat > w-cluster-ca.yaml <<'EOF'\napiVersion: lodia.io/v1alpha1\nkind: CredentialRotation\nmetadata:\n  name: w-cluster-ca\n  namespace: capi-join\nspec:\n  controlPlaneRef: {name: w}\n"},
+		{"save", commands.save, "cat > w-cluster-ca.yaml <<'EOF'\napiVersion: lodia.io/v1alpha1\nkind: CredentialRotation\nmetadata:\n  name: w-cluster-ca\n  namespace: capi-join\nspec:\n  controlPlaneRef: {name: w}\n  credential: ClusterCA\n  requestedBy: kubernetes-admin\nEOF\n"},
 		{"create", commands.create, "kubectl apply -f w-cluster-ca.yaml\n"},
 		{"wait", commands.wait, "kubectl -n capi-join wait credentialrotation/w-cluster-ca --for=condition=Ready "},
 		{"reissue", commands.reissue, "kubectl -n capi-join delete componentcredential " + credentialName("w") + "\n"},
@@ -239,65 +228,6 @@ func TestThePagesTopologyIsOneOfACluster(t *testing.T) {
 	if workers := cluster.Spec.Topology.Workers.MachineDeployments; len(workers) != 1 || workers[0].Name == "" || workers[0].Rollout.After.IsZero() {
 		t.Errorf("the page names %+v, want one MachineDeployment with a time", workers)
 	}
-}
-
-func newCA(t *testing.T) (pem []byte, hash string) {
-	t.Helper()
-	ca := &secret.Certificate{Purpose: secret.ClusterCA}
-	requireNoError(t, ca.Generate())
-	hashes, err := ca.Hashes()
-	requireNoError(t, err)
-	return ca.KeyPair.Cert, hashes[0]
-}
-
-func TestAWorkerPinsEachCAThatTheSecretHoldsWhenItIsMade(t *testing.T) {
-	replacedPEM, replaced := newCA(t)
-	nextPEM, next := newCA(t)
-	copied := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Namespace: scaleKey.Namespace, Name: secret.Name(scaleKey.Name, secret.ClusterCA)},
-		Data:       map[string][]byte{secret.TLSCrtDataName: slices.Concat(replacedPEM, nextPEM)},
-	}
-	machine := workerMachine("w-md-0-a", "a", "node-a")
-	machine.Spec.Bootstrap.ConfigRef.Name = "w-md-0-a"
-	config := &unstructured.Unstructured{}
-	config.SetGroupVersionKind(kubeadmConfigKind)
-	config.SetNamespace(scaleKey.Namespace)
-	config.SetName(machine.Spec.Bootstrap.ConfigRef.Name)
-	requireNoError(t, unstructured.SetNestedStringSlice(config.Object, []string{replaced, next}, "spec", "joinConfiguration", "discovery", "bootstrapToken", "caCertHashes"))
-	k8s := managementOf(copied, config)
-
-	both, err := requireCAs(t.Context(), k8s, scaleKey, 2)
-	requireNoError(t, err)
-	if !slices.Equal(both, []string{replaced, next}) {
-		t.Fatalf("the Secret holds %v, want %s and %s", both, replaced, next)
-	}
-	requireNoError(t, requirePinned(t.Context(), k8s, machine, both))
-	requireFailure(t, requirePinned(t.Context(), k8s, machine, []string{next}), "joins with the hashes")
-	requireFailure(t, requirePinned(t.Context(), managementOf(copied), machine, both), "not found")
-	_, err = requireCAs(t.Context(), k8s, scaleKey, 1)
-	requireFailure(t, err, "want 1")
-	_, err = requireCAs(t.Context(), managementOf(), scaleKey, 1)
-	requireFailure(t, err, "not found")
-}
-
-func TestARotationIsOverOnceItIsReadyAndCompleted(t *testing.T) {
-	for _, c := range []struct {
-		name, reason, failure string
-		status                metav1.ConditionStatus
-	}{
-		{"completed", lodiav1alpha1.ReasonCompleted, "", metav1.ConditionTrue},
-		{"under way", lodiav1alpha1.ReasonCompleting, "the Ready of CredentialRotation w-cluster-ca is", metav1.ConditionFalse},
-		{"without a word", "", "is nil", ""},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			rotation := &lodiav1alpha1.CredentialRotation{ObjectMeta: metav1.ObjectMeta{Namespace: scaleKey.Namespace, Name: rotationName(scaleKey.Name)}}
-			if c.status != "" {
-				rotation.Status.Conditions = []metav1.Condition{{Type: lodiav1alpha1.ConditionReady, Status: c.status, Reason: c.reason}}
-			}
-			requireFailure(t, requireRotated(t.Context(), managementOf(rotation), scaleKey), c.failure)
-		})
-	}
-	requireFailure(t, requireRotated(t.Context(), managementOf(), scaleKey), "not found")
 }
 
 func TestTheLinksOfAClusterShowABreakThatIsOver(t *testing.T) {

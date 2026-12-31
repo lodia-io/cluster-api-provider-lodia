@@ -7,7 +7,7 @@ This page holds what the steps and the messages of the tests do not say.
 
 ## What each run proves
 
-CI runs the first three on every pull request and on `main`, each in under 20 minutes.
+CI runs the first three on every pull request and on `main`, each in about 20 minutes.
 It runs `e2e-rotation` every night, by hand, and on a pull request that changes that test or [its page](../../docs/rotate-cluster-ca.md).
 
 | `make` | It proves |

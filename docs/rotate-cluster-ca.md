@@ -73,7 +73,8 @@ kubectl -n demo get machines -l cluster.x-k8s.io/cluster-name=demo \
 ```
 
 If an older one stays, delete that Machine.
-This happens where no MachineDeployment owns it, or where the strategy is `OnDelete`.
+This happens where the strategy is `OnDelete`, or where no MachineDeployment owns it: then make the new one yourself.
+Those of a MachinePool [need something else first](#a-machinepool).
 
 ### With a ClusterClass
 
@@ -94,7 +95,11 @@ spec:
 ### A MachinePool
 
 Its instances share one `KubeadmConfig`, which goes on naming the old CA, and new instances join nothing with it.
-Create another, name it in `spec.template.spec.bootstrap.configRef`, and then replace the instances as your infrastructure provider does it.
+So before you delete any of them:
+
+1. Copy that `KubeadmConfig` under another name, with its labels and without `spec.joinConfiguration.discovery`, where Cluster API wrote the old CA.
+2. Name the copy in `spec.template.spec.bootstrap.configRef` of the MachinePool.
+3. Replace the instances as your infrastructure provider does it.
 
 ## If nothing leaked
 
@@ -109,5 +114,5 @@ Only these join nothing any more:
 Then replace the workers before the rotation is over, since it cuts off those that are left.
 [Lodia's guide](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/guides/rotate-cluster-ca.md#when-the-key-is-lost) says from when.
 
-- To replace them, take step 3, and set `end` to the time that the message of `Ready` names.
+- To replace them, take step 3 once `Ready` says `Prepared`, and set `end` to the time before which its message says the nodes joined.
 - What the guide sets in the `ControlPlane`, set in the `LodiaControlPlane`.

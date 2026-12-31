@@ -33,6 +33,7 @@ Decided 2026-12-18.
   So both have the old CA and the new one while Lodia [rotates the cluster CA](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/guides/rotate-cluster-ca.md), and the new one alone after it.
 - While the provider is stopped, the cluster is paused, or its `LodiaControlPlane` waits to be deleted, the copies follow neither a renewal nor a new CA.
   Cluster API then keeps its access for six days, or for at least half of a shorter `service-account-max-token-expiration`: the old CA [leads to the new one](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/decisions/a-new-ca-signs-at-once.md).
+  One whose key was lost does not, and that access ends with the rotation.
 
 ## Code
 

@@ -182,13 +182,11 @@ func TestARotationOfTheClusterCAKeepsTheWorkersAndThePagesEditReplacesThem(t *te
 			})
 			return ctx
 		}).
-		Assess("the rotation ends with the new CA alone in both copies, and neither a Node nor Cluster API lost the tenant for a moment", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
+		Assess("the rotation ends with the new CA alone in both copies, and each Node stayed Ready and Cluster API connected", func(ctx context.Context, t *testing.T, cfg *envconf.Config) context.Context {
 			until(ctx, t, rotationBounds.Rotated, "the CredentialRotation is Completed", func(ctx context.Context) error {
-				return requireRotated(ctx, k8s, key)
+				_, err := onKindsNode(ctx, management, strings.Replace(commands.wait, "--timeout=1h", "--timeout=20s", 1))
+				return err
 			})
-			if _, err := onKindsNode(ctx, management, commands.wait); err != nil {
-				t.Fatal(err)
-			}
 			until(ctx, t, rotationBounds.Copied, "<cluster>-ca holds one CA", func(ctx context.Context) error {
 				var err error
 				if next, err = requireCAs(ctx, k8s, key, 1); err != nil {
