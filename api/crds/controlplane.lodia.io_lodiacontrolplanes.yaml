@@ -2079,11 +2079,6 @@ spec:
             - message: datastoreClassName is immutable in v1alpha1
               rule: has(self.datastoreClassName) == has(oldSelf.datastoreClassName)
                 && (!has(self.datastoreClassName) || self.datastoreClassName == oldSelf.datastoreClassName)
-            - message: apiServer.encryption.provider is immutable; without one it
-                is secretbox
-              rule: '(has(self.apiServer) && has(self.apiServer.encryption) ? self.apiServer.encryption.provider
-                : ''secretbox'') == (has(oldSelf.apiServer) && has(oldSelf.apiServer.encryption)
-                ? oldSelf.apiServer.encryption.provider : ''secretbox'')'
             - message: a JWT issuer.url must differ from serviceAccount.issuer
               rule: '!has(self.serviceAccount) || !has(self.serviceAccount.issuer)
                 || !has(self.apiServer) || !has(self.apiServer.authentication) ||

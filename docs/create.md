@@ -59,7 +59,7 @@ These cannot change later:
   `services` and `pods` are both required and must not overlap, and each range is written with its first address: `10.96.0.0/16`, not `10.96.0.1/16`.
 - **[The kind of endpoint](https://github.com/lodia-io/lodia/blob/876fbcb0c908ce6f0a8154e3b74615125e4aca72/docs/install/endpoints.md)** and its names.
   Its port is Lodia's choice, and `clusterNetwork.apiServerPort` is ignored.
-- `datastoreClassName`, `highAvailability.failureTolerance` once it is set, `restoreFrom` but for its `release`, and a few fields of `apiServer`.
+- `datastoreClassName`, `highAvailability.failureTolerance` once it is set, `restoreFrom` but for its `release`, and `certSANs` and `advertiseAddress` of `apiServer`.
   These refuse the change with a message.
   To change `failureTolerance`, take `highAvailability` away, which stops the API for about 20 seconds, and then add it with the other value.
 
