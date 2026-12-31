@@ -15,6 +15,9 @@ import (
 	apierrors "k8s.io/apimachinery/pkg/api/errors"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/runtime"
+	"k8s.io/apimachinery/pkg/runtime/schema"
+	"k8s.io/client-go/tools/clientcmd"
+	clusterv1 "sigs.k8s.io/cluster-api/api/core/v1beta2"
 	"sigs.k8s.io/cluster-api/util/secret"
 	"sigs.k8s.io/controller-runtime/pkg/cache"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -86,29 +89,136 @@ func TestATransientReadOfASourceSecretIsReturned(t *testing.T) {
 	}
 }
 
-func TestARenewedSourceReachesBothCopiesWithoutAResync(t *testing.T) {
-	cluster, _, _, _ := settledCluster(t, "renew")
-
+// trust leaves the credential's Secret as Lodia does once the cluster has these CAs.
+func trust(t *testing.T, cluster *clusterv1.Cluster, cas ...ca) string {
+	t.Helper()
+	var bundle []byte
+	for _, ca := range cas {
+		bundle = append(bundle, ca.cert...)
+	}
 	source := credentialSecretOf(cluster)
 	get(t, source)
-	source.Data[lodiav1alpha1.ValueKey] = []byte("a renewed kubeconfig")
-	source.Data[lodiav1alpha1.CACertKey] = []byte("a renewed CA")
+	kubeconfig, err := clientcmd.Load(source.Data[lodiav1alpha1.ValueKey])
+	if err != nil {
+		t.Fatal(err)
+	}
+	kubeconfig.Clusters[cluster.Name].CertificateAuthorityData = bundle
+	if source.Data[lodiav1alpha1.ValueKey], err = clientcmd.Write(*kubeconfig); err != nil {
+		t.Fatal(err)
+	}
+	source.Data[lodiav1alpha1.CACertKey] = bundle
 	if err := k8s.Update(t.Context(), source); err != nil {
 		t.Fatal(err)
 	}
-	eventually(t, func() error {
-		for purpose, want := range map[secret.Purpose]struct{ key, data string }{
-			secret.Kubeconfig: {secret.KubeconfigDataName, "a renewed kubeconfig"},
-			secret.ClusterCA:  {secret.TLSCrtDataName, "a renewed CA"},
-		} {
-			copied := secretOf(cluster, purpose)
-			get(t, copied)
-			if got := copied.Data[want.key]; string(got) != want.data {
-				return fmt.Errorf("%s still holds %.40q", copied.Name, got)
-			}
+	return string(bundle)
+}
+
+func trustedBy(t *testing.T, cluster *clusterv1.Cluster, purpose secret.Purpose) string {
+	t.Helper()
+	copied := secretOf(cluster, purpose)
+	get(t, copied)
+	if purpose == secret.ClusterCA {
+		return string(copied.Data[secret.TLSCrtDataName])
+	}
+	kubeconfig, err := clientcmd.Load(copied.Data[secret.KubeconfigDataName])
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(kubeconfig.Clusters[cluster.Name].CertificateAuthorityData)
+}
+
+func copiesTrust(t *testing.T, cluster *clusterv1.Cluster, bundle string) error {
+	t.Helper()
+	for _, purpose := range []secret.Purpose{secret.Kubeconfig, secret.ClusterCA} {
+		if got := trustedBy(t, cluster, purpose); got != bundle {
+			return fmt.Errorf("%s has the CAs\n%s\nwant\n%s", secret.Name(cluster.Name, purpose), got, bundle)
 		}
-		return nil
-	})
+	}
+	return nil
+}
+
+func TestBothCopiesFollowEachWriteOfARotationWithoutAResync(t *testing.T) {
+	cluster, _, _, _ := settledCluster(t, "rotated")
+	replaced, next := ca{cert: []byte(trustedBy(t, cluster, secret.ClusterCA))}, newCA(t)
+
+	for _, cas := range [][]ca{{replaced, next}, {next}} {
+		bundle := trust(t, cluster, cas...)
+		eventually(t, func() error { return copiesTrust(t, cluster, bundle) })
+	}
+}
+
+func TestTheCopiesOfAPausedClusterFollowARotationOnceItIsUnpaused(t *testing.T) {
+	cluster, lcp, _, r, replaced := readyControlPlane(t, "rotated-paused")
+	pause := func(paused bool) {
+		before := cluster.DeepCopy()
+		cluster.Spec.Paused = &paused
+		if err := k8s.Patch(t.Context(), cluster, client.MergeFrom(before)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	next := newCA(t)
+
+	pause(true)
+	var bundle string
+	for _, cas := range [][]ca{{replaced, next}, {next}} {
+		bundle = trust(t, cluster, cas...)
+		passes(t, r, lcp)
+		if err := copiesTrust(t, cluster, string(replaced.cert)); err != nil {
+			t.Fatalf("while the Cluster was paused: %v", err)
+		}
+	}
+	pause(false)
+	passes(t, r, lcp)
+	passes(t, r, lcp)
+	if err := copiesTrust(t, cluster, bundle); err != nil {
+		t.Error(err)
+	}
+}
+
+func TestACopyThatMissedAWriteOfARotationGetsItInTheNextPass(t *testing.T) {
+	killed := errors.New("the process was killed")
+	refused := apierrors.NewForbidden(schema.GroupResource{Resource: "secrets"}, "a copy", errors.New("a policy denies it"))
+	for name, c := range map[string]struct {
+		missed, written secret.Purpose
+		err             error
+	}{
+		"killed between the kubeconfig and the CA": {secret.ClusterCA, secret.Kubeconfig, killed},
+		"the CA refused":         {secret.ClusterCA, secret.Kubeconfig, refused},
+		"the kubeconfig refused": {secret.Kubeconfig, secret.ClusterCA, refused},
+	} {
+		t.Run(name, func(t *testing.T) {
+			cluster, lcp, _, _, replaced := readyControlPlane(t, "rotated-missed")
+			misses := false
+			r := direct(t, interceptor.Funcs{Apply: func(ctx context.Context, k8s client.WithWatch, obj runtime.ApplyConfiguration, opts ...client.ApplyOption) error {
+				if misses && isSecretApply(obj, secret.Name(cluster.Name, c.missed)) {
+					return c.err
+				}
+				return k8s.Apply(ctx, obj, opts...)
+			}})
+			passes(t, r, lcp)
+
+			misses = true
+			bundle := trust(t, cluster, replaced, newCA(t))
+			if err := pass(t.Context(), r, lcp); !errors.Is(err, c.err) {
+				t.Fatalf("the pass returned %v", err)
+			}
+			if got := trustedBy(t, cluster, c.missed); got != string(replaced.cert) {
+				t.Fatalf("%s has the CAs\n%s", c.missed, got)
+			}
+			if got := trustedBy(t, cluster, c.written); got != bundle {
+				t.Fatalf("%s has the CAs\n%s\nwant\n%s", c.written, got, bundle)
+			}
+
+			misses = false
+			if errors.Is(c.err, killed) {
+				r = direct(t, interceptor.Funcs{})
+			}
+			passes(t, r, lcp)
+			if err := copiesTrust(t, cluster, bundle); err != nil {
+				t.Error(err)
+			}
+		})
+	}
 }
 
 func TestTheCacheHoldsOnlyWhatAPassReadsOfASecret(t *testing.T) {
